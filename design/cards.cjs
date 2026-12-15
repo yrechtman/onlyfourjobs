@@ -233,7 +233,7 @@ function ledger(i) {
     s += g("translate(540 574) scale(1.12)", telephone());
     s += center("Hot Person", "italic", 1058, 264, ink, -6, 950);
     s += center(
-      "You’re the reason they took the meeting.",
+      jobs["hot-person"].copy,
       "serif",
       1173,
       63,
@@ -428,7 +428,7 @@ function signal(i) {
       tag("01    PRIMARY TYPE", 933) +
       t("Hot Person", "medium", 50, 1103, 194, ice, "left", -13, 972, true) +
       t(
-        "You’re the reason they took the meeting.",
+        jobs["hot-person"].copy,
         "sans",
         57,
         1195,
@@ -575,17 +575,7 @@ function press(i, variant = "hot-person", art = null) {
     s +=
       strip(job.title.toUpperCase(), 404, 313) +
       portrait(night ? "hot-person-signal.png" : (art ?? job.art) + ".png");
-    s += lines(
-      job.copy,
-      "heavy",
-      47,
-      1120,
-      78,
-      81,
-      night ? ice : fg,
-      "left",
-      -4.7,
-    );
+    s += t(job.copy, "heavy", 47, 1170, 102, night ? ice : fg, "left", -5, 986);
   } else if (i === 1) {
     s +=
       strip("I CHECK THE", 368, 266) +

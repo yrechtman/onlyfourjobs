@@ -4,27 +4,27 @@
     "color": "#ff3535",
     "ink": "#130e0e",
     "art": "hot-person-poster",
-    "copy": ["You’re the reason they", "took the meeting."]
+    "copy": "You got the meeting."
   },
   "slop-cannon": {
     "title": "Slop Cannon",
     "color": "#b3fa18",
     "ink": "#13150a",
-    "art": "slop-cannon-breakthrough",
-    "copy": ["You’re the reason", "there’s a demo."]
+    "art": "slop-cannon-overdrive",
+    "copy": "You built the demo."
   },
   "sre": {
     "title": "SRE",
     "color": "#1145f4",
     "ink": "#f3f9ff",
-    "art": "sre-pair",
-    "copy": ["You’re the reason", "the demo worked."]
+    "art": "sre-giganerds",
+    "copy": "You made it work."
   },
   "adult": {
     "title": "Adult",
     "color": "#ffbb18",
     "ink": "#1b1510",
-    "art": "adult-mentors",
-    "copy": ["You’re the reason we", "still own the company."]
+    "art": "adult-exasperated",
+    "copy": "You kept us out of court."
   }
 }

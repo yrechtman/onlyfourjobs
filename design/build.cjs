@@ -4,8 +4,9 @@ const path = require("node:path");
 const { ledger, signal, press } = require("./cards.cjs");
 const dest = path.resolve(__dirname, "../dist");
 fs.mkdirSync(path.join(dest, "cards"), { recursive: true });
+const jobs = require("./archetypes.json");
 const descriptions = [
-  "Hot Person. You’re the reason they took the meeting.",
+  "Hot Person. " + jobs["hot-person"].copy,
   "I check the guest list before I check the date. You read a room before you enter it. Half the time, you put it together.",
   "Quiz — Hot Person. Twitter / X — Slop Cannon. GitHub — SRE. On X, you ship on Friday. On GitHub, you ask who’s on call.",
   "They liked you. Did they like the product? Let someone else run the second demo. See if the buyer comes back for a third.",
@@ -107,7 +108,6 @@ fs.writeFileSync(
   comparison([press(0), night], 0.6, 24),
 );
 
-const jobs = require("./archetypes.json");
 const covers = Object.keys(jobs).map((key) => {
   const svg = press(0, key);
   fs.mkdirSync(path.join(dest, "jobs"), { recursive: true });
@@ -128,7 +128,7 @@ const posters = Object.fromEntries(
       {
         url: "data:image/png;base64," + card.toString("base64"),
         filename: "onlyfourjobs-" + id + ".png",
-        caption: job.copy.join(" "),
+        caption: job.copy,
       },
     ];
   }),

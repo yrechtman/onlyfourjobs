@@ -40,6 +40,6 @@ The artwork is generated in `design/cards.cjs`. The build converts type to vecto
 
 ## Character studies
 
-Each poster pairs a woman and a man so the job belongs to either of them. Give every pair a moment someone would be proud to recognize in themselves. Hot Person has chemistry. Slop Cannon gets the demo running at 4 a.m. The SREs exchange a knowing look as the graph spikes. The Adults listen with the quiet amusement of people who can already see how this plays out.
+Each poster pairs a woman and a man so the job belongs to either of them. Give every pair a moment someone would be proud to recognize in themselves. Hot Person has chemistry. One Slop Cannon is still typing when the other has the next idea. The SREs squint at a bug they’re delighted to have spotted. One Adult raises an eyebrow at the viewer while the other pinches the bridge of his nose.
 
 The alternate one-person Slop Cannon is rendered to `dist/slop-cannon-solo.png`. Compare it with the current pair in `dist/slop-cannon-study.png`.
