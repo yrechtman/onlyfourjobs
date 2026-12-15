@@ -37,3 +37,7 @@ The artwork is generated in `design/cards.cjs`. The build converts type to vecto
 ## Hot Person cover study
 
 [Compare both portraits](design/hot-person.png). The red cover is in the gallery. The earlier blue Signal × Poster experiment is archived in `dist/signal-poster.png`. Both use the same type and dimensions. The source illustrations and [generation prompts](design/art/prompts.md) are in `design/art`.
+
+## Character studies
+
+Hot Person and Slop Cannon are pairs. The first pair look at each other and the second pair look at the same laptop. SRE and Adult each have a solo portrait. The alternate one-person Slop Cannon is rendered to `dist/slop-cannon-solo.png`. Compare both in `dist/slop-cannon-study.png`.

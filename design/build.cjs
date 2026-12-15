@@ -141,3 +141,10 @@ const quiz = prototype.replace(/\/\*POSTERS\*\/\s*null/, () =>
   JSON.stringify(posters),
 );
 fs.writeFileSync(path.join(dest, "quiz.html"), quiz);
+
+const alternate = press(0, "slop-cannon", "slop-cannon-solo");
+fs.writeFileSync(path.join(dest, "slop-cannon-solo.png"), render(alternate));
+fs.writeFileSync(
+  path.join(dest, "slop-cannon-study.png"),
+  comparison([alternate, press(0, "slop-cannon")], 0.6, 24),
+);

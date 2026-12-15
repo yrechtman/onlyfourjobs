@@ -10,21 +10,21 @@
     "title": "Slop Cannon",
     "color": "#b3fa18",
     "ink": "#13150a",
-    "art": "slop-cannon",
+    "art": "slop-cannon-duo",
     "copy": ["You’re the reason", "there’s a demo."]
   },
   "sre": {
     "title": "SRE",
     "color": "#1145f4",
     "ink": "#f3f9ff",
-    "art": "sre",
+    "art": "sre-coffee",
     "copy": ["You’re the reason", "the demo worked."]
   },
   "adult": {
     "title": "Adult",
     "color": "#ffbb18",
     "ink": "#1b1510",
-    "art": "adult",
+    "art": "adult-contract",
     "copy": ["You’re the reason we", "still own the company."]
   }
 }

@@ -560,7 +560,7 @@ function portrait(file) {
     '"/>'
   );
 }
-function press(i, variant = "hot-person") {
+function press(i, variant = "hot-person", art = null) {
   const night = i === 0 && variant === "signal";
   const job = jobs[night ? "hot-person" : variant];
   const bg = night ? black : [job.color, blush, jet, hot][i],
@@ -574,7 +574,7 @@ function press(i, variant = "hot-person") {
   if (i === 0) {
     s +=
       strip(job.title.toUpperCase(), 404, 313) +
-      portrait(night ? "hot-person-signal.png" : job.art + ".png");
+      portrait(night ? "hot-person-signal.png" : (art ?? job.art) + ".png");
     s += lines(
       job.copy,
       "heavy",
