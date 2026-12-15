@@ -1,3 +1,4 @@
+const jobs = require("./archetypes.json");
 const fs = require("node:fs");
 const opentype = require("opentype.js");
 const path = require("node:path");
@@ -337,9 +338,9 @@ function spectrum(kind, small = false) {
     steps = small ? 72 : 130;
   const strokes = [];
   const colors = [
-    ["#526bff", "#50ecff", "#bbfaff", "#8674ff", "#273eae"],
-    ["#f9422b", "#ff9e4b", "#ffedc8", "#ff758a", "#982a72"],
-    ["#408c57", "#54e8b3", "#e0ff89", "#68d4ff", "#37796b"],
+    ["#a51126", jobs["hot-person"].color, "#ffc3c7", "#ff4f49", "#c00024"],
+    ["#408936", jobs["slop-cannon"].color, "#edffbc", "#a5e527", "#438447"],
+    [jobs.sre.color, "#50baff", "#bbfaff", "#728fff", "#273eae"],
   ][kind];
   for (let n = 0; n < N; n++) {
     const u = (n / N) * tau,
@@ -407,13 +408,13 @@ function signal(i) {
   let s =
     '<defs><pattern id="pin" width="27" height="27" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.4" fill="#394052"/></pattern></defs>' +
     rect(0, 0, 1080, 1350, "url(#pin)");
-  const mint = "#8de7ff",
-    tag = (str, y) => t(str, "mono", 58, y, 29, mint, "left", 1.2);
+  const accentRed = "#ff716e",
+    tag = (str, y) => t(str, "mono", 58, y, 29, accentRed, "left", 1.2);
   s +=
     repeat(4, (k) =>
       g(
         "translate(" + (69 + k * 14) + " 61) skewX(-18)",
-        rect(0, 0, 8, 42, mint),
+        rect(0, 0, 8, 42, accentRed),
       ),
     ) +
     t("Only Four Jobs", "bold", 145, 98, 45, ice, "left", -2) +
@@ -467,7 +468,7 @@ function signal(i) {
         );
       }).join("L");
     s += repeat(49, (j) =>
-      p(wave(j), "none", j % 4 === 0 ? "#7ae4ff" : "#787eff", 2),
+      p(wave(j), "none", j % 4 === 0 ? "#ffacb1" : "#ff464d", 2),
     );
     s += lines(
       [
@@ -542,7 +543,7 @@ function signal(i) {
     line(58, 1242, 1022, 1242, "#555766", 2) +
     t(domain, "mono", 58, 1304, 32, ice) +
     repeat(4, (k) =>
-      rect(837 + k * 49, 1278, 38, 23, k <= i ? mint : "#414553"),
+      rect(837 + k * 49, 1278, 38, 23, k <= i ? accentRed : "#414553"),
     );
   return root(black, s);
 }
@@ -550,11 +551,8 @@ module.exports.signal = signal;
 
 const jet = "#15120f",
   blush = "#ffc8da",
-  hot = "#fc451d",
-  lime = "#dfef63";
-function portrait(variant) {
-  const file =
-    variant === "signal" ? "hot-person-signal.png" : "hot-person-poster.png";
+  hot = jobs["hot-person"].color;
+function portrait(file) {
   const art = fs.readFileSync(path.join(__dirname, "art", file), "base64");
   return (
     '<image x="0" y="447" width="1080" height="566" preserveAspectRatio="xMidYMid slice" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/png;base64,' +
@@ -562,10 +560,11 @@ function portrait(variant) {
     '"/>'
   );
 }
-function press(i, variant = "poster") {
+function press(i, variant = "hot-person") {
   const night = i === 0 && variant === "signal";
-  const bg = night ? black : [blush, lime, jet, hot][i],
-    fg = night ? "#91ecff" : i === 2 ? blush : jet;
+  const job = jobs[night ? "hot-person" : variant];
+  const bg = night ? black : [job.color, blush, jet, hot][i],
+    fg = night ? "#91ecff" : i === 0 ? job.ink : i === 2 ? blush : jet;
   const strip = (s, y, size, color = fg, w = 986, x = 47) =>
     t(s, "poster", x, y, size, color, "left", -size * 0.022, w, true);
   let s =
@@ -573,15 +572,17 @@ function press(i, variant = "poster") {
     t("0" + (i + 1) + " / 04", "heavy", 1030, 80, 41, fg, "right", -2) +
     rect(47, 108, 986, 6, fg);
   if (i === 0) {
-    s += strip("HOT PERSON", 404, 313) + portrait(variant);
+    s +=
+      strip(job.title.toUpperCase(), 404, 313) +
+      portrait(night ? "hot-person-signal.png" : job.art + ".png");
     s += lines(
-      ["You’re the reason they", "took the meeting."],
+      job.copy,
       "heavy",
       47,
       1120,
       78,
       81,
-      night ? ice : jet,
+      night ? ice : fg,
       "left",
       -4.7,
     );
@@ -591,7 +592,7 @@ function press(i, variant = "poster") {
       strip("GUEST LIST", 622, 269) +
       strip("BEFORE I CHECK", 857, 245) +
       strip("THE DATE.", 1080, 233, jet, 776);
-    s += star(934, 980, 118, jet, 13, 0.5) + circle(934, 980, 29, lime);
+    s += star(934, 980, 118, jet, 13, 0.5) + circle(934, 980, 29, blush);
     s += lines(
       [
         "You read a room before you enter it.",
@@ -607,7 +608,7 @@ function press(i, variant = "poster") {
       -2.6,
     );
   } else if (i === 2) {
-    const colors = [blush, hot, lime];
+    const colors = [hot, jobs["slop-cannon"].color, "#5888ff"];
     for (let j = 0; j < 3; j++) {
       const y = 183 + 303 * j;
       s += t(
@@ -625,7 +626,7 @@ function press(i, variant = "poster") {
         s += repeat(4, (k) =>
           g(
             "translate(" + (462 + k * 148) + " " + (y + 21) + ")",
-            p("M0 0H75L128 89L75 178H0L53 89Z", lime),
+            p("M0 0H75L128 89L75 178H0L53 89Z", colors[j]),
           ),
         );
       } else s += strip(findings[j].toUpperCase(), y + 199, 210, colors[j]);

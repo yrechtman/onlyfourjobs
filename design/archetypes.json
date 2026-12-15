@@ -1,0 +1,30 @@
+{
+  "hot-person": {
+    "title": "Hot Person",
+    "color": "#ff3535",
+    "ink": "#130e0e",
+    "art": "hot-person-poster",
+    "copy": ["You’re the reason they", "took the meeting."]
+  },
+  "slop-cannon": {
+    "title": "Slop Cannon",
+    "color": "#b3fa18",
+    "ink": "#13150a",
+    "art": "slop-cannon",
+    "copy": ["You’re the reason", "there’s a demo."]
+  },
+  "sre": {
+    "title": "SRE",
+    "color": "#1145f4",
+    "ink": "#f3f9ff",
+    "art": "sre",
+    "copy": ["You’re the reason", "the demo worked."]
+  },
+  "adult": {
+    "title": "Adult",
+    "color": "#ffbb18",
+    "ink": "#1b1510",
+    "art": "adult",
+    "copy": ["You’re the reason we", "still own the company."]
+  }
+}

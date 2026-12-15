@@ -218,6 +218,28 @@
     #ofq .ofq-msg span {
       text-wrap: pretty;
     }
+    #ofq .ofq-verdict {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-width: min(100%, 49svh);
+      margin: 0 auto;
+    }
+    #ofq .ofq-save {
+      min-height: 45px;
+      display: grid;
+      place-items: center;
+      color: var(--fg);
+      text-underline-offset: 3px;
+      font-size: 14px;
+    }
+    #ofq .ofq-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
     #ofq .ofq-read {
       font:
         normal 17px/1.42 Georgia,
@@ -330,6 +352,7 @@
       ];
       const titles = ["Slop Cannon", "SRE", "Adult", "Hot Person"],
         authors = ["Jo", "Eli", "Sam", "Liv"];
+      const posters = /*POSTERS*/ null;
       let answers = [],
         first = null;
       function add(parent, tag, text, cls = "") {
@@ -386,8 +409,19 @@
         el("back").disabled = !i && first === null;
         if (!q) {
           const job = outcome();
-          add(body, "div", "Your first read", "ofq-label");
-          add(body, "h2", titles[job], "ofq-big");
+          const title = titles[job];
+          const card = posters?.[title];
+          add(body, "h2", title, card ? "ofq-hidden" : "ofq-big");
+          if (card) {
+            const image = add(body, "img", "", "ofq-verdict");
+            image.src = card.url;
+            image.alt = card.caption;
+            image.width = 1080;
+            image.height = 1350;
+            const save = add(body, "a", "Save your card ↓", "ofq-save");
+            save.href = card.url;
+            save.download = card.filename;
+          }
           const item = (label, t) => {
             const n = add(body, "div", "", "ofq-read");
             add(n, "small", label);

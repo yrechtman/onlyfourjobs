@@ -56,13 +56,14 @@ const html = fs
   .replace("/*STUDIES*/", () => JSON.stringify(studies));
 fs.writeFileSync(path.join(dest, "index.html"), html);
 // Keep the individual illustrations and card typography inside each cover.
-function comparison(drawings, scale, gap) {
+function comparison(drawings, scale, gap, columns = drawings.length) {
   const width = 1080 * scale;
   const height = 1350 * scale;
   const covers = drawings
     .map((svg, i) => {
       const contents = svg.replace(/<svg [^>]*>/, "").replace("</svg>", "");
-      const x = gap + i * (width + gap);
+      const x = gap + (i % columns) * (width + gap);
+      const y = gap + Math.floor(i / columns) * (height + gap);
       return (
         '<defs><clipPath id="bound' +
         i +
@@ -70,7 +71,7 @@ function comparison(drawings, scale, gap) {
         '<g transform="translate(' +
         x +
         " " +
-        gap +
+        y +
         ") scale(" +
         scale +
         ')" clip-path="url(#bound' +
@@ -83,9 +84,9 @@ function comparison(drawings, scale, gap) {
     .join("");
   return render(
     '<svg xmlns="http://www.w3.org/2000/svg" width="' +
-      ((width + gap) * drawings.length + gap) +
+      ((width + gap) * columns + gap) +
       '" height="' +
-      (height + 2 * gap) +
+      ((height + gap) * Math.ceil(drawings.length / columns) + gap) +
       '"><rect width="100%" height="100%" fill="#e6e5df"/>' +
       covers +
       "</svg>",
@@ -105,3 +106,38 @@ fs.writeFileSync(
   path.join(dest, "hot-person.png"),
   comparison([press(0), night], 0.6, 24),
 );
+
+const jobs = require("./archetypes.json");
+const covers = Object.keys(jobs).map((key) => {
+  const svg = press(0, key);
+  fs.mkdirSync(path.join(dest, "jobs"), { recursive: true });
+  fs.writeFileSync(path.join(dest, "jobs", key + ".png"), render(svg));
+  return svg;
+});
+fs.writeFileSync(
+  path.join(dest, "archetypes.png"),
+  comparison(covers, 0.5, 18, 2),
+);
+
+// Embed just the four verdicts so the mobile quiz works offline.
+const posters = Object.fromEntries(
+  Object.entries(jobs).map(([id, job]) => {
+    const card = fs.readFileSync(path.join(dest, "jobs", id + ".png"));
+    return [
+      job.title,
+      {
+        url: "data:image/png;base64," + card.toString("base64"),
+        filename: "onlyfourjobs-" + id + ".png",
+        caption: job.copy.join(" "),
+      },
+    ];
+  }),
+);
+const prototype = fs.readFileSync(
+  path.join(__dirname, "../prototype/quiz.html"),
+  "utf8",
+);
+const quiz = prototype.replace(/\/\*POSTERS\*\/\s*null/, () =>
+  JSON.stringify(posters),
+);
+fs.writeFileSync(path.join(dest, "quiz.html"), quiz);

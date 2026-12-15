@@ -60,7 +60,7 @@ test("Every gallery position saves the corresponding PNG", () => {
   assert.match($("count").textContent, /02 \/ 04/);
 });
 test("Quiz supports revising a ranking, all four outcomes and replay", () => {
-  const $ = page("prototype/quiz.html");
+  const $ = page("dist/quiz.html");
   const click = (i) => $("ofq-body").querySelectorAll("button")[i].click();
   const results = new Set();
   for (let k = 0; k < 4; k++)
@@ -79,7 +79,16 @@ test("Quiz supports revising a ranking, all four outcomes and replay", () => {
         click(k);
         click(1 - i);
         assert.equal($("ofq-count").textContent, "Complete");
-        results.add($("ofq-body").querySelector("h2").textContent);
+        const title = $("ofq-body").querySelector("h2").textContent;
+        const id = title.toLowerCase().replaceAll(" ", "-");
+        const download = $("ofq-body").querySelector("a");
+        assert.equal(download.download, "onlyfourjobs-" + id + ".png");
+        assert.equal($("ofq-body").querySelector("img").src, download.href);
+        assert.equal(
+          download.href.split(",")[1],
+          fs.readFileSync("dist/jobs/" + id + ".png", "base64"),
+        );
+        results.add(title);
         click(0);
         assert.equal($("ofq-count").textContent, "01 / 08");
       }
