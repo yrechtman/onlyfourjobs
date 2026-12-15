@@ -55,28 +55,53 @@ const html = fs
   .readFileSync(path.join(__dirname, "gallery.html"), "utf8")
   .replace("/*STUDIES*/", () => JSON.stringify(studies));
 fs.writeFileSync(path.join(dest, "index.html"), html);
-const scale = 0.5;
-const covers = styles
-  .map(({ draw }, i) => {
-    const contents = draw(0)
-      .replace(/<svg [^>]*>/, "")
-      .replace("</svg>", "");
-    return (
-      '<g transform="translate(' +
-      (27 + i * 565) +
-      " 27) scale(" +
-      scale +
-      ')">' +
-      contents +
-      "</g>"
-    );
-  })
-  .join("");
-fs.writeFileSync(
-  path.join(dest, "covers.png"),
-  render(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="1724" height="729"><rect width="100%" height="100%" fill="#e6e5df"/>' +
+// Keep the individual illustrations and card typography inside each cover.
+function comparison(drawings, scale, gap) {
+  const width = 1080 * scale;
+  const height = 1350 * scale;
+  const covers = drawings
+    .map((svg, i) => {
+      const contents = svg.replace(/<svg [^>]*>/, "").replace("</svg>", "");
+      const x = gap + i * (width + gap);
+      return (
+        '<defs><clipPath id="bound' +
+        i +
+        '"><rect width="1080" height="1350"/></clipPath></defs>' +
+        '<g transform="translate(' +
+        x +
+        " " +
+        gap +
+        ") scale(" +
+        scale +
+        ')" clip-path="url(#bound' +
+        i +
+        ')">' +
+        contents +
+        "</g>"
+      );
+    })
+    .join("");
+  return render(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+      ((width + gap) * drawings.length + gap) +
+      '" height="' +
+      (height + 2 * gap) +
+      '"><rect width="100%" height="100%" fill="#e6e5df"/>' +
       covers +
       "</svg>",
+  );
+}
+fs.writeFileSync(
+  path.join(dest, "covers.png"),
+  comparison(
+    styles.map(({ draw }) => draw(0)),
+    0.5,
+    27,
   ),
+);
+const night = press(0, "signal");
+fs.writeFileSync(path.join(dest, "signal-poster.png"), render(night));
+fs.writeFileSync(
+  path.join(dest, "hot-person.png"),
+  comparison([press(0), night], 0.6, 24),
 );

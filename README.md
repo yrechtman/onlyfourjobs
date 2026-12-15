@@ -27,3 +27,7 @@ Open `dist/index.html` in a browser. On desktop the three designs advance togeth
 Each set follows the same fictional person across a verdict, a revealing quiz response, a comparison of three identities and a blind spot. The quiz and gallery are separate prototypes. No personal account data is included.
 
 The artwork is generated in `design/cards.cjs`. The build converts type to vector outlines and renders the PNGs locally. Fonts are distributed by Fontsource under their respective licenses.
+
+## Hot Person cover study
+
+[Compare both portraits](design/hot-person.png). The warm Poster cover is in the gallery. The blue Signal × Poster cover is an alternate rendered to `dist/signal-poster.png`. Both use the same type and dimensions. The source illustrations and [generation prompts](design/art/prompts.md) are in `design/art`.

@@ -1,3 +1,4 @@
+const fs = require("node:fs");
 const opentype = require("opentype.js");
 const path = require("node:path");
 const font = (name, weight = 400, style = "normal") =>
@@ -551,25 +552,20 @@ const jet = "#15120f",
   blush = "#ffc8da",
   hot = "#fc451d",
   lime = "#dfef63";
-function profile(fill, eye, iris) {
-  let s = p(
-    "M-20 0H211 Q398 0 400 147 L398 171 Q396 195 407 213 L477 298 Q489 317 468 325 L407 339 L411 365 Q411 377 401 381 L369 392 L404 403 Q418 409 408 428 L399 445 L404 486 Q408 541 342 541 L273 541 Q259 565 282 609 L-20 609Z",
-    fill,
-  );
-  s +=
-    p("M149 198Q236 98 341 198Q237 290 149 198Z", eye) +
-    circle(277, 197, 42, iris);
-  return s;
-}
-function duo() {
+function portrait(variant) {
+  const file =
+    variant === "signal" ? "hot-person-signal.png" : "hot-person-poster.png";
+  const art = fs.readFileSync(path.join(__dirname, "art", file), "base64");
   return (
-    profile(jet, blush, jet) +
-    g("translate(1080 0) scale(-1 1)", profile(hot, jet, blush))
+    '<image x="0" y="447" width="1080" height="566" preserveAspectRatio="xMidYMid slice" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/png;base64,' +
+    art +
+    '"/>'
   );
 }
-function press(i) {
-  const bg = [blush, lime, jet, hot][i],
-    fg = i === 2 ? blush : jet;
+function press(i, variant = "poster") {
+  const night = i === 0 && variant === "signal";
+  const bg = night ? black : [blush, lime, jet, hot][i],
+    fg = night ? "#91ecff" : i === 2 ? blush : jet;
   const strip = (s, y, size, color = fg, w = 986, x = 47) =>
     t(s, "poster", x, y, size, color, "left", -size * 0.022, w, true);
   let s =
@@ -577,8 +573,7 @@ function press(i) {
     t("0" + (i + 1) + " / 04", "heavy", 1030, 80, 41, fg, "right", -2) +
     rect(47, 108, 986, 6, fg);
   if (i === 0) {
-    s +=
-      strip("HOT PERSON", 404, 313) + g("translate(0 447) scale(1 .93)", duo());
+    s += strip("HOT PERSON", 404, 313) + portrait(variant);
     s += lines(
       ["You’re the reason they", "took the meeting."],
       "heavy",
@@ -586,7 +581,7 @@ function press(i) {
       1120,
       78,
       81,
-      jet,
+      night ? ice : jet,
       "left",
       -4.7,
     );

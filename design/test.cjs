@@ -85,3 +85,15 @@ test("Quiz supports revising a ranking, all four outcomes and replay", () => {
       }
   assert.equal(results.size, 4);
 });
+
+test("Hot Person has a distinct Signal × Poster cover in the same format", () => {
+  const night = fs.readFileSync("dist/signal-poster.png");
+  const day = fs.readFileSync("dist/cards/poster-01-verdict.png");
+  assert.deepEqual(
+    [night.readUInt32BE(16), night.readUInt32BE(20)],
+    [1080, 1350],
+  );
+  assert.ok(!night.equals(day));
+  for (const image of [night, day])
+    assert.ok(image.length > 300000, "Portrait should render inside the frame");
+});
