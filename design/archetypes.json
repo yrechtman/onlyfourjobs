@@ -4,27 +4,27 @@
     "color": "#ff3535",
     "ink": "#130e0e",
     "art": "hot-person-poster",
-    "copy": "You got the meeting."
+    "copy": "you got the meeting"
   },
   "slop-cannon": {
     "title": "Slop Cannon",
     "color": "#b3fa18",
     "ink": "#13150a",
-    "art": "slop-cannon-ink",
-    "copy": "You built the demo."
+    "art": "slop-cannon-fringe",
+    "copy": "you shipped it"
   },
   "sre": {
     "title": "SRE",
     "color": "#1145f4",
     "ink": "#f3f9ff",
     "art": "sre-ink",
-    "copy": "You made it work."
+    "copy": "you made it work"
   },
   "adult": {
     "title": "Adult",
     "color": "#ffbb18",
     "ink": "#1b1510",
-    "art": "adult-ink",
-    "copy": "You kept us out of court."
+    "art": "adult-clean",
+    "copy": "you kept us in line"
   }
 }
