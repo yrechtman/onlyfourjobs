@@ -133,13 +133,41 @@ const posters = Object.fromEntries(
     ];
   }),
 );
-const prototype = fs.readFileSync(
-  path.join(__dirname, "../prototype/quiz.html"),
-  "utf8",
-);
-const quiz = prototype.replace(/\/\*POSTERS\*\/\s*null/, () =>
-  JSON.stringify(posters),
-);
+const readQuiz = (name) =>
+  fs.readFileSync(path.join(__dirname, "../prototype", name), "utf8");
+const faces = [
+  ["Inter", 500],
+  ["Inter", 600],
+  ["Inter", 800],
+  ["Anton", 400],
+  ["IBM Plex Mono", 500],
+]
+  .map(([family, weight]) => {
+    const slug = family.toLowerCase().replaceAll(" ", "-");
+    const file = path.join(
+      __dirname,
+      "../node_modules/@fontsource",
+      slug,
+      "files",
+      slug + "-latin-" + weight + "-normal.woff2",
+    );
+    return `@font-face{font-family:"${family}";font-weight:${weight};src:url(data:font/woff2;base64,${fs.readFileSync(file, "base64")}) format("woff2")}`;
+  })
+  .join("\n");
+const css = readQuiz("quiz.css").replace("/*FONTS*/", () => faces);
+const scripts = ["game.js", "results.js", "quiz.js"]
+  .map(readQuiz)
+  .join("\n")
+  .replace(/\/\*POSTERS\*\/\s*null/, () => JSON.stringify(posters));
+const quiz = readQuiz("quiz.html")
+  .replace(
+    /<link rel="stylesheet" href="quiz.css"\s*\/?>/,
+    () => "<style>" + css + "</style>",
+  )
+  .replace(
+    /<script src="game.js"[\s\S]*?<script src="quiz.js"><\/script>/,
+    () => "<script>" + scripts + "</script>",
+  );
 fs.writeFileSync(path.join(dest, "quiz.html"), quiz);
 
 const alternate = press(0, "slop-cannon", "slop-cannon-solo");
