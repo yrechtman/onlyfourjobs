@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Only Four Jobs · Eight questions</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 8px;
+      font-family: system-ui;
+    }
+    button {
+      cursor: pointer;
+    }
+  </style>
+  <div id="ofq-frame">
+    <section id="ofq" aria-label="Only Four Jobs, quick test">
+      <header>
+        <strong>Only Four Jobs</strong><small id="ofq-count"></small>
+      </header>
+      <div id="ofq-track" aria-hidden="true"></div>
+      <div id="ofq-body" aria-live="polite"></div>
+      <footer>
+        <button type="button" id="ofq-back" class="cursor-interaction">
+          ← Back</button
+        ><small id="ofq-hint"></small>
+      </footer>
+    </section>
+  </div>
+  <style>
+    #ofq-frame {
+      display: flex;
+      justify-content: center;
+      padding: 12px 0;
+    }
+    #ofq {
+      --bg: light-dark(#fdfcf9, #1c1d20);
+      --fg: light-dark(#191a1e, #f6f5ee);
+      --mut: light-dark(#606268, #bcbec5);
+      --rule: light-dark(#d8d8d5, #434448);
+      --blue: light-dark(#2146ca, #a0bbff);
+      --pale: light-dark(#e9efff, #283450);
+      --fill: light-dark(#f0f0ec, #2a2b2f);
+      width: min(100%, 430px);
+      padding: 20px clamp(14px, 4%, 24px) 7px;
+      background: var(--bg);
+      color: var(--fg);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      font:
+        16px/1.3 -apple-system,
+        BlinkMacSystemFont,
+        "Helvetica Neue",
+        Arial,
+        sans-serif;
+      box-sizing: border-box;
+    }
+    #ofq * {
+      box-sizing: border-box;
+    }
+    #ofq header,
+    #ofq footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    #ofq header strong {
+      font:
+        700 22px/1.2 Georgia,
+        serif;
+      letter-spacing: -1px;
+    }
+    #ofq small,
+    #ofq .ofq-label {
+      font:
+        550 11px/1.3 ui-monospace,
+        Menlo,
+        monospace;
+      letter-spacing: 0.055em;
+      text-transform: uppercase;
+      color: var(--mut);
+    }
+    #ofq #ofq-count,
+    #ofq .ofq-label {
+      color: var(--blue);
+    }
+    #ofq-track {
+      display: flex;
+      gap: 4px;
+      margin: 15px 0 21px;
+    }
+    #ofq-track span {
+      height: 3px;
+      background: var(--rule);
+      flex: 1;
+    }
+    #ofq-track span.done {
+      background: var(--blue);
+    }
+    #ofq-body {
+      display: flex;
+      flex-direction: column;
+      min-height: 332px;
+    }
+    #ofq h2 {
+      color: var(--fg);
+      font-weight: 600;
+      font-size: clamp(22px, 4.2vw, 26px);
+      letter-spacing: -0.035em;
+      line-height: 1.12;
+      margin: 10px 0 18px;
+      text-wrap: pretty;
+    }
+    #ofq h2.ofq-big {
+      font:
+        normal clamp(29px, 6vw, 36px) / 1.1 Georgia,
+        serif;
+      letter-spacing: -0.035em;
+      margin: auto 0;
+      padding: 20px 0 28px;
+    }
+    #ofq button {
+      font: inherit;
+      line-height: 1.27;
+      display: flex;
+      align-items: center;
+      appearance: none;
+      text-align: left;
+      border: none;
+      border-radius: 0;
+      min-height: 49px;
+      width: 100%;
+      padding: 0;
+      background: none;
+      color: inherit;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #ofq button:focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 2px;
+    }
+    #ofq .ofq-buttons {
+      display: flex;
+      gap: 10px;
+    }
+    #ofq .ofq-buttons button,
+    #ofq .ofq-replay {
+      justify-content: center;
+      font-weight: 550;
+      min-height: 58px;
+      border: 1px solid var(--rule);
+      border-radius: 7px;
+    }
+    #ofq .ofq-choice {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: auto;
+    }
+    #ofq .ofq-item {
+      border: 1px solid var(--rule);
+      border-radius: 7px;
+      gap: 12px;
+      padding: 10px 12px;
+      min-height: 55px;
+    }
+    #ofq .ofq-item b {
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      border-radius: 50%;
+      border: 1px solid var(--rule);
+      font-size: 14px;
+      font-weight: 550;
+      width: 25px;
+      height: 25px;
+      color: var(--mut);
+    }
+    #ofq .ofq-item[aria-pressed="true"] {
+      background: var(--pale);
+      color: var(--blue);
+      border-color: var(--blue);
+    }
+    #ofq .ofq-item[aria-pressed="true"] b {
+      background: var(--blue);
+      color: var(--bg);
+      border-color: var(--blue);
+    }
+    #ofq .ofq-thread {
+      border-left: 2px solid var(--rule);
+      margin: 0 0 0 3px;
+      padding-left: 11px;
+    }
+    #ofq .ofq-msg {
+      padding: 7px 8px;
+      gap: 10px;
+      border-radius: 6px;
+      font-size: 15px;
+      min-height: 53px;
+    }
+    #ofq .ofq-msg b {
+      display: block;
+      width: 33px;
+      flex-shrink: 0;
+      color: var(--mut);
+      font-weight: 600;
+      font-size: 13px;
+    }
+    #ofq .ofq-msg i {
+      font:
+        500 12px/1.2 ui-monospace,
+        monospace;
+      color: var(--blue);
+      margin-left: auto;
+    }
+    #ofq .ofq-msg span {
+      text-wrap: pretty;
+    }
+    #ofq .ofq-read {
+      font:
+        normal 17px/1.42 Georgia,
+        serif;
+      padding: 14px 0;
+      color: var(--fg);
+      border-top: 1px solid var(--rule);
+    }
+    #ofq .ofq-read small {
+      display: block;
+      margin-bottom: 6px;
+    }
+    #ofq footer {
+      border-top: 1px solid var(--rule);
+      margin-top: 18px;
+    }
+    #ofq #ofq-back {
+      width: 75px;
+      font-size: 14px;
+      color: var(--mut);
+    }
+    #ofq-back:disabled {
+      visibility: hidden;
+    }
+    #ofq #ofq-hint {
+      font-size: 10px;
+      text-align: right;
+    }
+    #ofq .ofq-replay {
+      margin-top: auto;
+      min-height: 48px;
+    }
+    @media (hover: hover) {
+      #ofq button:not(:disabled):hover {
+        background: var(--pale);
+        color: var(--blue);
+      }
+    }
+    #ofq button:not(:disabled):active {
+      background: var(--pale);
+      color: var(--blue);
+    }
+  </style>
+  <script>
+    (() => {
+      const root = document.getElementById("ofq"),
+        el = (id) => root.querySelector("#ofq-" + id),
+        body = el("body");
+      const questions = [
+        {
+          type: "Confession",
+          q: "I’ve built a demo to win an argument.",
+          job: 0,
+        },
+        {
+          type: "Group chat",
+          q: "Our biggest customer just canceled.",
+          a: [
+            ["What did we promise them?", 2],
+            ["I’ll call their CEO.", 3],
+            ["When did usage drop?", 1],
+            ["What can we ship to win them back?", 0],
+          ],
+        },
+        {
+          type: "Rank",
+          q: "Which compliments do you want most?",
+          a: [
+            ["“You saw it coming.”", 2],
+            ["“You made it happen.”", 0],
+            ["“You got us in the room.”", 3],
+            ["“You made it look easy.”", 1],
+          ],
+        },
+        {
+          type: "Confession",
+          q: "I check the guest list before I check the date.",
+          job: 3,
+        },
+        {
+          type: "Confession",
+          q: "I’ve spent a day automating a five-minute task.",
+          job: 1,
+        },
+        {
+          type: "Rank",
+          q: "You’re weighing a job offer. What helps you decide?",
+          a: [
+            ["The last five support tickets", 1],
+            ["A live demo", 0],
+            ["The last board deck", 2],
+            ["Dinner with the team", 3],
+          ],
+        },
+        {
+          type: "Group chat",
+          q: "A prospect offered $100k for a custom feature.",
+          a: [
+            ["I’ll mock it up tonight.", 0],
+            ["Could we make it a plugin?", 1],
+            ["Let’s meet the team that’ll use it.", 3],
+            ["How much would we make on it?", 2],
+          ],
+        },
+        {
+          type: "Confession",
+          q: "I’ve killed a project I fought to start.",
+          job: 2,
+        },
+      ];
+      const titles = ["Slop Cannon", "SRE", "Adult", "Hot Person"],
+        authors = ["Jo", "Eli", "Sam", "Liv"];
+      let answers = [],
+        first = null;
+      function add(parent, tag, text, cls = "") {
+        const node = document.createElement(tag);
+        node.className = cls;
+        node.textContent = text;
+        parent.append(node);
+        return node;
+      }
+      function button(parent, text, cls, onClick) {
+        const b = add(parent, "button", text, "cursor-interaction " + cls);
+        b.type = "button";
+        b.onclick = onClick;
+        return b;
+      }
+      function outcome() {
+        const score = [0, 0, 0, 0],
+          last = [-1, -1, -1, -1];
+        const give = (job, n, t) => {
+          score[job] += n;
+          if (n > 0) last[job] = t;
+        };
+        answers.forEach((a, i) => {
+          const q = questions[i];
+          if (q.type === "Confession") give(q.job, a === 1 ? 1 : -1, i);
+          else if (q.type === "Rank") {
+            give(q.a[a[1]][1], 1, i);
+            give(q.a[a[0]][1], 2, i + 0.5);
+          } else give(q.a[a][1], 2, i);
+        });
+        return [0, 1, 2, 3].sort(
+          (a, b) => score[b] - score[a] || last[b] - last[a],
+        )[0];
+      }
+      function update() {
+        render();
+      }
+      function commit(a) {
+        answers.push(a);
+        first = null;
+        update();
+      }
+      function render() {
+        const i = answers.length,
+          q = questions[i];
+        body.replaceChildren();
+        el("track").replaceChildren();
+        questions.forEach((_, k) =>
+          add(el("track"), "span", "", k <= i ? "done" : ""),
+        );
+        el("count").textContent = q
+          ? String(i + 1).padStart(2, "0") + " / 08"
+          : "Complete";
+        el("back").disabled = !i && first === null;
+        if (!q) {
+          const job = outcome();
+          add(body, "div", "Your first read", "ofq-label");
+          add(body, "h2", titles[job], "ofq-big");
+          const item = (label, t) => {
+            const n = add(body, "div", "", "ofq-read");
+            add(n, "small", label);
+            add(n, "div", t);
+          };
+          item("Your top compliment", questions[2].a[answers[2][0]][0]);
+          item("Your take on the $100k deal", questions[6].a[answers[6]][0]);
+          button(body, "Try again", "ofq-replay", () => {
+            answers = [];
+            first = null;
+            update();
+          });
+          el("hint").textContent = "Sample result";
+          return;
+        }
+        const rank = q.type === "Rank",
+          chat = q.type === "Group chat";
+        add(
+          body,
+          "div",
+          chat
+            ? "Group chat  /  Pick the best reply"
+            : rank
+              ? first === null
+                ? "Rank  /  Pick your first choice"
+                : "Rank  /  Pick your second choice"
+              : "Confession",
+          "ofq-label",
+        );
+        add(body, "h2", q.q, !rank && !chat ? "ofq-big" : "");
+        el("hint").textContent = rank
+          ? first === null
+            ? "Two picks"
+            : "One pick left"
+          : chat
+            ? "One reply"
+            : "Go with your gut";
+        if (chat) {
+          const thread = add(body, "div", "", "ofq-thread");
+          q.a.forEach(([text], k) => {
+            const b = button(thread, "", "ofq-msg", () => commit(k));
+            add(b, "b", authors[(k + (i === 1 ? 0 : 2)) % 4]);
+            add(b, "span", text);
+            add(b, "i", "+1").setAttribute("aria-hidden", "true");
+          });
+        } else if (rank) {
+          const list = add(body, "div", "", "ofq-choice");
+          q.a.forEach(([text], k) => {
+            const b = button(list, "", "ofq-item", () => {
+              if (first !== null && first !== k) {
+                commit([first, k]);
+                return;
+              }
+              first = first === k ? null : k;
+              update();
+            });
+            b.setAttribute("aria-pressed", String(first === k));
+            add(b, "b", first === k ? "1" : "").setAttribute(
+              "aria-hidden",
+              "true",
+            );
+            add(b, "span", text);
+          });
+        } else {
+          const bar = add(body, "div", "", "ofq-buttons");
+          button(bar, "Disagree", "", () => commit(0));
+          button(bar, "Agree", "", () => commit(1));
+        }
+      }
+      el("back").onclick = () => {
+        if (first !== null) first = null;
+        else if (answers.length) {
+          const a = answers.pop();
+          first = Array.isArray(a) ? a[0] : null;
+        }
+        update();
+      };
+      render();
+    })();
+  </script>
+</html>

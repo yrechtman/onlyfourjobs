@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Only Four Jobs · Art direction</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#efefeb;color:#191b1e;font:16px/1.35 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+button,a{cursor:pointer;color:inherit;touch-action:manipulation;font:inherit;text-decoration:none}
+button{border:0;padding:0;background:none}button:focus-visible,a:focus-visible{outline:3px solid #5553ee;outline-offset:3px}
+main{max-width:1260px;margin:auto;padding:clamp(14px,3vw,44px)}
+header,nav,.paginator,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{padding-bottom:15px;border-bottom:1px solid #c0c1b9}
+h1,h2,p{margin:0}h1{font:normal 29px/1.1 Georgia,serif;letter-spacing:-1.15px}
+small,header span{font:11px/1.35 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.07em}
+nav{padding:17px 0}#pages,#switch{display:flex;gap:4px}#pages button,#switch button{font-weight:550;font-size:14px;min-height:42px;border-radius:24px;padding:0 16px}
+button[aria-pressed=true]{color:#fff;background:#191b1e}
+.paginator button{font-size:22px;min-width:44px;min-height:44px;border:1px solid #c0c1b9;border-radius:100%}
+main #switch{display:none}
+#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(15px,2.2vw,34px)}
+.cardface{width:100%;display:block;touch-action:pan-y;cursor:e-resize;box-shadow:0 4px 11px #26221514}
+.cardface img{display:block;width:100%;height:auto;aspect-ratio:4/5;user-select:none;pointer-events:none}
+.actions{margin:16px 0 5px}
+.actions a{display:grid;place-content:center;min-height:44px;font-size:13px;text-decoration:underline;text-underline-offset:4px}
+h2{font-size:22px;letter-spacing:-.7px;font-weight:600}p{color:#51524e;max-width:42ch;font-size:15px;line-height:1.45}
+footer{font-size:12px;color:#62635f;margin-top:30px;padding:15px 0 4px;border-top:1px solid #c0c1b9}
+@media(max-width:760px){
+main{max-width:490px;padding:14px 16px}#grid{display:block}article:not(.current){display:none}
+h1{font-size:25px}header{padding-bottom:12px}header span{font-size:10px}
+main #switch{display:flex;justify-content:space-between;gap:0;margin:7px 0}
+#switch button{font-size:14px;padding:0 13px;flex:1}
+nav{padding:8px 0 0;justify-content:center}#pages{display:none}
+.paginator{width:100%}.paginator small{font-size:12px}.actions{margin:8px 0 2px}
+.cardface{max-width:min(100%,52svh);margin:auto}footer{margin-top:19px}
+}
+</style>
+<main>
+<header><h1>Only Four Jobs</h1><span>Design studies</span></header>
+<div id="switch" role="group" aria-label="Choose a direction"></div>
+<nav aria-label="Change card">
+<div id="pages" role="group" aria-label="Select a card"></div>
+<div class="paginator"><button id="prev" aria-label="Previous card">←</button><small aria-live="polite" id="count"></small><button id="next" aria-label="Next card">→</button></div>
+</nav>
+<section id="grid" aria-label="Designs"></section>
+<footer>Fictional sample results · Tap a card or swipe to advance. Save any card as a 1080 × 1350 PNG.</footer>
+</main>
+<script>
+const studies=/*STUDIES*/;
+const kinds=['The verdict','The tell','The split','The blind spot'];
+const $=id=>document.getElementById(id);
+let current=0,style=0;
+function make(target,tag,content,cls=''){
+ const node=document.createElement(tag);node.className=cls;node.textContent=content;target.append(node);return node
+}
+const tabs=kinds.map((name,i)=>{const b=make($('pages'),'button',name);b.onclick=()=>go(i);return b});
+const slides=studies.map(({name,pitch},i)=>{
+ const tab=make($('switch'),'button',name);tab.onclick=()=>{style=i;go(current)};
+ const item=make($('grid'),'article',''),face=make(item,'button','','cardface'),img=make(face,'img','');
+ face.setAttribute('aria-label',name+' — next card');img.draggable=false;
+ const info=make(item,'div','','actions');make(info,'h2',name);const save=make(info,'a','Save PNG ↓');
+ make(item,'p',pitch);
+ let origin=null,suppressClick=false;
+ face.onpointerdown=e=>{origin=e.clientX;suppressClick=false;face.setPointerCapture(e.pointerId)};
+ face.onpointercancel=()=>{origin=null};
+ face.onpointerup=e=>{if(origin!==null&&Math.abs(e.clientX-origin)>32){suppressClick=true;go(current+(e.clientX<origin?1:-1))}origin=null};
+ face.onclick=e=>{if(!suppressClick||!e.detail)go(current+1);suppressClick=false};
+ return {item,tab,img,save}
+});
+function go(n){
+ current=(n+4)%4;
+ $('count').textContent='0'+(current+1)+' / 04   '+kinds[current];tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===current));
+ slides.forEach(({item,tab,img,save},i)=>{
+  const s=studies[i];item.classList.toggle('current',style===i);tab.setAttribute('aria-pressed',i===style);
+  img.alt=s.name+' · '+s.cards[current].alt;img.src=save.href=s.cards[current].url;save.download=s.cards[current].file;
+ })
+}
+$('prev').onclick=()=>go(current-1);$('next').onclick=()=>go(current+1);
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(current+1);if(e.key==='ArrowLeft')go(current-1)});
+go(0);
+</script>
+</html>
