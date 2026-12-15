@@ -40,6 +40,8 @@ The artwork is generated in `design/cards.cjs`. The build converts type to vecto
 
 ## Character studies
 
-Each poster pairs a woman and a man so the job belongs to either of them. Give every pair a moment someone would be proud to recognize in themselves. Hot Person has chemistry. One Slop Cannon is still typing when the other has the next idea. The bleary-eyed SREs sip coffee as the graph settles down. One Adult raises an eyebrow at the viewer while the other pinches the bridge of his nose, fitness tracker in view.
+The original red Hot Person sets the print style for the series. Each portrait uses a tight crop, a solid background and a few tapered strokes to define the faces.
+
+Each poster pairs a woman and a man so the job belongs to either of them. Give every pair a moment someone would be proud to recognize in themselves. Hot Person has chemistry. One Slop Cannon is still typing when the other has the next idea. The bleary-eyed SREs sip coffee side by side. One Adult raises an eyebrow at the viewer while the other pinches the bridge of his nose, fitness tracker in view.
 
 The alternate one-person Slop Cannon is rendered to `dist/slop-cannon-solo.png`. Compare it with the current pair in `dist/slop-cannon-study.png`.
