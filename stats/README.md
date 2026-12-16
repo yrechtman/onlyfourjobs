@@ -22,6 +22,8 @@ FROM quiz.launch WHERE version = 2 ORDER BY handled_pct DESC;
 
 A visit is a fresh page load or replay. A start is the first committed choice. A finish is the last answer, even when the player leaves before the reveal. Duration ends at that answer and includes time in background tabs. A save counts a download click. A share counts a resolved native share request. Neither proves another person saw the card. Each card counts once per play per action.
 
+In versions 1 and 2, card 4 is the blind spot. In version 3, card 4 is the match and card 5 is the blind spot. The GitHub comparison is excluded in every version. Run `npm run db:init` with the owner connection to update the view after upgrading. The view reads existing snapshots, so previously recorded fifth-card actions appear without a backfill.
+
 ## How it works
 
 The hosted build includes the recorder only when DATABASE_URL is set and the build runs in production or outside Vercel. Preview deployments and the standalone HTML file omit it. The browser sends a snapshot on load, first answer, after speed, finish, reveal, export, replay, script failure and when the page is hidden with changes. No request blocks a round. The server verifies choices against the branching quiz, computes the outcome again and accepts only newer revisions for the same play.

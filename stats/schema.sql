@@ -72,7 +72,9 @@ GROUP BY 1,2;
 CREATE OR REPLACE VIEW quiz.cards AS
 SELECT version, n+1 AS card, count(*) FILTER (WHERE (saved & (1<<n))>0) AS saves,
   count(*) FILTER (WHERE (shared & (1<<n))>0) AS shares
-FROM quiz.runs CROSS JOIN generate_series(0,4) AS n WHERE revealed GROUP BY 1,2;
+FROM quiz.runs
+CROSS JOIN generate_series(0, CASE WHEN version >= 3 THEN 4 ELSE 3 END) AS n
+WHERE revealed GROUP BY 1,2;
 CREATE OR REPLACE VIEW quiz.progress AS
 SELECT version, depth AS last_round_completed, count(*) AS plays
 FROM quiz.runs GROUP BY 1,2;

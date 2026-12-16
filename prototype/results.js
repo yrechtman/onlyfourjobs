@@ -1,5 +1,14 @@
 // Pre-rendered pop-culture match cards, keyed by character. Hosted builds only.
 const matchCards = /*MATCHES*/ null;
+const cardNames = [
+  "The type",
+  "The read",
+  "The split",
+  "The match",
+  "The blind spot",
+  "The receipts",
+];
+const githubPage = cardNames.length - 1;
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 function renderCard(report, posters, index, bonus) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment } =
@@ -13,14 +22,6 @@ function renderCard(report, posters, index, bonus) {
     const { url, alt } = matchCards[report.comp.name];
     return { url, alt };
   }
-  const names = [
-    "The type",
-    "The read",
-    "The split",
-    "The match",
-    "The blind spot",
-    "The receipts",
-  ];
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1350;
@@ -51,7 +52,9 @@ function renderCard(report, posters, index, bonus) {
     rect(0, 0, 1080, 1350, bg);
     text("ONLY FOUR JOBS", 48, 80, 43);
     text(
-      i === 5 ? "BONUS" : "0" + (i + 1) + " / 05",
+      i === githubPage
+        ? "BONUS"
+        : "0" + (i + 1) + " / " + String(githubPage).padStart(2, "0"),
       1032,
       80,
       41,
@@ -66,7 +69,7 @@ function renderCard(report, posters, index, bonus) {
     // Cards travel without links, so the credit rides on every one.
     text("onlyfourjobs.com  ·  @yrechtman", 48, 1320, 39);
     text(
-      names[i].toUpperCase(),
+      cardNames[i].toUpperCase(),
       1032,
       1320,
       37,
@@ -100,8 +103,8 @@ function renderCard(report, posters, index, bonus) {
   function capture(alt) {
     return { url: canvas.toDataURL("image/png"), alt };
   }
-  const comparison = index === 5 && bonus?.points;
-  if (index === 5 && !comparison) {
+  const comparison = index === githubPage && bonus?.points;
+  if (index === githubPage && !comparison) {
     const peer = game.roles[bonus.id] || {
       title: "In stealth",
       color: "#deddd5",
