@@ -11,75 +11,192 @@ const github = (() => {
       : "";
   }
 
-  // Guess a style from observable actions. Ignore stars, follows, text and repo names.
-  function read(events) {
-    let pushes = 0,
-      opened = 0,
-      reviews = 0,
-      closed = 0,
-      conversations = 0;
-    const repos = new Set(),
-      days = new Set();
+  // Measure how someone works, not how much. Pushes alone count toward no job:
+  // with coding agents everyone pushes in bursts. What differs is where the work
+  // goes: many repos or one, other people's PRs, other people's issue trackers.
+  // Repo names stay in the browser. Only these integers leave it.
+  const signalKeys = [
+    "actions",
+    "pushes",
+    "opened",
+    "reviews",
+    "closed",
+    "comments",
+    "away",
+    "created",
+    "releases",
+    "commits",
+    "spread",
+    "focus",
+    "stay",
+  ];
+  function measure(events, commits = []) {
+    const s = Object.fromEntries(signalKeys.map((k) => [k, 0]));
+    const home = new Map(),
+      talk = [],
+      days = new Set(),
+      repos = new Set();
+    const visit = (repo, date) => {
+      if (!repo || !date) return;
+      if (!home.has(repo)) home.set(repo, { days: new Set(), commits: 0 });
+      home.get(repo).days.add(date.slice(0, 10));
+    };
     for (const e of events) {
       if (!e?.public) continue;
-      const action = e.payload?.action;
-      if (e.type === "PushEvent") pushes++;
-      else if (e.type === "PullRequestEvent" && action === "opened") opened++;
-      else if (e.type === "PullRequestReviewEvent" && action === "created")
-        reviews++;
-      else if (e.type === "IssuesEvent" && action === "closed") closed++;
-      else if (e.type === "IssueCommentEvent" && action === "created")
-        conversations++;
+      const action = e.payload?.action,
+        repo = e.repo?.name;
+      if (e.type === "PushEvent") {
+        s.pushes++;
+        visit(repo, e.created_at);
+      } else if (e.type === "PullRequestEvent" && action === "opened") {
+        s.opened++;
+        visit(repo, e.created_at);
+      } else if (e.type === "PullRequestReviewEvent" && action === "created")
+        s.reviews++;
+      else if (e.type === "IssuesEvent" && action === "closed") s.closed++;
+      else if (e.type === "IssuesEvent" && action === "opened") {
+        s.comments++;
+        talk.push(repo);
+      } else if (e.type === "IssueCommentEvent" && action === "created") {
+        s.comments++;
+        talk.push(repo);
+      } else if (
+        e.type === "CreateEvent" &&
+        e.payload?.ref_type === "repository"
+      )
+        s.created++;
+      else if (e.type === "ReleaseEvent" && action === "published")
+        s.releases++;
       else continue;
+      s.actions++;
       if (e.repo?.id) repos.add(e.repo.id);
       if (e.created_at) days.add(e.created_at.slice(0, 10));
     }
-    const total = pushes + opened + reviews + closed + conversations;
+    for (const c of commits) {
+      const repo = c?.repository?.full_name,
+        date = c?.commit?.author?.date;
+      if (!repo || !date) continue;
+      visit(repo, date);
+      home.get(repo).commits++;
+      s.commits++;
+    }
+    // Talking where you don't ship is the outward-facing part.
+    s.away = talk.filter((r) => r && !home.has(r)).length;
+    s.spread = home.size;
+    const counts = [...home.values()];
+    const top = Math.max(0, ...counts.map((r) => r.commits));
+    s.focus = s.commits ? Math.round((top / s.commits) * 100) : 0;
+    s.stay = Math.max(0, ...counts.map((r) => r.days.size));
+    for (const k of signalKeys) s[k] = Math.min(s[k], 100);
+    return { signals: s, days: days.size, repos: repos.size };
+  }
+
+  // Each habit needs repeated evidence and is weighted 0 to 10 by its share of
+  // the public activity, so a busy account doesn't win every axis at once.
+  function habits(s) {
+    const facts = [];
+    const add = (role, weight, proof, habit) =>
+      facts.push({
+        role,
+        weight: Math.min(10, Math.round(weight)),
+        proof,
+        habit,
+      });
     const plural = (n, word, end = "s") =>
       n + " " + word + (n === 1 ? "" : end);
-    const evidence = {
-      slop: [
-        plural(pushes, "push", "es"),
-        plural(opened, "pull request") + " opened",
-      ],
-      sre: [plural(closed, "issue") + " closed"],
-      adult: [plural(reviews, "pull request review")],
-      hot: [plural(conversations, "issue or PR comment")],
-    };
-    // A review or a closed issue can take many pushes. Require repeated evidence.
-    const ranking = Object.entries({
-      slop: pushes + opened * 2,
-      sre: closed * 3,
-      adult: reviews * 3,
-      hot: conversations * 2,
-    }).sort((a, b) => b[1] - a[1]);
-    const [winner, score] = ranking[0];
-    const id = total < 3 ? null : score === ranking[1][1] ? "smooth" : winner;
+    const share = (n) => n / Math.max(s.actions, 1);
+    const ramp = (x, full) => Math.min(1, x / full);
+    if (s.reviews >= 2)
+      add(
+        "adult",
+        3 + 7 * ramp(share(s.reviews), 0.25),
+        plural(s.reviews, "review") + " of other people’s PRs in 30 days",
+        "You make time to review other people’s changes.",
+      );
+    if (s.comments >= 3)
+      add(
+        "hot",
+        2 + 6 * ramp(share(s.comments), 0.3) + (s.away >= 3 ? 2 : 0),
+        plural(s.comments, "comment") +
+          (s.away === s.comments
+            ? " in other people’s repos"
+            : s.away
+              ? " (" + s.away + " in other people’s repos)"
+              : "") +
+          " in 30 days",
+        s.away >= 3
+          ? "You show up in other people’s issue trackers."
+          : "You answer the people using your work.",
+      );
+    const deep = s.stay >= 7 && (s.commits < 8 || s.focus >= 50);
+    const upkeep = s.closed + s.releases;
+    if (deep || upkeep >= 3)
+      add(
+        "sre",
+        (deep ? 3 + ramp(s.stay - 7, 14) * 4 : 1) + Math.min(3, upkeep / 2),
+        deep
+          ? "Back in the same repo on " + s.stay + " different days"
+          : plural(s.closed, "issue") +
+              " closed, " +
+              plural(s.releases, "release") +
+              " in 30 days",
+        deep
+          ? "You keep coming back to the same project."
+          : "You close the loop on issues and releases.",
+      );
+    const wide = s.spread >= 4 && (s.commits < 8 || s.focus < 50);
+    if (wide || s.created >= 2)
+      add(
+        "slop",
+        (wide ? 3 + ramp(s.spread - 4, 6) * 4 : 2) + Math.min(3, s.created),
+        s.created >= 2
+          ? plural(s.created, "new repo") + " in 30 days"
+          : "Commits across " + s.spread + " repos",
+        s.created >= 2
+          ? "You start new projects faster than most people name them."
+          : "You spread your work across a lot of projects.",
+      );
+    return facts.sort((a, b) => b.weight - a.weight);
+  }
+
+  // Counts only: no titles, no model.
+  function read(events, commits = []) {
+    const { signals, days, repos } = measure(events, commits);
+    const facts = habits(signals);
+    const [first, second] = facts;
+    const id =
+      signals.actions + signals.commits < 3
+        ? null
+        : !first || first.weight === second?.weight
+          ? "smooth"
+          : first.role;
     const lines = {
       slop: "You brought a working version to the brainstorm.",
-      sre: "Your favorite part of an issue is closing it.",
+      sre: "You fixed it. Then you came back to check.",
       adult: "You’re the last stop before merge.",
       hot: "Even your code comes with a conversation.",
       smooth: "Your public work is a group project of one.",
     };
-    const stats = ranking
-      .flatMap(([k]) => evidence[k])
-      .filter((x) => !x.startsWith("0 "));
     return {
       id,
-      total,
-      days: days.size,
-      repos: repos.size,
+      total: signals.actions,
+      days,
+      repos,
       line: lines[id] || "Your best work might be in a private repo.",
       evidence:
-        stats.slice(0, 2).join(" · ") ||
-        "No public work events in this sample.",
-      counts: [pushes, opened, reviews, closed, conversations],
+        facts
+          .slice(0, 2)
+          .map((f) => f.proof)
+          .join(" · ") ||
+        (signals.actions + signals.commits
+          ? "Public work, but no habit stands out yet."
+          : "No public work events in this sample."),
+      signals,
       sampled: events.length,
     };
   }
 
-  async function lookup(name, signal) {
+  async function feed(name, signal) {
     if (!name || username(name) !== name)
       throw new Error("Enter a GitHub username or profile URL.");
     const response = await fetch(
@@ -102,7 +219,10 @@ const github = (() => {
     const events = await response.json();
     if (!Array.isArray(events))
       throw new Error("GitHub didn’t return a feed. Try again.");
-    return read(events);
+    return events;
+  }
+  async function lookup(name, signal) {
+    return read(await feed(name, signal));
   }
 
   // Only public title lines go beyond the browser. Keep source links for the breakdown.
@@ -135,8 +255,14 @@ const github = (() => {
         );
       if (!match) continue;
       const project = match[1] + "/" + match[2];
+      // Agents write "fix(scope): …" for every kind of change. Drop the label
+      // and PR number so the model reads the change itself.
       let title = (row.commit?.message || row.title || "")
         .split(/[\r\n]/)[0]
+        .replace(/^(?:\[[^\]]{1,30}\]\s*)+/, "")
+        .replace(/^[a-z]+(?:\([^)]{0,40}\))?!?:\s*/i, "")
+        .replace(/\s*\(#\d+\)\s*$/, "")
+        .replace(/^[\s:–—-]+/, "")
         .replace(
           /(?:https?:\/\/|www\.)\S+|\S*@\S+|[\w.-]+\/[\w.-]+|[\w-]{28,}|[\p{C}]/giu,
           " ",
@@ -150,10 +276,11 @@ const github = (() => {
         );
       }
       title = title.slice(0, 110).trim();
+      title = title.charAt(0).toUpperCase() + title.slice(1);
       if (
         title.length < 4 ||
         seen.has(title) ||
-        /^(?:merge (?:branch|pull request)|bump |chore\(deps\)|wip$|revert "merge)/i.test(
+        /^(?:merge (?:remote-tracking branch|branch|pull request)|bump |chore\(deps\)|wip$|revert "merge)/i.test(
           title,
         )
       )
@@ -170,9 +297,9 @@ const github = (() => {
     const cutoff = new Date(Date.now() - 90 * 86400000)
       .toISOString()
       .slice(0, 10);
-    async function search(type, field, sort, limit) {
+    async function search(type, field, sort, limit, kind = "") {
       const query = encodeURIComponent(
-        "author:" + name + " " + field + ":>=" + cutoff,
+        "author:" + name + kind + " " + field + ":>=" + cutoff,
       );
       const url =
         "https://api.github.com/search/" +
@@ -196,13 +323,25 @@ const github = (() => {
       }
       return [];
     }
-    const [basic, commits, issues] = await Promise.all([
-      lookup(name, signal),
-      search("commits", "author-date", "author-date", 14),
-      search("issues", "created", "created", 6),
+    // Issue search now rejects queries without is:issue or is:pull-request.
+    // A wider commit sample measures breadth; only 14 titles go further.
+    const [events, commits, pulls, issues] = await Promise.all([
+      feed(name, signal),
+      search("commits", "author-date", "author-date", 50),
+      search("issues", "created", "created", 6, " is:pull-request"),
+      search("issues", "created", "created", 2, " is:issue"),
     ]);
+    // Under load, search can drop the author filter and return anyone's commits.
+    const own = commits.filter(
+      (c) => c?.author?.login?.toLowerCase() === name.toLowerCase(),
+    );
+    const basic = read(events, own);
     try {
-      const { items, sources } = collect(name, commits, issues);
+      const { items, sources } = collect(
+        name,
+        commits,
+        [...issues, ...pulls].slice(0, 6),
+      );
       if (items.length < 3 || signal.aborted) return basic;
       const response = await fetch("/api/github", {
         method: "POST",
@@ -211,7 +350,7 @@ const github = (() => {
         cache: "no-store",
         signal,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items, counts: basic.counts }),
+        body: JSON.stringify({ items, signals: basic.signals }),
       });
       if (response.status !== 200) return basic;
       const result = await response.json();
@@ -349,6 +488,16 @@ const github = (() => {
       },
     };
   }
-  return { username, read, lookup, collect, compare, create };
+  return {
+    username,
+    signalKeys,
+    measure,
+    habits,
+    read,
+    lookup,
+    collect,
+    compare,
+    create,
+  };
 })();
 if (typeof module !== "undefined") module.exports = github;

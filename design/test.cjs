@@ -961,10 +961,19 @@ function activity(type, action, n = 3) {
   }));
 }
 
-test("GitHub comparison uses only relevant public activity and handles ties and quiet profiles", () => {
+function commit(repo, day) {
+  return {
+    repository: { full_name: repo },
+    commit: {
+      author: {
+        date: "2026-01-" + String(day).padStart(2, "0") + "T12:00:00Z",
+      },
+    },
+  };
+}
+
+test("GitHub habits come from where the work goes, not how much of it there is", () => {
   for (const [type, action, id] of [
-    ["PushEvent", undefined, "slop"],
-    ["PullRequestEvent", "opened", "slop"],
     ["IssuesEvent", "closed", "sre"],
     ["IssueCommentEvent", "created", "hot"],
     ["PullRequestReviewEvent", "created", "adult"],
@@ -975,17 +984,55 @@ test("GitHub comparison uses only relevant public activity and handles ties and 
     assert.equal(result.repos, 1);
     assert.doesNotMatch(JSON.stringify(result), /do-not-save/);
   }
+  // Pushing a lot, in bursts or not, says nothing about which job you do.
+  const burst = activity("PushEvent", undefined, 100).map((e) => ({
+    ...e,
+    created_at: "2026-01-01T12:00:00Z",
+  }));
+  for (const events of [burst, activity("PullRequestEvent", "opened")])
+    assert.equal(github.read(events).id, "smooth");
+  // One repo over weeks reads as upkeep. The same commits across many repos read as starting things.
+  const deep = Array.from({ length: 12 }, (_, i) => commit("me/app", i + 1));
+  const wide = Array.from({ length: 12 }, (_, i) =>
+    commit("me/app" + (i % 6), i + 1),
+  );
+  assert.equal(github.read([], deep).id, "sre");
+  assert.match(
+    github.read([], deep).evidence,
+    /same repo on 12 different days/,
+  );
+  assert.equal(github.read([], wide).id, "slop");
+  assert.match(github.read([], wide).evidence, /across 6 repos/);
+  assert.doesNotMatch(JSON.stringify(github.read([], wide)), /me\/app/);
+  const launches = activity("CreateEvent").map((e) => ({
+    ...e,
+    payload: { ref_type: "repository" },
+  }));
+  assert.equal(github.read(launches).id, "slop");
+  // Comments where you don't ship count for more than replies in your own repo.
+  const talk = (repo) =>
+    activity("IssueCommentEvent", "created", 4).map((e) => ({
+      ...e,
+      repo: { id: 2, name: repo },
+    }));
+  const own = github.read([...activity("PushEvent"), ...talk("do-not-save")]);
+  const away = github.read([...activity("PushEvent"), ...talk("someone/else")]);
+  assert.equal(own.signals.away, 0);
+  assert.equal(away.signals.away, 4);
+  assert.ok(
+    github.habits(away.signals)[0].weight >
+      github.habits(own.signals)[0].weight,
+  );
   assert.equal(
     github.read([
-      ...activity("PushEvent"),
-      ...activity("IssuesEvent", "closed", 1),
+      ...activity("IssueCommentEvent", "created"),
+      ...activity("PullRequestReviewEvent", "created"),
     ]).id,
     "smooth",
   );
   const few = github.read([
     ...activity("PushEvent", undefined, 2),
     ...activity("WatchEvent", "started"),
-    ...activity("IssuesEvent", "opened"),
     ...activity("IssueCommentEvent", "edited"),
     ...activity("PullRequestReviewEvent", "created").map((e) => ({
       ...e,
@@ -995,6 +1042,40 @@ test("GitHub comparison uses only relevant public activity and handles ties and 
   assert.equal(few.total, 2);
   assert.equal(few.id, null);
   assert.equal(github.read([]).id, null);
+  assert.deepEqual(Object.keys(few.signals), github.signalKeys);
+});
+
+test("Commit labels and PR numbers are dropped before titles reach the model", () => {
+  const now = Date.parse("2026-01-10T00:00:00Z");
+  const row = (message, n) => ({
+    commit: { author: { date: "2026-01-09T00:00:00Z" }, message },
+    author: { login: "octo" },
+    html_url: "https://github.com/octo/app/commit/" + String(n).repeat(40),
+  });
+  const { items } = github.collect(
+    "octo",
+    [
+      row("fix(gateway): release memory after a request (#2246)", 1),
+      row("[Fiber] Fix stale state after a render (#38566)", 2),
+      row("feat!: add saved filters", 3),
+      row("Release memory after a request", 4),
+      row("Day 15 video transcript: sandboxes", 5),
+      row("[app]: Servers panel lists ports", 6),
+      row("Merge remote-tracking branch 'origin/main' into dev", 7),
+    ],
+    [],
+    now,
+  );
+  assert.deepEqual(
+    items.map((i) => i[3]),
+    [
+      "Release memory after a request",
+      "Fix stale state after a render",
+      "Add saved filters",
+      "Day 15 video transcript: sandboxes",
+      "Servers panel lists ports",
+    ],
+  );
 });
 
 test("A single public GitHub request omits credentials and handles common API failures", async (t) => {
@@ -1004,7 +1085,7 @@ test("A single public GitHub request omits credentials and handles common API fa
   await assert.rejects(github.lookup("example.com/x"), /username/);
   assert.equal(f.mock.callCount(), 0);
   const signal = new AbortController().signal;
-  assert.equal((await github.lookup("octo", signal)).id, "slop");
+  assert.equal((await github.lookup("octo", signal)).id, "smooth");
   assert.equal(f.mock.callCount(), 1);
   assert.deepEqual(f.mock.calls[0].arguments, [
     "https://api.github.com/users/octo/events/public?per_page=100",
@@ -1044,7 +1125,7 @@ test("Edits and replay discard late GitHub replies even if the fetch ignores abo
   await current;
   pending[0].resolve(Response.json([]));
   await old;
-  assert.equal(profile.receipt.id, "slop");
+  assert.equal(profile.receipt.id, "smooth");
   assert.equal(profile.label, "@new");
   assert.deepEqual(calls, [false, false, true]);
   const late = profile.start("late", true);
@@ -1077,9 +1158,12 @@ test("Only selected title lines leave the browser and a failed model preserves t
   ];
   let status = 200,
     posted;
+  const searches = [];
   t.mock.method(globalThis, "fetch", async (url, opts) => {
-    if (url.startsWith("https://api.github.com/search/"))
+    if (url.startsWith("https://api.github.com/search/")) {
+      searches.push(decodeURIComponent(url));
       return Response.json({ items: url.includes("commits") ? commits : [] });
+    }
     if (url.startsWith("https://api.github.com/users/"))
       return Response.json(activity("PushEvent"));
     assert.equal(url, "/api/github");
@@ -1105,8 +1189,22 @@ test("Only selected title lines leave the browser and a failed model preserves t
     posted,
     /octocat|myrepo|abc|private body|github.com|Spoofed|Offsite/,
   );
+  // GitHub answers 422 to an issue search that doesn't say which kind it wants.
+  const issueSearches = searches.filter((u) => u.includes("/search/issues"));
+  assert.equal(issueSearches.length, 2);
+  assert.ok(
+    issueSearches.some((u) => u.includes("author:octocat is:pull-request ")),
+  );
+  assert.ok(issueSearches.some((u) => u.includes("author:octocat is:issue ")));
+  assert.ok(
+    searches.some(
+      (u) => u.includes("/search/commits") && u.endsWith("per_page=50"),
+    ),
+  );
+  assert.match(posted, /"signals":\{"actions":3,"pushes":3/);
+  assert.doesNotMatch(posted, /counts/);
   status = 429;
-  assert.equal((await load()).id, "slop");
+  assert.equal((await load()).id, "smooth");
 });
 
 async function githubFetch(url) {
@@ -1144,14 +1242,22 @@ test("The intro explains the premise, credits the post and offers GitHub", async
     keepIntro: true,
   });
   assert.equal($("#scene.intro").firstElementChild, $("#scene.intro h2"));
-  assert.equal($("#scene.intro h2").textContent, "There will only be four jobs.");
-  assert.match($(".intro-github small").textContent, /AI compares your public GitHub/);
+  assert.equal(
+    $("#scene.intro h2").textContent,
+    "There will only be four jobs.",
+  );
+  assert.match(
+    $(".intro-github small").textContent,
+    /AI compares your public GitHub/,
+  );
   assert.deepEqual(
     $$(".jobs b").map((b) => b.textContent),
     ["Slop Cannon", "SRE", "Adult", "Hot Person"],
   );
   const links = $$(".pitch a").map((a) => a.href);
-  assert.ok(links.includes("https://99d.substack.com/p/there-will-only-be-four-jobs"));
+  assert.ok(
+    links.includes("https://99d.substack.com/p/there-will-only-be-four-jobs"),
+  );
   assert.ok(links.includes("https://x.com/yrechtman"));
   // A bad handle stays on the intro with an error.
   start("not a handle!!");
@@ -1205,7 +1311,9 @@ test("Skipping GitHub on the intro starts Monday with the usual link", () => {
 });
 
 test("Adding, editing and removing GitHub always targets the last card", async () => {
-  const { $, $$, click, tick } = quiz(true, "dist/web/index.html", { fetch: githubFetch });
+  const { $, $$, click, tick } = quiz(true, "dist/web/index.html", {
+    fetch: githubFetch,
+  });
   for (let i = 0; i < 20; i++) click(0);
   tick(25000);
   click(0);
