@@ -518,7 +518,7 @@
         box,
         "small",
         "",
-        "No sign-in. We read your last 90 days of public activity for a sixth card.",
+        "No sign-in. We read your last 90 days of public activity for a secret bonus.",
       );
     }
     const go = add(form, "button", "action dark", "Start →");
