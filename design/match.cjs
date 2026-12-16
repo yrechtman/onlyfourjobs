@@ -1,6 +1,7 @@
-// Card four: your pop-culture match. The photo is printed as a two-tone in the
-// character's job color, so every card reads as one set. Characters without a
-// photo get their signature object instead. Rendered once per character.
+// Card four: your pop-culture match. Photos print in black and white inside a
+// frame in the character's job color, so every card reads as one set.
+// Characters without a photo get their signature object instead. Rendered once
+// per character.
 const { Resvg } = require("@resvg/resvg-js");
 const { Image } = require("@napi-rs/canvas");
 const opentype = require("opentype.js");
@@ -36,6 +37,28 @@ function words(str, face, x, y, size, fill, align = "left", max = 984) {
     align === "center" ? x - width / 2 : align === "right" ? x - width : x;
   const d = face.getPath(str, left, y, size, { kerning: true }).toPathData(2);
   return `<path d="${d}" fill="${fill}"/>`;
+}
+// Break into lines that fit, shrinking until it takes at most `most` lines.
+function wrap(str, face, size, max, most, least = size * 0.7) {
+  const width = (t) => face.getAdvanceWidth(t, size, { kerning: true });
+  for (; ; size -= 2) {
+    const lines = [""];
+    for (const word of str.split(" ")) {
+      const next = lines.at(-1) ? lines.at(-1) + " " + word : word;
+      if (lines.at(-1) && width(next) > max) lines.push(word);
+      else lines[lines.length - 1] = next;
+    }
+    if (lines.length <= most || size - 2 < least) return { lines, size };
+  }
+}
+// A wrapped paragraph whose first baseline is y. Returns the svg and the last baseline.
+function para(str, face, x, y, size, fill, max, most, lead = 1.2) {
+  const fit = wrap(str, face, size, max, most);
+  const step = fit.size * lead;
+  const svg = fit.lines
+    .map((l, i) => words(l, face, x, y + i * step, fit.size, fill, "left", max))
+    .join("");
+  return { svg, end: y + (fit.lines.length - 1) * step };
 }
 const rect = (x, y, w, h, fill, extra = "") =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${extra}/>`;
@@ -151,8 +174,8 @@ function photo(comp) {
   };
 }
 // Scale so the face fills about the same share of every frame, then put it
-// just above the middle. Never leave a gap: the photo always covers the frame.
-function frameFace(pic, w, h, share) {
+// a bit above the middle. Never leave a gap: the photo always covers the frame.
+function frameFace(pic, w, h, share, at = 0.4) {
   const [fx, fy, fh] = pic.face;
   const cover = Math.max(w / pic.w, h / pic.h);
   const scale = Math.max(cover, (h * share) / (fh * pic.h));
@@ -161,42 +184,46 @@ function frameFace(pic, w, h, share) {
   const clamp = (v, lo) => Math.min(0, Math.max(lo, v));
   return {
     x: clamp(w / 2 - fx * iw, w - iw),
-    y: clamp(h * 0.44 - fy * ih, h - ih),
+    y: clamp(h * at - fy * ih, h - ih),
     iw,
     ih,
   };
 }
-const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
 // A character's color is the job they lead with. Smooth is gray.
 const lead = (comp) =>
   comp.type === "smooth"
     ? "#b9b7ae"
     : game.roles[comp.type.split("/")[0]].color;
-// Map the grayscale photo through ink → job color → paper.
-function duotone(id, color) {
-  const [a, b, c] = [hex(ink), hex(color), hex(paper)];
-  const fn = (ch, k) =>
-    `<feFunc${ch} type="table" tableValues="${a[k].toFixed(3)} ${b[k].toFixed(3)} ${c[k].toFixed(3)}"/>`;
-  return `<filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer>${fn("R", 0)}${fn("G", 1)}${fn("B", 2)}</feComponentTransfer></filter>`;
-}
-function picture(comp, x, y, w, h, id) {
+// Plain black and white with a little extra contrast.
+const mono = (id) =>
+  `<filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="1.08" intercept="-0.03"/><feFuncG type="linear" slope="1.08" intercept="-0.03"/><feFuncB type="linear" slope="1.08" intercept="-0.03"/></feComponentTransfer></filter>`;
+// The photo sits inside a frame in the character's job color.
+function picture(comp, x, y, w, h, id, border, share) {
   const color = lead(comp);
   const pic = photo(comp);
+  const frame = rect(
+    x - border,
+    y - border,
+    w + 2 * border,
+    h + 2 * border,
+    color,
+  );
   const clip = `<clipPath id="c${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath>`;
   if (pic) {
-    // Faces fill about half the hero frame and most of a small tile.
-    const f = frameFace(pic, w, h, w > 400 ? 0.5 : 0.62);
+    const f = frameFace(pic, w, h, share);
     return (
+      frame +
       clip +
-      duotone("d" + id, color) +
-      `<g clip-path="url(#c${id})"><image href="${pic.href}" x="${(x + f.x).toFixed(1)}" y="${(y + f.y).toFixed(1)}" width="${f.iw.toFixed(1)}" height="${f.ih.toFixed(1)}" preserveAspectRatio="none" filter="url(#d${id})"/></g>`
+      mono("m" + id) +
+      `<g clip-path="url(#c${id})"><image href="${pic.href}" x="${(x + f.x).toFixed(1)}" y="${(y + f.y).toFixed(1)}" width="${f.iw.toFixed(1)}" height="${f.ih.toFixed(1)}" preserveAspectRatio="none" filter="url(#m${id})"/></g>`
     );
   }
   const draw = objects[comp.name];
   const k = Math.min(w, h) / 650;
   return (
+    frame +
     clip +
-    rect(x, y, w, h, color) +
+    rect(x, y, w, h, paper) +
     (draw
       ? `<g clip-path="url(#c${id})"><g transform="translate(${x + w / 2} ${y + h / 2}) scale(${k})">${draw()}</g></g>`
       : words(
@@ -236,39 +263,98 @@ function miniPlot(comp, cx, cy, r, pad = 18) {
   );
 }
 
+// Name each corner of the hero plot, in the same colors as card three.
+function axisLabels(cx, cy, r) {
+  const c = (key) =>
+    key === "sre"
+      ? "#3d6bea"
+      : key === "hot"
+        ? "#e8413a"
+        : key === "slop"
+          ? "#5f8f00"
+          : "#c98a00";
+  const t = (key, x, y, align) =>
+    words(
+      game.roles[key].title.toUpperCase(),
+      heavy,
+      x,
+      y,
+      20,
+      c(key),
+      align,
+      200,
+    );
+  return (
+    t("slop", cx, cy - r - 10, "center") +
+    t("adult", cx, cy + r + 26, "center") +
+    t("hot", cx - r - 12, cy + 7, "right") +
+    t("sre", cx + r + 12, cy + 7, "left")
+  );
+}
 // Card four: your closest match, then everyone else who shares your type.
 function matchCard(comp) {
   const type = game.typeName(comp.type).toUpperCase();
   const others = game.cluster(comp).slice(0, 6);
+  const color = lead(comp);
+  // Portrait on the left, who they are on the right.
+  const name = para(
+    comp.name.toUpperCase(),
+    anton,
+    536,
+    300,
+    92,
+    ink,
+    496,
+    2,
+    1.02,
+  );
+  const from = words(
+    comp.from,
+    heavy,
+    536,
+    name.end + 52,
+    32,
+    gray,
+    "left",
+    496,
+  );
+  const why = para(comp.why, heavy, 536, name.end + 106, 32, ink, 480, 3, 1.25);
+  // The plot sits in the same place on every card, under the words.
+  const plot = 716;
   let s =
     rect(0, 0, 1080, 1350, paper) +
     words("ONLY FOUR JOBS", heavy, 48, 80, 43, ink) +
     words("04 / 05", heavy, 1032, 80, 41, ink, "right") +
     rect(48, 108, 984, 6, ink) +
     words("YOUR MATCH  ·  " + type, heavy, 48, 184, 38, ink) +
-    picture(comp, 48, 220, 984, 500, "hero") +
-    miniPlot(comp, 958, 646, 44) +
-    words(comp.name.toUpperCase(), anton, 48, 832, 112, ink, "left", 984) +
-    words(comp.from, heavy, 48, 880, 38, gray) +
-    words(comp.why, heavy, 48, 930, 34, ink, "left", 984) +
-    rect(48, 956, 984, 3, ink);
+    picture(comp, 60, 226, 432, 540, "hero", 12, 0.34) +
+    name.svg +
+    from +
+    why.svg +
+    miniPlot(comp, 784, plot, 50, 12) +
+    axisLabels(784, plot, 50 + 12) +
+    rect(48, 828, 984, 3, ink);
   if (others.length)
     s += words(
       comp.type === "smooth" ? "ALSO SMOOTH" : "ALSO " + type,
       heavy,
       48,
-      996,
+      872 + (2 - Math.ceil(others.length / 3)) * 80,
       26,
       gray,
     );
+  // Center the tiles in the space left, however many there are.
+  const rows = Math.ceil(others.length / 3);
+  const top = 900 + (2 - rows) * 80;
   others.forEach((o, i) => {
-    const x = 48 + (i % 3) * 332,
-      y = 1012 + Math.floor(i / 3) * 122;
+    const x = 54 + (i % 3) * 332,
+      y = top + Math.floor(i / 3) * 176;
+    const label = para(o.name, heavy, x + 140, y + 26, 24, ink, 176, 2, 1.1);
     s +=
-      picture(o, x, y, 104, 104, "t" + i) +
-      words(o.name, heavy, x + 116, y + 34, 24, ink, "left", 150) +
-      words(o.from, heavy, x + 116, y + 62, 18, gray, "left", 150) +
-      miniPlot(o, x + 290, y + 78, 15, 6);
+      picture(o, x, y, 120, 140, "t" + i, 5, 0.42) +
+      label.svg +
+      words(o.from, heavy, x + 140, label.end + 26, 18, gray, "left", 176) +
+      miniPlot(o, x + 164, y + 116, 18, 6);
   });
   s +=
     rect(48, 1259, 984, 6, ink) +

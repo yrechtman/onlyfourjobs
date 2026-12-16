@@ -750,18 +750,27 @@
     dialog.onclose = () => dialog.remove();
     dialog.showModal();
   }
-  // Cache one in-flight download for the active cover. Never load other jobs' PNGs.
-  let shareCover;
-  function prepareShare(cover) {
-    if (shareCover?.url !== cover.url) {
-      shareCover = {
-        url: cover.url,
-        ready: fetch(cover.url, { priority: "low" })
-          .then((response) => (response.ok ? response.blob() : null))
-          .catch(() => null),
-      };
+  // Hosted cards must be in memory before the tap: iOS only opens the share
+  // sheet while the tap is still fresh. Fetch each card once, when shown.
+  const fetched = new Map();
+  function prepareShare(card) {
+    if (card.url.startsWith("data:")) return;
+    if (!fetched.has(card.url)) {
+      const entry = { blob: null };
+      entry.ready = fetch(card.url, { priority: "low" })
+        .then((response) => (response.ok ? response.blob() : null))
+        .catch(() => null)
+        .then((blob) => (entry.blob = blob));
+      fetched.set(card.url, entry);
     }
-    return shareCover.ready;
+    return fetched.get(card.url).ready;
+  }
+  function cardData(card) {
+    if (card.url.startsWith("data:"))
+      return Uint8Array.from(atob(card.url.split(",")[1]), (c) =>
+        c.charCodeAt(0),
+      );
+    return fetched.get(card.url)?.blob;
   }
   // Credit for the idea: the post, the newsletter and the author.
   const links = {
@@ -831,41 +840,8 @@
       next.setAttribute("aria-label", "Next card");
       const actions = add(scene, "div", "actions");
       const save = add(actions, "a", "action", "Save PNG ↓");
-      save.addEventListener("click", () => stats?.card("saved", page));
-      // Fetch just the winner on devices with file sharing. Do it before the
-      // tap so navigator.share can run while the user gesture is still active.
-      let coverBlob,
-        preparing = false;
-      const share = button(actions, "action dark", "Share ↗", async () => {
-        const card = getCard(page);
-        const sharing = page;
-        try {
-          let data = coverBlob;
-          if (card.url.startsWith("data:")) {
-            data = Uint8Array.from(atob(card.url.split(",")[1]), (c) =>
-              c.charCodeAt(0),
-            );
-          }
-          if (!data) {
-            save.click();
-            return;
-          }
-          const files = [
-            new File([data], save.download, { type: "image/png" }),
-          ];
-          const text =
-            "I’m " +
-            (/^[AEIOU]/.test(role.title) ? "an " : "a ") +
-            role.title +
-            ". Which job are you? onlyfourjobs.com via @yrechtman";
-          if (navigator.canShare?.({ files })) {
-            await navigator.share({ files, text });
-            stats?.card("shared", sharing);
-          } else save.click();
-        } catch (e) {
-          if (e.name !== "AbortError") save.click();
-        }
-      });
+      // Sharing a PNG works on phones. On iPhone that sheet is also the only
+      // way into Photos, so Save opens it with the image alone.
       const canShare = !!(
         navigator.share &&
         navigator.canShare &&
@@ -873,26 +849,67 @@
           files: [new File(["png"], "card.png", { type: "image/png" })],
         })
       );
+      const ios =
+        /iP(hone|ad|od)/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const toPhotos = canShare && ios;
+      if (toPhotos) save.textContent = "Save image ↓";
       const cover = posters[role.title];
+      function file() {
+        const data = cardData(getCard(page));
+        return data && new File([data], save.download, { type: "image/png" });
+      }
+      function download() {
+        const a = document.createElement("a");
+        a.href = save.href;
+        a.download = save.download;
+        a.click();
+      }
+      // Share without text: with text attached, iOS drops "Save Image".
+      async function sheet(text) {
+        const f = file();
+        if (!f || !navigator.canShare({ files: [f] })) return false;
+        try {
+          await navigator.share(text ? { files: [f], text } : { files: [f] });
+          return true;
+        } catch (e) {
+          if (e.name === "AbortError") return null;
+          return false;
+        }
+      }
+      save.addEventListener("click", async (event) => {
+        const saving = page;
+        if (!toPhotos) {
+          stats?.card("saved", saving);
+          return;
+        }
+        event.preventDefault();
+        if (save.getAttribute("aria-disabled") === "true") return;
+        const done = await sheet();
+        if (done === false) download();
+        if (done !== null) stats?.card("saved", saving);
+      });
+      const share = button(actions, "action dark", "Share ↗", async () => {
+        const sharing = page;
+        const done = await sheet(
+          "I’m " +
+            (/^[AEIOU]/.test(role.title) ? "an " : "a ") +
+            role.title +
+            ". Which job are you? onlyfourjobs.com via @yrechtman",
+        );
+        if (done) stats?.card("shared", sharing);
+        else if (done === false) download();
+      });
       function updateShare() {
         if (!canShare) {
           share.textContent =
             page === deck.length - 1 ? "Cover →" : "Next card →";
           return;
         }
-        share.disabled = page === 0 && preparing;
-        share.textContent = share.disabled ? "Preparing…" : "Share ↗";
-      }
-      if (canShare && cover.preview) {
-        preparing = true;
-        prepareShare(cover)
-          .then((blob) => {
-            coverBlob = blob;
-          })
-          .finally(() => {
-            preparing = false;
-            if (cards === deck) updateShare();
-          });
+        const waiting = !cardData(getCard(page));
+        share.disabled = waiting;
+        share.textContent = waiting ? "Preparing…" : "Share ↗";
+        if (toPhotos) save.setAttribute("aria-disabled", String(waiting));
       }
       if (!canShare) {
         share.textContent = "Next card →";
@@ -922,6 +939,12 @@
           img.src = cover.preview;
         } else img.src = card.url;
         img.alt = page + 1 + " of " + deck.length + ". " + card.alt;
+        if (canShare) {
+          const shown = deck;
+          prepareShare(card)?.then(() => {
+            if (cards === shown) updateShare();
+          });
+        }
         save.href = card.url;
         save.download = posters[role.title].filename.replace(
           ".png",

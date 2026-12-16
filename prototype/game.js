@@ -637,20 +637,25 @@ const game = (() => {
       "Han Solo",
       "Star Wars",
       [10, 8, 4, 1],
-      "Never tell him the odds. He’s already talking.",
+      "Talks his way in. Flies his way out.",
     ],
     [
       "Sterling Archer",
       "Archer",
       [10, 8, 2, 0],
-      "Danger zone. Also, the client loves him.",
+      "All charm, no plan, and somehow the mission works.",
     ],
-    ["Eames", "Inception", [10, 6, 3, 3], "Becomes whoever the room needs."],
+    [
+      "Eames",
+      "Inception",
+      [10, 6, 3, 3],
+      "Becomes whoever the room needs, on the spot.",
+    ],
     [
       "Dee Reynolds",
       "Always Sunny",
       [9, 7, 0, 2],
-      "Wants the spotlight. Will improvise to get it.",
+      "Wants the spotlight. Will improvise anything to get it.",
     ],
     [
       "Bill Simmons",
@@ -674,13 +679,19 @@ const game = (() => {
       "Lana Kane",
       "Archer",
       [10, 2, 8, 4],
-      "The only competent agent in the building.",
+      "Best agent in the building, and everyone knows it.",
     ],
     [
       "Carmela Soprano",
       "The Sopranos",
       [10, 1, 6, 5],
       "Runs the house, the dinner and the guilt trip.",
+    ],
+    [
+      "Chris Ryan",
+      "The Ringer",
+      [10, 2, 7, 4],
+      "Makes every guest sound good, every week, right on time.",
     ],
     [
       "Danny Ocean",
@@ -698,7 +709,7 @@ const game = (() => {
       "Leia",
       "Star Wars",
       [10, 4, 3, 9],
-      "Gives the orders, takes the shot, runs the rescue.",
+      "Holds the rebellion together and still tells everyone off.",
     ],
     [
       "Lando Calrissian",
@@ -722,19 +733,19 @@ const game = (() => {
       "Tracy Jordan",
       "30 Rock",
       [8, 10, 0, 0],
-      "All gut, all charm, zero plan.",
+      "No script, no plan, still steals the scene.",
     ],
     [
       "The Flash",
       "Justice League",
       [7, 10, 2, 1],
-      "Fastest man alive. Still late, still joking.",
+      "Runs in first and cracks a joke on the way.",
     ],
     [
       "Christopher Moltisanti",
       "The Sopranos",
       [6, 10, 0, 2],
-      "Has a screenplay and a job to do. Picks the screenplay.",
+      "Pitches a movie in the middle of the job.",
     ],
     [
       "Pam Poovey",
@@ -749,10 +760,10 @@ const game = (() => {
       "Every launch is an illusion. Some of them even work.",
     ],
     [
-      "Chris Ryan",
-      "The Ringer",
-      [7, 10, 3, 2],
-      "Has the take and the playlist ready before the show starts.",
+      "Tobias Fünke",
+      "Arrested Development",
+      [7, 10, 0, 2],
+      "Tries every career at once. Commits to all of them.",
     ],
     [
       "Charlie Kelly",
@@ -764,7 +775,7 @@ const game = (() => {
       "Ariadne",
       "Inception",
       [3, 10, 8, 3],
-      "Builds the maze, then asks the question that breaks it.",
+      "Sketches the maze in a minute, then makes it hold.",
     ],
     [
       "Krieger",
@@ -791,12 +802,6 @@ const game = (() => {
       "Swings first. Asks the right question second.",
     ],
     [
-      "Tobias Fünke",
-      "Arrested Development",
-      [5, 10, 0, 6],
-      "Tries every career at once. Commits to all of them.",
-    ],
-    [
       "Basher Tarr",
       "Ocean’s Eleven",
       [2, 7, 10, 1],
@@ -812,7 +817,7 @@ const game = (() => {
       "R2-D2",
       "Star Wars",
       [2, 8, 10, 3],
-      "Hacks the door and fixes the ship. Says nothing you understand.",
+      "Hacks the door and fixes the ship before anyone asks.",
     ],
     [
       "Green Lantern",
@@ -824,7 +829,7 @@ const game = (() => {
       "Mac",
       "Always Sunny",
       [4, 7, 10, 1],
-      "Self-appointed head of security. Has a protocol.",
+      "Head of security. Has a protocol, and a backup protocol.",
     ],
     [
       "Samwise Gamgee",
@@ -851,6 +856,12 @@ const game = (() => {
       "Knows every detail of every universe and makes you care.",
     ],
     [
+      "Craig Horlbeck",
+      "The Ringer",
+      [9, 2, 10, 5],
+      "Keeps the show running and everyone in it laughing.",
+    ],
+    [
       "Cyril Figgis",
       "Archer",
       [6, 2, 10, 3],
@@ -860,7 +871,7 @@ const game = (() => {
       "Miranda Hobbes",
       "Sex and the City",
       [2, 2, 10, 8],
-      "Reads the contract. Wins the argument.",
+      "Reads the fine print. Wins the argument.",
     ],
     [
       "Arthur",
@@ -890,7 +901,7 @@ const game = (() => {
       "Silvio Dante",
       "The Sopranos",
       [3, 2, 10, 5],
-      "Runs the club and the numbers. Fixes his hair. Fixes the problem.",
+      "Runs the club and the numbers. Fixes the problem quietly.",
     ],
     [
       "Liz Lemon",
@@ -902,19 +913,13 @@ const game = (() => {
       "Tony Soprano",
       "The Sopranos",
       [6, 8, 2, 10],
-      "Runs the family business. Makes the call nobody else will.",
+      "Makes the call nobody else will, then moves.",
     ],
     [
       "John Tuld",
       "Margin Call",
       [4, 7, 1, 10],
       "Be first, be smarter, or cheat. He goes first.",
-    ],
-    [
-      "Andy Greenwald",
-      "The Ringer",
-      [4, 6, 3, 10],
-      "Reviews the whole season, then tells you exactly what to cut.",
     ],
     [
       "Charlotte York",
@@ -944,7 +949,7 @@ const game = (() => {
       "Malory Archer",
       "Archer",
       [7, 3, 1, 10],
-      "Runs the agency. Disapproves of you, specifically.",
+      "Runs the agency. Everyone answers to her, eventually.",
     ],
     ["Yoda", "Star Wars", [6, 2, 5, 10], "Small. Old. Right about everything."],
     [
@@ -960,6 +965,12 @@ const game = (() => {
       "Hears everything. Says the one thing you needed.",
     ],
     [
+      "Andy Greenwald",
+      "The Ringer",
+      [8, 3, 3, 10],
+      "The one everyone asks before they pick what to watch.",
+    ],
+    [
       "Sam Rogers",
       "Margin Call",
       [2, 1, 7, 10],
@@ -969,19 +980,13 @@ const game = (() => {
       "Frodo Baggins",
       "Lord of the Rings",
       [5, 2, 6, 10],
-      "Takes the job nobody wants and finishes it.",
+      "Takes the job nobody wants and carries it to the end.",
     ],
     [
       "Darth Vader",
       "Star Wars",
       [1, 3, 8, 10],
       "Runs a tight ship. Very tight.",
-    ],
-    [
-      "Craig Horlbeck",
-      "The Ringer",
-      [4, 3, 7, 10],
-      "Runs the board, keeps the show on time and won’t let a bad take slide.",
     ],
     [
       "Michael Bluth",

@@ -269,19 +269,6 @@ function renderCard(report, posters, index, bonus) {
       point(axis, Math.max(0, points[axis[0]]) / max),
     );
     c.lineJoin = "round";
-    // The pop-culture match, dashed, under the player's own shape.
-    const { comp } = report;
-    if (!comparison) {
-      const top = Math.max(...Object.values(comp.shape));
-      c.setLineDash([14, 12]);
-      poly(
-        axes.map((axis) => point(axis, comp.shape[axis[0]] / top)),
-        null,
-        "#bdbdb8",
-        4,
-      );
-      c.setLineDash([]);
-    }
     poly(shape, comparison ? "#f8f7ef33" : role.color + "65", "#f8f7ef", 7);
     if (comparison) {
       const strongest = Math.max(...Object.values(bonus.points));
@@ -394,26 +381,15 @@ function renderCard(report, posters, index, bonus) {
       );
     });
     circle(cx, cy, 6, ink);
-    text(subtype.toUpperCase(), 48, 1018, 96, "400 Anton");
-    text(
-      "Same shape as " + comp.name + " (" + comp.from + ")",
-      48,
-      1072,
-      38,
-      "800 Inter",
-      "#f8f7ef",
-    );
-    block(mix, 1098, 140, 46);
+    // The match gets its own card next, so this one stays on your shape.
+    text(subtype.toUpperCase(), 48, 1062, 96, "400 Anton");
+    block(mix, 1100, 140, 46);
     return capture(
       subtype +
         ". Relative to your strongest score. " +
         axes
           .map(([key]) => game.roles[key].title + " " + points[key] + " points")
           .join(", ") +
-        ". Same shape as " +
-        comp.name +
-        ", " +
-        comp.from +
         ". " +
         mix,
     );
