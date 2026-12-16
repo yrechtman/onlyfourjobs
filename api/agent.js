@@ -176,7 +176,13 @@ module.exports = async function agentPage(req, res) {
   if (!format && (code === "new" || searchParams.has("monday"))) {
     res.setHeader("X-Robots-Tag", "noindex");
     res.setHeader("Referrer-Policy", "no-referrer");
-    const answers = agent.fromQuery(searchParams);
+    let answers = agent.fromQuery(searchParams);
+    // A tell that fails the card's filters costs the line, not the card. It's
+    // dropped, never published, and the answers still have to be valid.
+    if (answers.tell !== undefined && agent.check(answers).some((e) => e.startsWith("For tell"))) {
+      const { tell, ...rest } = answers;
+      answers = rest;
+    }
     const errors = agent.check(answers);
     if (errors.length) return send(400, "text/html; charset=utf-8", mistake(errors), "no-store");
     const r = agent.report(answers);

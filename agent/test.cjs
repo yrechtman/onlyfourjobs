@@ -424,7 +424,23 @@ test("Paste keeps a safe personal line and matches MCP scoring, including old ca
   assert.deepEqual(agent.report(agent.fromQuery(params)).points, agent.report(sample).points);
   params.set("tell", "");
   assert.equal((await get(params)).headers.location, "/a/" + agent.encode(sample));
+  // A tell the filters reject is dropped, not published, and the card still renders.
+  for (const bad of ["You shared a@b.com", "I think you ship fast.", "You"]) {
+    params.set("tell", bad);
+    const dropped = await get(params);
+    assert.equal(dropped.status, 302, bad);
+    assert.equal(dropped.headers.location, "/a/" + agent.encode(sample), bad);
+  }
+  // A lowercase opening "you" is the one slip that gets fixed.
+  params.set("tell", "you shipped the fix before asking if it could be done.");
+  assert.equal(
+    (await get(params)).headers.location,
+    "/a/" + agent.encode({ ...sample, tell: "You shipped the fix before asking if it could be done." }),
+  );
+  assert.equal(agent.fromQuery(new URLSearchParams("tell=youth+wasted")).tell, "youth wasted");
+  // Bad answers with a bad tell still get the error page.
   params.set("tell", "You shared a@b.com");
+  params.set("laptop", "aabc");
   assert.equal((await get(params)).status, 400);
 });
 

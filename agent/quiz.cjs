@@ -182,7 +182,8 @@ function fromQuery(params) {
   };
   const sent = get("hit_send");
   const edits = get("email_edits");
-  const tell = params.get("tell")?.trim();
+  // The card filter requires a capital "You". Agents often start lowercase.
+  const tell = params.get("tell")?.trim().replace(/^you\b/, "You");
   const agentKey = get("agent").replace(/[\s_]+/g, "-");
   return {
     agent: agents.some(([k]) => k === agentKey) ? agentKey : "other",

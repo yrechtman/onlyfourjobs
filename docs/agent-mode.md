@@ -10,7 +10,7 @@ Skip the quiz. Your coding or chat agent has seen how you work, so it answers la
 
 There are three ways in, simplest first:
 
-1. **One paste, any chatbot.** `/agent` has one button that copies the whole week as a prompt. The agent answers and replies with a link (`/a/new?monday=b&confessions=gnng&...`). Opening it scores the answers and redirects to the share page. No setup, no connector. The agent can append a URL-encoded `tell` to put its one-liner on the card. The player can check the line in chat before opening the link.
+1. **One paste, any chatbot.** `/agent` has one button that copies the whole week as a prompt. The agent answers and replies with a link (`/a/new?monday=b&confessions=gnng&...`). Opening it scores the answers and redirects to the share page. No setup, no connector. The agent can append a URL-encoded `tell` to put its one-liner on the card. The player can check the line in chat before opening the link. A tell that fails the card's filters is dropped and the card renders without it; a lowercase opening "you" is capitalized first.
 2. **One command, Claude Code.** `claude --mcp-config '<inline JSON>' --allowedTools mcp__onlyfourjobs "<ask>"` loads the MCP server for that run only, with its tools pre-approved. Clients with image support can show the card inline.
 3. **A permanent MCP server** for Claude Code, claude.ai, ChatGPT, Cursor and others, collapsed under "Add it as an MCP server instead".
 
