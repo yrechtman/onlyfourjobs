@@ -674,11 +674,6 @@
       // X first: more players have one, and the nudge then asks for GitHub.
       if (xEnabled) xField = account("intro-x", "X", "@handle");
       field = account("intro-github", "GitHub", "username");
-      const disclosure = add(box, "small", "",
-        "AI reads public activity. Your handle and examples can appear on cards.");
-      disclosure.id = "profile-note";
-      field.setAttribute("aria-describedby", disclosure.id);
-      xField?.setAttribute("aria-describedby", disclosure.id);
       error = add(box, "p", "gh-error");
       error.setAttribute("role", "alert");
       // One filled in reads as done. Point at the other, without blocking Start.
@@ -978,14 +973,6 @@
         add(row, "small", "", item.kind.toUpperCase() + "  /  GITHUB");
         credit(row, item.title + " ↗", item.url, "github-source");
       }
-      add(
-        dialog,
-        "p",
-        "guide",
-        bonus.citations.length
-          ? "These links stay off your share card. This is a guess from a public sample."
-          : "Saved on this device. Source links and titles were left out for privacy.",
-      );
       dialog.onclose = () => dialog.remove();
       dialog.showModal();
       return;
@@ -1021,13 +1008,9 @@
     add(dialog, "h3", "", "What gave you away");
     add(dialog, "p", "summary", evidence.pick.headline);
     for (const line of evidence.lines) add(dialog, "p", "summary", line);
-    if (evidence.publicFacts.length) {
-      if (evidence.extra) {
-        const { source, post, text } = evidence.extra;
-        add(dialog, "p", "summary", source + (post ? " · Post " + post : "") + " · " + text);
-      }
-      add(dialog, "p", "guide",
-        "Public activity helps choose the examples on your card. Your points come from the quiz.");
+    if (evidence.publicFacts.length && evidence.extra) {
+      const { source, post, text } = evidence.extra;
+      add(dialog, "p", "summary", source + (post ? " · Post " + post : "") + " · " + text);
     }
     const { comp } = report;
     add(

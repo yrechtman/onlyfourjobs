@@ -1499,7 +1499,9 @@ test("The intro explains the premise, credits the post and offers GitHub", async
       : "Add your GitHub for best results on your truest self optional",
   );
   assert.equal($(".agent-link").getAttribute("href"), "/agent");
-  assert.match($("#profile-note").textContent, /handle and examples can appear on cards/);
+  // No disclaimer fine print on the intro.
+  assert.equal($("#profile-note"), null);
+  assert.doesNotMatch($(".intro-github").textContent, /public activity|appear on cards/i);
   assert.deepEqual(
     $$(".jobs b").map((b) => b.textContent),
     ["Slop Cannon", "SRE", "Adult", "Hot Person"],

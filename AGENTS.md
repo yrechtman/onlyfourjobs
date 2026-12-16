@@ -18,3 +18,5 @@ If a brief and the code disagree, follow the brief and mention the difference in
 ## Tone
 
 Quiz copy should be funny, specific and written like a startup group chat. See the tone rules in `docs/quiz-redesign.md`. Avoid corporate or values-statement language.
+
+No disclaimers, privacy notes or "safety" fine print in player-facing copy. Don't add them under inputs, in dialogs or on cards, even when a brief talks about consent or privacy. If you think one is legally required, ask in the PR instead of shipping it.
