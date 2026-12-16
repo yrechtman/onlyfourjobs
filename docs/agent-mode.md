@@ -1,17 +1,17 @@
 # Agent mode: let your agent take it
 
-**Status** — Live. Agent mode supports a personalized one-liner in the card and social preview.
+**Status** — Live. All four link versions show six cards, a score breakdown and the 14 scored rounds. The personal one-liner stays on the cover and in link previews.
 
 Follows `docs/quiz-redesign.md` and `docs/launch-friday.md`. It doesn't change the quiz.
 
 ## Idea
 
-Skip the quiz. Your coding or chat agent has seen how you work, so it answers launch week for you. The quiz scores the answers and you get a card. It's another way in, not a step in the quiz.
+Skip the quiz. Your coding or chat agent has seen how you work, so it answers launch week for you. The quiz scores the answers and returns a deck.
 
 There are three ways in, simplest first:
 
-1. **One paste, any chatbot.** `/agent` has one button that copies the whole week as a prompt. The agent answers and replies with a link (`/a/new?monday=b&confessions=gnng&...`). Opening it scores the answers and redirects to the share page. No setup, no connector. The agent can append a URL-encoded `tell` to put its one-liner on the card. The player can check the line in chat before opening the link.
-2. **One command, Claude Code.** `claude --mcp-config '<inline JSON>' --allowedTools mcp__onlyfourjobs "<ask>"` loads the MCP server for that run only, with its tools pre-approved. Clients with image support can show the card inline.
+1. **One paste, any chatbot.** `/agent` has one button that copies the whole week as a prompt. The agent answers and replies with a link (`/a/new?monday=b&confessions=gnng&...`). Opening it scores the answers and redirects to the share page. The prompt asks for a text-only reply. The player opens the link. The agent needs no browser, files, repo search or commands. The agent can append a URL-encoded `tell` to put its one-liner on the card. The player can check the line in chat before opening the link.
+2. **One command, Claude Code.** `claude --mcp-config '<inline JSON>' --allowedTools mcp__onlyfourjobs "<ask>"` loads the MCP server for that run only, with its tools pre-approved. Clients with image support can show the cover inline. The text links to the full deck and structured results include all six image URLs.
 3. **A permanent MCP server** for Claude Code, claude.ai, ChatGPT, Cursor and others, collapsed under "Add it as an MCP server instead".
 
 ## Decisions
@@ -22,12 +22,13 @@ There are three ways in, simplest first:
    - The speed round is six untimed either/ors. Nobody times out.
    - The laptop asks for a ranking of all four screens. The quiz uses whichever of your second and third jobs the agent ranked higher.
    - Finals asks all six dilemmas. The quiz uses the one for your top two.
-   - The launch email is a list of lines to tap, in order, plus whether they hit Send.
+   - Each confession asks for a specific example or a recurring habit. Mere plausibility is insufficient.
+   - The launch email asks which edits the player would prioritize in 25 seconds, in order, and whether they would hit Send.
    - No "how you played" signals.
-3. **What gave me away.** The agent answering the quiz writes one specific observation from working with the user in the optional `submit_answers.tell` field. It describes the telltale thing the person did, in second person, with a maximum of 15 words and 110 characters. It replaces the answer list and blind spot on the PNG and appears in the link preview, description and alt text. The quiz never uses it for scoring. Agents with too little context should omit it. Existing clients and links keep the original card. No extra model call is needed.
+3. **What gave me away.** The agent answering the quiz writes one specific observation from working with the user in the optional `submit_answers.tell` field. It describes the telltale thing the person did, in second person, with a maximum of 15 words and 110 characters. It replaces the answer list and blind spot on the cover PNG and appears in the link preview, description and alt text. The quiz never uses it for scoring. Agents with too little context should omit it. Existing clients retain the original cover URL. An invalid one-liner in a pasted link is dropped. Invalid picks still produce an error. The MCP tool asks for a corrected submission. No extra model call is needed.
 4. **Answer and quote visibility.** Codes starting with `1` and `2` replay the original scoring. New codes start with `3` and `4` and replay the revised weights. All codes hold every answer. Even versions append a hyphen and the UTF-8 tell encoded as base64url. New pasted links specify `v=4`, and older unversioned pasted answers keep the previous scoring. Anyone with a page or image URL can recover all answers, including confessions. The tell is public and can also appear in request logs, CDN caches and social previews. Send only the finished, public-safe sentence. Share the PNG file alone to leave out the hidden answers. Both submission and decoding validate the text. Personal results request no indexing and send no referrer. The code is unsigned. Filters catch obvious links and contact details, but cannot verify who wrote the line, its truth, or the absence of private details. Review it before posting.
 5. **Not in the stats.** Agent results would skew balance tuning, so they stay out of the quiz tables. The function logs one line per result (`agent_result <job> <agent>`) for a rough count.
-6. **Labeled.** The card says "Answered by Claude Code" (or whichever agent). That label is the joke.
+6. **Labeled.** Each card says "Answered by Claude Code" (or whichever agent). That label is the joke.
 
 ## Surfaces
 
@@ -36,11 +37,12 @@ There are three ways in, simplest first:
 | `/mcp` | MCP server (Streamable HTTP, stateless JSON, no auth). Tools: `take_quiz`, `submit_answers`. |
 | `/agent` | Setup: the copy-the-prompt button, the Claude Code command, and the MCP setup collapsed. Linked under Start on the intro. |
 | `/a/new?...` | Scores a pasted-prompt link and redirects to `/a/<code>`. Accepts capitals, common separators and explicit yes/no or true/false values. A renamed path under `/a/` works when the query includes Monday. A link it can't score gets a page listing what to fix. |
-| `/a/<code>` | Share page with a link preview. |
-| `/a/<code>/card.png` | 1080 × 1350 card, also returned inline by `submit_answers`. |
+| `/a/<code>` | Swipe or use the buttons and arrow keys. Save the current card or share its PNG on supported devices. Expand the picks to see how the scores add up. |
+| `/a/<code>/card.png` | 1080 × 1350 cover, also returned inline by `submit_answers`. |
+| `/a/<code>/<format>.png` | The remaining 1080 × 1350 cards use `read`, `split`, `match`, `blind` and `cofounder`. |
 | `/a/<code>/og.png` | 1200 × 630 link preview. |
 
-The card is drawn by `renderAgentCard` in `prototype/results.js`, on the server with `@napi-rs/canvas` and the quiz's fonts.
+The server draws cards using `prototype/results.js`, `@napi-rs/canvas` and the quiz's fonts. The read uses two moments from the same scoring replay. The split plots the four raw scores. Smooth names the actual spread and explains the rule below the scores. There is no timing card or automatic access to the visitor's profiles. The links carry all the state needed to regenerate the images.
 
 ## Original v1 testing with real clients
 

@@ -1,18 +1,16 @@
 // Agent mode pages: /agent explains the setup, /a/<code> shares a result,
-// /a/<code>/card.png and /a/<code>/og.png are its images. The code holds every
+// Six PNGs and a wide preview are served under /a/<code>/. The code holds every
 // answer, so each one is rebuilt here with the quiz's own scoring.
 const agent = require("../agent/quiz.cjs");
 const card = require("../agent/card.cjs");
+const { shareBody, css, escape } = require("../agent/deck.cjs");
 
 const site = "https://onlyfourjobs.com";
 const mcpUrl = site + "/mcp";
 const paste = agent.pastePrompt();
 // The format ask has to come from the user: agents treat tool-result instructions as data.
 const ask =
-  "Take Only Four Jobs as me. Put one funny thing you’ve actually seen me do at work on the card in the tell field. Keep it safe to post. If you’re guessing, leave it out. Just show me the card and share link.";
-const escape = (s) =>
-  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-
+  "Take Only Four Jobs as me. Put one funny thing you’ve actually seen me do at work on the card in the tell field. Keep it safe to post. If you’re guessing, leave it out. Use only the two quiz tools. Show me the cover and a clickable link to all six cards. Leave the link unopened.";
 const fs = require("node:fs");
 const path = require("node:path");
 // The quiz's own fonts, inlined so the page needs no build-hashed asset names.
@@ -32,7 +30,7 @@ main{max-width:560px;margin:0 auto;padding:28px 20px 48px}
 .brand a{color:inherit;text-decoration:none}
 h1{font:400 44px/1 Anton,Impact,sans-serif;text-transform:uppercase;margin:22px 0 10px}
 h2{font-size:15px;font-weight:800;margin:26px 0 8px}
-p{margin:0 0 10px}small,.gray{color:#77756f}
+p{margin:0 0 10px}small,.gray{color:#5d5b56}
 .copy{display:flex;border:1.5px solid #131311;background:white;margin-bottom:8px}
 .copy code{flex:1;min-width:0;padding:11px 12px;font:500 13px/1.4 "IBM Plex Mono",ui-monospace,monospace;overflow-wrap:anywhere}
 .copy button{border:0;border-left:1.5px solid #131311;background:#131311;color:#f8f7ef;font:800 13px Inter,system-ui,sans-serif;padding:0 14px;cursor:pointer}
@@ -87,8 +85,8 @@ function page({ title, description, image, url, body, brand = true }) {
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@yrechtman">
 <meta name="twitter:title" content="${escape(title)}"><meta name="twitter:description" content="${escape(description)}">
-<meta name="twitter:image" content="${escape(image)}"><style>${style}</style></head>
-<body><main>${brand ? '<div class="brand"><a href="/">ONLY FOUR JOBS</a><span>AGENT MODE</span></div>' : ""}${body}</main>${script}</body></html>`;
+<meta name="twitter:image" content="${escape(image)}"><style>${style}${brand ? "" : css}</style></head>
+<body><main${brand ? "" : ' class="result"'}>${brand ? '<div class="brand"><a href="/">ONLY FOUR JOBS</a><span>AGENT MODE</span></div>' : ""}${body}</main>${brand ? script : ""}</body></html>`;
 }
 
 function setup() {
@@ -104,13 +102,13 @@ function setup() {
     image: site + "/og.png",
     url: site + "/agent",
     body: `<h1>Skip the quiz. Your agent takes it.</h1>
-<p>It's seen your 2am prompts. Paste one prompt into ChatGPT, Claude, Gemini or any agent. It answers launch week as you and hands back a link to your card.</p>
+<p>It's seen your 2am prompts. Paste one prompt into ChatGPT, Claude, Gemini or any agent. It answers launch week as you and hands back a link to six cards.</p>
 <button type="button" class="action" data-copy="${escape(paste)}" data-done="Copied. Now paste it into your agent.">Copy the prompt</button>
-<p class="hint"><small>Check the one-liner, then open the link to see your card.</small></p>
+<p class="hint"><small>Your agent writes the link. You open it to see the cards.</small></p>
 <p class="notice"><strong>Before you share</strong> · ${escape(agent.shareNotice)}</p>
 <h2>Use Claude Code? One command.</h2>
 ${copyBox(oneCommand)}
-<p><small>This approves the quiz tools for one run. In a repo, Claude can read your git history.</small></p>
+<p><small>This approves the two quiz tools for one run.</small></p>
 <details><summary>Add it as an MCP server instead</summary>
 <h2>Claude Code</h2>${copyBox("claude mcp add --transport http onlyfourjobs " + mcpUrl)}
 <h2>Claude, ChatGPT, Cursor or anything else</h2><p class="gray">Add a custom connector or MCP server with this URL.</p>${copyBox(mcpUrl)}
@@ -135,22 +133,16 @@ function mistake(errors) {
   });
 }
 
-function share(r, code) {
-  const url = site + "/a/" + code;
+function share(r) {
+  const url = site + "/a/" + r.code;
   const verdict = r.id === "smooth" ? "Smooth" : r.title;
   return page({
     title: "My agent says I'm " + (r.id === "adult" ? "an " : r.id === "smooth" ? "" : "a ") + verdict,
     description: r.agentName + " took Only Four Jobs for me. " + (r.tell || r.mix),
     image: url + "/og.png",
     url,
-    // The card carries the masthead, so the page doesn't repeat it.
     brand: false,
-    body: `<img src="/a/${code}/card.png" width="1080" height="1350" alt="${escape(
-      "Answered by " + r.agentName + ". " + verdict + ". " + r.subtype + ". " + r.mix + " " +
-        (r.tell ? "What gave me away. " + r.tell : r.receipts.join(". ") + ". Blind spot: " + r.blind),
-    )}">
-<a class="action" href="/">Take it yourself →</a>
-<a class="action light" href="/agent">Have your agent take it</a>`,
+    body: shareBody(r),
   });
 }
 
@@ -177,6 +169,8 @@ module.exports = async function agentPage(req, res) {
     res.setHeader("X-Robots-Tag", "noindex");
     res.setHeader("Referrer-Policy", "no-referrer");
     const answers = agent.fromQuery(searchParams);
+    // A malformed optional caption must never block or change valid picks.
+    if (answers.tell !== undefined && !agent.validTell(answers.tell)) delete answers.tell;
     const errors = agent.check(answers);
     if (errors.length) return send(400, "text/html; charset=utf-8", mistake(errors), "no-store");
     // Pre-v4 pasted links did not include a quiz version.
@@ -187,10 +181,12 @@ module.exports = async function agentPage(req, res) {
   }
   const r = agent.fromCode(code);
   if (!r) return send(404, "text/plain; charset=utf-8", "No such result.", "public, max-age=300");
-  if (r.tell) {
-    res.setHeader("X-Robots-Tag", "noindex");
-    res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Robots-Tag", "noindex");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  if (format) {
+    if (!Object.hasOwn(card.sizes, format))
+      return send(404, "text/plain; charset=utf-8", "No such card.", "no-store");
+    return send(200, "image/png", card.png(r, format), forever);
   }
-  if (format === "card" || format === "og") return send(200, "image/png", card.png(r, format), forever);
-  return send(200, "text/html; charset=utf-8", share(r, code), forever);
+  return send(200, "text/html; charset=utf-8", share(r), "public, max-age=0, s-maxage=3600, must-revalidate");
 };

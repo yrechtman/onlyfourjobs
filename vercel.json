@@ -22,12 +22,8 @@
       "destination": "/api/agent"
     },
     {
-      "source": "/a/:code/card.png",
-      "destination": "/api/agent?c=:code&f=card"
-    },
-    {
-      "source": "/a/:code/og.png",
-      "destination": "/api/agent?c=:code&f=og"
+      "source": "/a/:code/:format.png",
+      "destination": "/api/agent?c=:code&f=:format"
     },
     {
       "source": "/a/:code",

@@ -3,6 +3,7 @@
 // regular scoring in prototype/game.js decides the result. No database lookup:
 // the answers ride in the share code, and the code rebuilds the result.
 const game = require("../prototype/game.js");
+const { playerEvidence } = require("../prototype/evidence.js");
 const shareNotice =
   "Your agent’s one-liner appears on the card and in link previews. Anyone with the link can recover every answer your agent picked, including the confessions. Share just the PNG to show only the card.";
 const tellPrompt = `Write the card's tell in your own voice. Pick one real thing you saw this person do while working together. What gave them away? Find the funny detail in the order they did things, an oddly specific request, or a habit you keep seeing. Tell them directly, starting with "You". Stop at the punchline.
@@ -55,7 +56,7 @@ There are four jobs at a startup. Most people are one or two, never all four:
 - Hot Person: the interface layer. Gets the meeting, makes the company legible and fun to work with.
 
 How to answer:
-- Answer as your user would actually behave, judged by how they work with you: what they ask you for, how they phrase it, what they ship, what they ignore. Use memory, past conversations, and this repo's git history if you have them.
+- Answer as your user would actually behave, judged by how they work with you: what they ask you for, how they phrase it, what they ship, what they ignore. Use only the context and memories already available to you. Pick the habit you see most often, even when it costs them something.
 - Every answer is about your user: what they'd do, what they'd say, what's on their screen. Not about you, and not what a good employee should do.
 - Don't pick what sounds best. The option that's a little embarrassing is usually right.
 - Every round needs an answer. If you know little about them, make your best read from this conversation and say so afterwards.
@@ -70,6 +71,7 @@ function questionnaire(ending = "When you're done, call submit_answers.") {
     lettered(keys(monday).map((k) => monday.choices[k].text)),
     "",
     "confessions: four statements. For each, \"guilty\" or \"not_me\", in this order:",
+    "Mark guilty only when you remember a specific example or a recurring habit that fits. If it just sounds plausible, choose not_me. Judge each separately.",
     confessions.map((q, i) => "  " + (i + 1) + ". " + plain(q.prompt)).join("\n"),
     "",
     "hn_react (Monday 4:20 PM):",
@@ -128,7 +130,7 @@ function questionnaire(ending = "When you're done, call submit_answers.") {
       .join("\n"),
     "",
     "email_edits and hit_send (Friday): Max is sending the launch email to 4,812 customers in 25 seconds.",
-    "Tapping a draft line fixes or cuts it. Tapping a suggestion adds it. List the numbers they'd tap, in order (or none). Then hit_send: true if they hit Send themselves, false if they let Max send it on the timer.",
+    "Tapping a draft line fixes or cuts it. Tapping a suggestion adds it. They have 25 seconds. List only the line numbers they would actually get to, most urgent first (or none). Leave out improvements they would skip in a rush. Then hit_send: true if they hit Send themselves, false if they let Max send it on the timer.",
     "  The draft:",
     lines
       .map((l, i) => (l.kind === "add" ? null : "    " + (i + 1) + ". " + plain(l.text)))
@@ -153,23 +155,28 @@ function questionnaire(ending = "When you're done, call submit_answers.") {
 const linkTemplate =
   "https://onlyfourjobs.com/a/new?agent=AGENT&monday=X&confessions=XXXX&hn_react=X&tuesday=X&calendar_drop=X&deal=X&speed=XXXXXX&laptop=XXXX&review=X&finals=XXXXXX&email_edits=N,N,N&hit_send=yes&v=4";
 function pastePrompt() {
-  return questionnaire(
-    [
-      "When you've answered every round, put all your answers in one link, using this format (lowercase choices, no spaces):",
-      "",
-      linkTemplate,
-      "",
-      "- agent: which AI you are: " + agents.map(([k]) => k).join(", "),
-      "- confessions: four letters in order, g for guilty, n for not_me",
-      "- speed and finals: six letters in order",
-      "- laptop: all four letters, closest first",
-      "- email_edits: the line numbers in the order they'd tap them, comma-separated, or leave it empty",
-      "- hit_send: yes or no",
-      "- Optional: append &tell= followed by your public one-liner, starting with You. URL-encode it, using %20 for spaces. Leave out the entire field if unsure.",
-      "",
-      "Reply with a clickable link and, if you wrote a tell, the exact line so I can check it before opening the link. Don't explain the rest.",
-    ].join("\n"),
-  );
+  return [
+    "Complete this entirely in your next text reply. Use no tools. Do not open a browser, search, read files, run commands, ask permission or visit any links. Everything you need is below.",
+    "Your only task is to fill in a link from the answers. I will open it myself. The website scores the answers and makes the six cards.",
+    "",
+    questionnaire(
+      [
+        "When you've answered every round, put all your answers in one link, using this format (lowercase choices, no spaces):",
+        "",
+        linkTemplate,
+        "",
+        "- agent: which AI you are: " + agents.map(([k]) => k).join(", "),
+        "- confessions: four letters in order, g for guilty, n for not_me",
+        "- speed and finals: six letters in order",
+        "- laptop: all four letters, closest first",
+        "- email_edits: the line numbers in the order they'd tap them, comma-separated, or leave it empty",
+        "- hit_send: yes or no",
+        "- Optional: append &tell= followed by your public one-liner, starting with You. URL-encode it, using %20 for spaces. Leave out the entire field if unsure.",
+        "",
+        "Reply with [See my six cards](YOUR_FILLED_IN_URL) and, if you wrote a tell, the exact line so I can check it. Do not open, fetch, test or preview the URL. No tools or follow-up questions.",
+      ].join("\n"),
+    ),
+  ].join("\n");
 }
 
 // Agents hand-build these links, so accept the usual slips: capitals, commas
@@ -182,7 +189,7 @@ function fromQuery(params) {
   };
   const sent = get("hit_send");
   const edits = get("email_edits");
-  const tell = params.get("tell")?.trim();
+  const tell = params.get("tell")?.trim().replace(/^you\b/, "You");
   const agentKey = get("agent").replace(/[\s_]+/g, "-");
   return {
     agent: agents.some(([k]) => k === agentKey) ? agentKey : "other",
@@ -426,8 +433,13 @@ function decode(code) {
 function report(input, scoring = game, code = encode(input, scoring !== game)) {
   const answers = answersFrom(input, scoring);
   const r = scoring.result(answers, {});
+  const spread = r.points[r.order[0]] - r.points[r.order[3]];
+  const spreadLabel = spread === 0 ? "Four-way tie"
+    : "All four within " + (spread === 1 ? "one point" : spread + " points");
   return {
     ...r,
+    spreadLabel,
+    evidence: playerEvidence(scoring, answers, r, null, null),
     agent: input.agent,
     agentName: agentName(input.agent),
     tell: input.tell,
@@ -447,6 +459,7 @@ module.exports = {
   fromPaste: (input, version) => report(input, version === null ? game.legacy : game),
   pastePrompt,
   fromQuery,
+  validTell,
   shareNotice,
   agents,
   agentName,

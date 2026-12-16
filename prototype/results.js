@@ -246,6 +246,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
   canvas.width = 1080;
   canvas.height = 1350;
   const c = canvas.getContext("2d");
+  const credit = report.agentName && agentCredit(report);
   let ink;
   function text(
     value,
@@ -271,7 +272,8 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     ink = fg;
     rect(0, 0, 1080, 1350, bg);
     text("ONLY FOUR JOBS", 48, 80, 43);
-    if (player) stampHandle(c, player, ink);
+    if (credit) text(credit, 1032, 80, 32, "800 Inter", ink, 524, "right");
+    else if (player) stampHandle(c, player, ink);
     else text(
       i >= githubPage
         ? "BONUS"
@@ -309,7 +311,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
   }
   function block(value, y, height, maxSize, display = false, x = 48, w = 974, weight = 800) {
     const family = display ? "400 Anton" : weight + " Inter";
-    const words = value.split(" ");
+    const words = (credit ? agentWords(value) : value).split(" ");
     let lines, step, size;
     for (size = maxSize; size >= 28; size -= 2) {
       c.font = family.replace(/(\d+) /, "$1 " + size + "px ");
@@ -370,7 +372,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     ink = dark;
     rect(0, 0, 1080, 1350, paper);
     text("ONLY FOUR JOBS", 48, 80, 42);
-    text("CLASSIFIEDS", 1032, 80, 40, "800 Inter", dark, 420, "right");
+    text(credit || "CLASSIFIEDS", 1032, 80, credit ? 32 : 40, "800 Inter", dark, credit ? 524 : 420, "right");
     rect(48, 108, 984, 6);
     text("COFOUNDER WANTED", 42, 292, 163, "400 Anton", dark, 995);
     rect(48, 336, 984, 206, partner.color);
@@ -383,7 +385,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     }
     rect(48, 987, 984, 4);
     text(role.title.toUpperCase() + (id === "smooth" ? "" : "   /   " + subtype.toUpperCase()), 48, 1054, 36, "800 Inter", dark, 645);
-    text(player ? "DM " + player : "DM ME ↓", 1032, 1054, 39, "800 Inter", dark, player ? 330 : 258, "right");
+    text(player ? "DM " + player : credit ? "DM ME" : "DM ME ↓", 1032, 1054, 39, "800 Inter", dark, player ? 330 : 258, "right");
     rect(0, 1095, 1080, 255, role.color);
     for (let x = 0; x < 1080; x += 24) rect(x, 1095, 12, 3, dark);
     for (let k = 0; k < 9; k++) {
@@ -806,12 +808,16 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     );
   }
   if (index === 3) {
-    // Without the pre-rendered art (the offline file), name the match in type.
+    // Agent links and the offline quiz have no pre-rendered character art.
     const { comp } = report;
-    frame("#f8f7ef", "#131311", 3, "Your match");
-    block(comp.name.toUpperCase(), 240, 420, 170, true);
-    text(comp.from, 48, 760, 48, "800 Inter", "#77756f");
-    block(comp.why, 800, 200, 56);
+    frame("#f8f7ef", "#131311", 3, role.title + "   /   Your match");
+    rect(48, 228, 984, 556, role.color);
+    ink = role.ink;
+    block(comp.name.toUpperCase(), 250, 395, 170, true, 88, 904);
+    rect(88, 664, 904, 4);
+    text(comp.from, 88, 743, 48, "800 Inter", ink, 904);
+    ink = "#131311";
+    block(comp.why, 810, 390, 64);
     return capture(
       "Your match: " + comp.name + ", " + comp.from + ". " + comp.why,
     );
@@ -840,31 +846,38 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
   if (dissent) block(dissent, 1180, 70, 40);
   return capture(who(role.title) + ". " + blind + " " + last + (dissent ? " " + dissent : ""));
 }
-// Agent mode: one card for a quiz someone's agent took for them. Drawn on the
-// server (agent/card.cjs) onto a canvas it passes in, so the browser never runs
-// it. "card" is the 1080 × 1350 share image, "og" the 1200 × 630 link preview.
-function renderAgentCard(canvas, report, format = "card") {
-  const c = canvas.getContext("2d");
-  const role = game.roles[report.id];
-  const paper = "#f8f7ef",
-    dark = "#131311",
-    gray = "#77756f";
-  const by =
-    report.agent === "other" ? "MY AGENT" : report.agentName.toUpperCase();
-  const title = role.title.toUpperCase();
-  // Servers have no emoji font, so the reactions become words.
+// Agents don't play timed rounds or inherit social profiles from a browser.
+const agentPages = { card: 0, read: 1, split: 2, match: 3, blind: 4, cofounder: cofounderPage };
+function agentCredit(report) {
+  return "ANSWERED BY " + (report.agent === "other" ? "MY AGENT" : report.agentName.toUpperCase());
+}
+function agentSubtitle(report) {
+  return report.id === "smooth" ? report.spreadLabel || "All four" : report.subtype;
+}
+// The server has no emoji font. Use the same words for the PNG and alt text.
+function agentWords(line) {
   const reactions = {
     "🔥": "hyped up",
     "🫡": "saluted",
     "👀": "side-eyed",
     "🤔": "squinted at",
   };
-  const words = (line) =>
-    line
-      .replace(/You reacted (\S+) to/u, (all, e) =>
-        reactions[e] ? "You " + reactions[e] : all,
-      )
-      .replace(/\s*\p{Extended_Pictographic}\uFE0F?/gu, "");
+  return line
+    .replace(/You reacted (\S+) to/u, (all, e) => reactions[e] ? "You " + reactions[e] : all)
+    .replace(/\s*\p{Extended_Pictographic}\uFE0F?/gu, "");
+}
+// Only the agent cover and its wide social preview need separate layouts.
+function renderAgentCard(canvas, report, format = "card") {
+  if (format !== "card" && format !== "og")
+    return renderCard(report, null, agentPages[format], null, canvas);
+  const c = canvas.getContext("2d");
+  const role = game.roles[report.id];
+  const paper = "#f8f7ef",
+    dark = "#131311",
+    gray = "#77756f";
+  const by = agentCredit(report);
+  const title = role.title.toUpperCase();
+  const subtitle = agentSubtitle(report).toUpperCase();
   function text(value, x, y, size, font = "800 Inter", color = dark, max, align = "left") {
     c.fillStyle = color;
     c.font = font.replace(/(\d+) /, "$1 " + size + "px ");
@@ -907,7 +920,7 @@ function renderAgentCard(canvas, report, format = "card") {
     rect(0, 0, 560, 630, role.color);
     text("MY AGENT SAYS", 48, 92, 34, "800 Inter", role.ink);
     block(title, 48, 120, 464, 360, 190, true, role.ink);
-    text(report.subtype.toUpperCase(), 48, 570, 40, "400 Anton", role.ink, 464);
+    text(subtitle, 48, 570, 40, "400 Anton", role.ink, 464);
     text("ONLY FOUR JOBS", 608, 92, 34);
     rect(608, 116, 544, 5, dark);
     if (report.tell) {
@@ -917,18 +930,18 @@ function renderAgentCard(canvas, report, format = "card") {
       block(report.mix, 608, 380, 544, 130, 34, false, gray);
     }
     rect(608, 536, 544, 3, dark);
-    text("ANSWERED BY " + by, 608, 588, 28, "800 Inter", dark, 544);
+    text(by, 608, 588, 28, "800 Inter", dark, 544);
     return;
   }
   rect(0, 0, 1080, 1350, paper);
   text("ONLY FOUR JOBS", 48, 80, 43);
   text("AGENT MODE", 1032, 80, 41, "800 Inter", dark, 330, "right");
   rect(48, 108, 984, 6, dark);
-  text("ANSWERED BY " + by, 48, 184, 38, "800 Inter", dark, 984);
+  text(by, 48, 184, 38, "800 Inter", dark, 984);
   rect(48, 228, 984, 520, role.color);
   text("MY AGENT SAYS", 88, 300, 39, "800 Inter", role.ink);
   block(title, 84, 318, 912, 250, 230, true, role.ink);
-  text(report.subtype.toUpperCase(), 88, 624, 54, "400 Anton", role.ink, 904);
+  text(subtitle, 88, 624, 54, "400 Anton", role.ink, 904);
   block(report.mix, 88, 640, 904, 96, 38, false, role.ink);
   if (report.tell) {
     text("WHAT GAVE ME AWAY", 48, 837, 36, "800 Inter", gray);
@@ -937,7 +950,7 @@ function renderAgentCard(canvas, report, format = "card") {
     text("WHAT IT PICKED FOR ME", 48, 820, 32, "800 Inter", gray);
     report.receipts.forEach((line, i) => {
       rect(48, 876 + i * 100, 24, 24, report.id === "smooth" ? dark : role.color);
-      block(words(line), 96, 840 + i * 100, 936, 96, 46);
+      block(agentWords(line), 96, 840 + i * 100, 936, 96, 46);
     });
     rect(48, 1162, 984, 3, dark);
     block("Blind spot: " + report.blind, 48, 1172, 984, 80, 42);
@@ -947,6 +960,7 @@ function renderAgentCard(canvas, report, format = "card") {
   if (!report.tell) text("@yrechtman", 1032, 1320, 39, "800 Inter", dark, 420, "right");
 }
 if (typeof module !== "undefined") module.exports = {
+  agentPages, cardNames, agentSubtitle, agentWords,
   renderAgentCard, cofounderAd, pressureRead, referenceCheck,
   renderCofounderCard: (canvas, report) => renderCard(report, null, cofounderPage, null, canvas),
   renderReferenceCard(canvas, report, gh, x) {

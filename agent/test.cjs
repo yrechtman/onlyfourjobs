@@ -200,6 +200,7 @@ test("MCP: initialize, list, take the quiz, submit, and get a card", () => {
   const code = agent.encode(sample);
   assert.match(summary.text, new RegExp("Share link: " + root + "/a/" + code));
   assert.match(summary.text, /Result: Slop Cannon/);
+  assert.doesNotMatch(summary.text, /^> |quote the line/m);
   assert.ok(summary.text.includes(agent.shareNotice));
   assert.ok(list.result.tools[1].description.includes(agent.shareNotice));
   assert.equal(image.mimeType, "image/png");
@@ -262,7 +263,7 @@ test("Share page, card and link preview rebuild from the code alone", async () =
   assert.equal(share.status, 200);
   assert.match(share.body, new RegExp('og:image" content="https://onlyfourjobs.com/a/' + code + '/og.png'));
   assert.match(share.body, /My agent says I&#39;m a Slop Cannon/);
-  assert.match(share.headers["cache-control"], /s-maxage=31536000/);
+  assert.match(share.headers["cache-control"], /s-maxage=3600/);
   assert.deepEqual(pngSize((await get("/api/agent?c=" + code + "&f=card")).body), [1080, 1350]);
   assert.deepEqual(pngSize((await get("/api/agent?c=" + code + "&f=og")).body), [1200, 630]);
   const missing = await get("/api/agent?c=" + encodeURIComponent("<b>hi</b>"));
@@ -317,7 +318,13 @@ test("A real tell replaces the picks on the MCP card, public page and social ima
   }, "https://onlyfourjobs.com").result;
   assert.equal(result.structuredContent.tell, tell);
   assert.equal(result.structuredContent.share, "https://onlyfourjobs.com/a/" + r.code);
-  assert.doesNotMatch(result.content[0].text, /one line: the specific habit/);
+  // Text-only clients receive neither the image nor the structured result.
+  const text = result.content.filter((c) => c.type === "text").map((c) => c.text).join("\n");
+  const [reply] = text.split("For you, not to repeat:");
+  assert.deepEqual(reply.split("\n").filter((line) => line.startsWith("> ")), ["> " + tell]);
+  assert.ok(reply.includes("](" + result.structuredContent.card + ")"));
+  assert.ok(reply.includes("[See all six cards and the scores](" + result.structuredContent.share + ")"));
+  assert.doesNotMatch(text, /one line: the specific habit/);
   const get = (code, format = "") => call(page, { method: "GET", url: "/api/agent?c=" + code + "&f=" + format });
   const share = await get(r.code);
   assert.equal(share.status, 200);
@@ -349,6 +356,13 @@ test("Personal cards validate tell on submission and when rebuilding from an unt
     assert.equal(agent.decode(bad), null);
     assert.equal((await call(page, { method: "GET", url: "/api/agent?c=" + bad })).status, 404);
   }
+  const rejected = "You shared a@b.com";
+  const badReply = mcp.handle({
+    jsonrpc: "2.0", id: 11, method: "tools/call",
+    params: { name: "submit_answers", arguments: { ...sample, tell: rejected } },
+  }, "https://onlyfourjobs.com").result;
+  assert.equal(badReply.isError, true);
+  assert.ok(!JSON.stringify(badReply).includes(rejected));
   const good = agent.encode({ ...sample, tell: "You fixed the typo in the typo report." });
   assert.equal(agent.decode(good + "="), null);
   assert.equal(agent.decode(good + "!"), null);
@@ -455,7 +469,23 @@ test("Paste keeps a safe personal line and matches MCP scoring, including old ca
   assert.deepEqual(agent.report(agent.fromQuery(params)).points, agent.report(sample).points);
   params.set("tell", "");
   assert.equal((await get(params)).headers.location, "/a/" + agent.encode(sample));
+  // A tell the filters reject is dropped, not published, and the card still renders.
+  for (const bad of ["You shared a@b.com", "I think you ship fast.", "You"]) {
+    params.set("tell", bad);
+    const dropped = await get(params);
+    assert.equal(dropped.status, 302, bad);
+    assert.equal(dropped.headers.location, "/a/" + agent.encode(sample), bad);
+  }
+  // A lowercase opening "you" is the one slip that gets fixed.
+  params.set("tell", "you shipped the fix before asking if it could be done.");
+  assert.equal(
+    (await get(params)).headers.location,
+    "/a/" + agent.encode({ ...sample, tell: "You shipped the fix before asking if it could be done." }),
+  );
+  assert.equal(agent.fromQuery(new URLSearchParams("tell=youth+wasted")).tell, "youth wasted");
+  // Bad answers with a bad tell still get the error page.
   params.set("tell", "You shared a@b.com");
+  params.set("laptop", "aabc");
   assert.equal((await get(params)).status, 400);
 });
 
@@ -471,4 +501,96 @@ test("Incomplete and malformed answers are never silently scored as choices", as
     assert.equal(result.headers["cache-control"], "no-store");
     assert.equal(result.headers.location, undefined);
   }
+});
+
+test("Paste completes in chat and MCP uses only its two quiz tools", async () => {
+  const prompt = agent.pastePrompt();
+  assert.match(prompt.split("\n")[0], /Use no tools.*Do not open a browser/);
+  assert.match(prompt, /specific example or a recurring habit/);
+  assert.match(prompt, /only the line numbers they would actually get to/);
+  assert.match(prompt, /Do not open, fetch, test or preview the URL/);
+  assert.doesNotMatch(prompt, /git history|submit_answers|take_quiz/);
+  const setup = await call(page, { method: "GET", url: "/agent" });
+  assert.match(setup.body, /Use only the two quiz tools/);
+  assert.match(setup.body, /six cards/);
+  assert.doesNotMatch(setup.body, /git history/);
+});
+
+test("All six agent images are addressable from chat and the share page", async () => {
+  const root = "https://onlyfourjobs.com";
+  const input = { ...sample, tell: "You built a prototype to settle a lunch bet." };
+  const report = agent.report(input);
+  const done = mcp.handle({
+    jsonrpc: "2.0", id: 51, method: "tools/call",
+    params: { name: "submit_answers", arguments: input },
+  }, root).result;
+  const { cards, card, share } = done.structuredContent;
+  const get = (suffix) => call(page, { method: "GET", url: "/api/agent?c=" + report.code + suffix });
+  const html = (await get("")).body;
+  assert.equal(cards[0].url, card);
+  assert.equal(done.content.filter(p => p.type === "image").length, 1);
+  assert.deepEqual(cards.map(c => c.format), ["card", "read", "split", "match", "blind", "cofounder"]);
+  assert.equal(new Set(cards.map(c => c.label)).size, 6);
+  assert.equal((html.match(/<figure /g) || []).length, 6);
+  assert.match(html, /What Claude Code picked/);
+  assert.doesNotMatch(html, /localStorage|\/api\/(?:x|github|profile|runs)\b/);
+  assert.ok(cards[1].alt.includes(report.evidence.pick.headline));
+  assert.ok(cards[2].alt.includes("Slop Cannon " + report.points.slop + " points"));
+  assert.ok(cards[3].alt.includes(report.comp.name));
+  assert.ok(cards[4].alt.includes(report.blind));
+  const hashes = new Set();
+  for (const item of cards) {
+    assert.equal(item.url, share + "/" + item.format + ".png");
+    assert.ok(html.includes('src="' + new URL(item.url).pathname + '"'));
+    assert.ok(item.alt.includes("Answered by Claude Code."));
+    assert.ok(done.content[0].text.includes(item.url));
+    const image = await get("&f=" + item.format);
+    assert.equal(image.status, 200);
+    assert.equal(image.headers["content-type"], "image/png");
+    assert.equal(image.headers["referrer-policy"], "no-referrer");
+    assert.deepEqual(pngSize(image.body), [1080, 1350]);
+    hashes.add(require("node:crypto").createHash("sha256").update(image.body).digest("hex"));
+  }
+  assert.equal(hashes.size, 6);
+  assert.equal((await get("&f=bogus")).status, 404);
+  assert.equal((await get("&f=constructor")).status, 404);
+  assert.equal((await get("&f=pressure")).status, 404);
+});
+
+test("Current and historical agent decks explain exactly the 14 scored rounds", async () => {
+  const random = rng(203);
+  const ids = new Set();
+  for (let n = 0; n < 200; n++) {
+    const input = randomInput(random, n % 2 ? null : {guilty: true});
+    if (n % 3) input.tell = "You asked for a faster way to say ship it.";
+    for (const legacy of [true, false]) {
+      const code = agent.encode(input, legacy);
+      const report = agent.fromCode(code);
+      const scoring = legacy ? game.legacy : game;
+      const answers = agent.answersFrom(input, scoring);
+      const expected = scoring.result(answers, {});
+      assert.equal(report.id, expected.id);
+      assert.deepEqual(report.points, expected.points);
+      const { rounds, pick, publicFacts } = report.evidence;
+      assert.deepEqual(publicFacts, []);
+      assert.equal(rounds.length, 14);
+      assert.equal(pick.refs.length, 2);
+      assert.ok(pick.headline);
+      for (const id of game.ids) {
+        assert.equal(rounds.reduce((sum, q) => sum + (q.points[id] || 0), 0), report.points[id]);
+      }
+      if (!ids.has(code[0] + report.id)) {
+        const result = await call(page, {method: "GET", url: "/api/agent?c=" + code});
+        assert.equal(result.status, 200);
+        assert.equal((result.body.match(/class="round"/g) || []).length, 14);
+        assert.equal((result.body.match(/<figure /g) || []).length, 6);
+        if (report.id === "smooth") {
+          assert.ok(result.body.includes(report.spreadLabel));
+          assert.match(result.body, /Smooth means every job/);
+        }
+        ids.add(code[0] + report.id);
+      }
+    }
+  }
+  assert.equal(ids.size, 20);
 });

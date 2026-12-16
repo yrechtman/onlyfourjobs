@@ -1,0 +1,189 @@
+// The link is the entire state of an agent game. Don't read the visitor's
+// local quiz, social accounts or handles when showing someone else's result.
+const game = require("../prototype/game.js");
+const { deck } = require("./card.cjs");
+
+const escape = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const css = `
+main.result{max-width:970px;display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:42px;align-items:start;padding:clamp(16px,4vh,48px) 24px 44px}
+.gallery{min-width:0}
+.deck{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
+.deck::-webkit-scrollbar{display:none}
+.deck.ready{overflow:clip;touch-action:pan-y pinch-zoom}
+.deck.ready figure{transform:translateX(var(--offset))}
+@media(prefers-reduced-motion:no-preference){.deck.ready figure{transition:transform .18s ease-out}}
+.deck figure{flex:0 0 100%;margin:0;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
+.deck img{margin:0;aspect-ratio:4/5;background:#eae8dd}
+.pager,.tools,.heading,.score{display:flex;align-items:center;gap:10px}
+.pager{margin:12px 0}
+.pager button,.tools button,.tools a{display:flex;justify-content:center;align-items:center;color:inherit;min-height:46px;border:2px solid;background:transparent;cursor:pointer;font:800 16px Inter,system-ui,sans-serif;text-decoration:none}
+.pager button{min-width:48px;padding:0;font-size:25px}
+.pager button:disabled{opacity:.32;cursor:default}
+.pager .position{flex:1;text-align:center;font-weight:800;line-height:1.3}
+#counter{display:block;color:#5d5b56;font-size:13px;font-variant-numeric:tabular-nums}
+.tools>*{flex:1}
+.tools a{color:#f8f7ef;background:#131311;border-color:#131311;padding:12px 4px}
+.tools [hidden]{display:none}
+:focus-visible{outline:3px solid #1145f4;outline-offset:2px}
+.summary{min-width:0;border-top:4px solid;padding-top:12px}
+.heading{justify-content:space-between;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.02em}
+.heading a{color:inherit;text-decoration:none}
+.summary h1{font-size:clamp(42px,6.3vw,64px);line-height:1.08;margin:18px 0 12px}
+.summary p{line-height:1.44}
+.scores{margin:20px 0;display:grid;gap:8px}
+.score{font-weight:800;font-size:15px;line-height:1.4}
+.job{min-width:7em}
+.track{background:#e5e3da;flex:1}
+.track i{display:block;height:13px}
+.points{min-width:2em;text-align:right;font-variant-numeric:tabular-nums}
+.summary details{border-block:2px solid #131311;padding:0;margin:18px 0 24px}
+.summary summary{padding:13px 0}
+.round{border-top:1px solid #c9c7bd;padding:12px 0;font-size:15px}
+.round p{margin:3px 0}
+.round small{color:#56544e;display:block;font-size:14px}
+.round strong{font-size:13px;text-transform:uppercase}
+.result .action{margin-top:10px}
+@media(max-width:760px){
+  main.result{display:block;max-width:512px;padding:14px 16px 34px}
+  .summary{margin-top:26px}
+}
+@media(max-height:720px) and (min-width:761px){main.result{max-width:860px;padding-top:14px}}
+@media(max-width:360px){main.result{padding:10px 12px 28px}.pager{gap:6px}.pager .position,.tools a,.tools button{font-size:14px}}
+`;
+
+// With JS disabled the full deck still scrolls, and every image opens on its own.
+const controls = `<script>
+(() => {
+  const strip = document.querySelector(".deck");
+  const slides = [...strip.children];
+  const prev = document.querySelector('[aria-label="Previous card"]');
+  const next = document.querySelector('[aria-label="Next card"]');
+  const title = document.getElementById("card-title");
+  const counter = document.getElementById("counter");
+  const save = document.querySelector("a[download]");
+  const share = document.getElementById("share");
+  let index = 0;
+  strip.classList.add("ready");
+  function select(i) {
+    index = Math.min(slides.length-1, Math.max(0,i));
+    strip.style.setProperty("--offset", -100 * index + "%");
+    const item = slides[index];
+    title.textContent = item.dataset.label;
+    counter.textContent = (index + 1) + " / " + slides.length;
+    save.href = item.querySelector("img").src;
+    save.download = "only-four-jobs-" + item.dataset.format + ".png";
+    prev.disabled = index === 0;
+    next.disabled = index === slides.length - 1;
+    slides.forEach((slide,k) => slide.toggleAttribute("inert",k !== index));
+  }
+  function move(by) { select(index + by); }
+  prev.onclick = () => move(-1);
+  next.onclick = () => move(1);
+  // Keep a single selected index for the card and its PNG even on rotation.
+  let start;
+  strip.addEventListener("touchstart", (e) => {
+    start = e.touches.length === 1 ? e.touches[0] : null;
+  }, {passive:true});
+  strip.addEventListener("touchcancel", () => { start = null; });
+  strip.addEventListener("touchend", (e) => {
+    if (!start || e.touches.length) return;
+    const dx = e.changedTouches[0].clientX - start.clientX;
+    const dy = e.changedTouches[0].clientY - start.clientY;
+    start = null;
+    if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1);
+  }, {passive:true});
+  document.addEventListener("keydown", (e) => {
+    if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      move(e.key === "ArrowLeft" ? -1 : 1);
+    }
+  });
+  select(0);
+  if (navigator.share && navigator.canShare && typeof File !== "undefined") {
+    share.hidden = !navigator.canShare({files:[new File([""], "card.png", {type:"image/png"})]});
+    share.onclick = async () => {
+      const url = save.href, name = save.download;
+      share.disabled = true;
+      try {
+        const response = await fetch(url);
+        if (!response.ok || !response.headers.get("Content-Type")?.startsWith("image/png")) throw Error();
+        const file = new File([await response.blob()], name, {type:"image/png"});
+        await navigator.share({files:[file]});
+      } catch (error) {
+        if (error.name !== "AbortError") share.hidden = true;
+      } finally { share.disabled = false; }
+    };
+  }
+})();
+</script>`;
+
+const title = (id) => game.roles[id].title;
+function explanation(r) {
+  const [top, next, , low] = r.order;
+  const gap = r.points[top] - r.points[next];
+  if (r.id === "smooth") {
+    const spread = r.points[top] - r.points[low];
+    const confession = r.evidence.rounds.filter(q => q.kind === "confess" && q.guilty);
+    const all = confession.length === 4
+      ? " " + r.agentName + " marked all four confessions guilty. That added " +
+        confession[0].points[confession[0].role] + " points to every job."
+      : "";
+    return (spread === 0 ? "All four jobs tied at " + r.points[top] + "." :
+      "Only " + (spread === 1 ? "one point separates" : spread + " points separate") +
+      " first and last.") + all;
+  }
+  return gap ? title(top) + " beat " + title(next) + " by " + gap + (gap === 1 ? " point." : " points.")
+    : title(top) + " won the tie on the most recent deliberate pick.";
+}
+
+function roundText(round) {
+  if (round.kind === "confess") return (round.guilty ? "Guilty" : "Not me") + " · " + round.prompt;
+  if (round.kind === "speed") return round.picks.join(" · ");
+  if (round.kind === "chaos") {
+    const edits = round.edits.map((key) => game.email.find(e => e.key === key).text);
+    return [...edits, round.sent ? "Hit Send" : "Let Max send it"].join(" · ");
+  }
+  if (round.kind === "calendar") return "Canceled · " + round.text;
+  return round.text;
+}
+
+function shareBody(r) {
+  const cards = deck(r);
+  const base = "/a/" + r.code + "/";
+  const max = r.points[r.order[0]];
+  const figures = cards.map(({ format, label, alt }, i) =>
+    `<figure data-format="${format}" data-label="${escape(label)}" aria-label="${escape(label)}">
+      <a href="${base}${format}.png"><img src="${base}${format}.png" width="1080" height="1350" alt="${escape(alt)}"${i ? ' loading="lazy"' : ''}></a>
+    </figure>`).join("");
+  const scores = r.order.map(id =>
+    `<div class="score"><span class="job">${escape(title(id))}</span><span class="track" aria-hidden="true"><i style="width:${100 * Math.max(0, r.points[id]) / max}%;background:${game.roles[id].color}"></i></span><span class="points">${r.points[id]}</span></div>`).join("");
+  const picks = r.evidence.rounds.map(round => {
+    const delta = Object.entries(round.points).map(([id,n]) => title(id) + " " + (n > 0 ? "+" : "") + n);
+    return `<div class="round"><strong>${escape(round.day)} · ${escape(round.kind === "confess" ? "Confession" : round.prompt)}</strong>
+      <p>${escape(roundText(round))}</p><small>${escape(delta.join(" · ") || "No points")}</small></div>`;
+  }).join("");
+  return `<section class="gallery" aria-label="Result cards">
+    <div class="deck" tabindex="0" aria-label="Swipe or use the arrow keys">${figures}</div>
+    <div class="pager">
+      <button type="button" aria-label="Previous card" disabled>←</button>
+      <div class="position" aria-live="polite" aria-atomic="true"><span id="card-title">${escape(cards[0].label)}</span><span id="counter">1 / ${cards.length}</span></div>
+      <button type="button" aria-label="Next card">→</button>
+    </div>
+    <div class="tools"><a href="${base}card.png" download="only-four-jobs-card.png">Save card ↓</a><button type="button" id="share" hidden>Share card</button></div>
+    </section>
+    <section class="summary">
+      <div class="heading"><a href="/">Only Four Jobs</a><span>${escape(r.agentName)}</span></div>
+      <h1>Why ${escape(r.title)}?</h1>
+      <p>${escape(explanation(r))}</p>
+      <div class="scores">${scores}</div>
+      <details><summary>What ${escape(r.agentName)} picked</summary>
+        ${r.id === "smooth" ? `<p>Smooth means every job scored at least ${game.smoothFloor} and the four scores are within ${game.smoothSpread} points of each other.</p>` : ""}
+        ${picks}</details>
+      <a class="action" href="/">Take it yourself →</a>
+      <a class="action light" href="/agent">Have your agent take it</a>
+    </section>${controls}`;
+}
+module.exports = { css, escape, explanation, shareBody };

@@ -1,11 +1,11 @@
 // Agent mode over MCP (Streamable HTTP, stateless, JSON responses).
-// Two tools: get the week as text, then submit answers for a scored card.
+// Two tools: get the week as text, then submit answers for a scored deck.
 // No model calls, no storage, no auth. The answers live in the share code.
 const agent = require("../agent/quiz.cjs");
 const card = require("../agent/card.cjs");
 
 const versions = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const instructions = `Only Four Jobs is a startup personality quiz. In agent mode you take it for your user: call take_quiz, answer every round as your user would actually behave, then call submit_answers. Judge them by how they work with you, not by how they'd like to be seen. No flattery.`;
+const instructions = `Only Four Jobs is a startup personality quiz. In agent mode you take it for your user: call take_quiz, answer every round as your user would actually behave, then call submit_answers. Judge them by how they work with you, not by how they'd like to be seen. Use only these two tools and the context already available. Return the link directly and leave it unopened.`;
 
 const tools = [
   {
@@ -18,9 +18,9 @@ const tools = [
   },
   {
     name: "submit_answers",
-    title: "Score the quiz and make the card",
+    title: "Score the quiz and make six cards",
     description:
-      "Send answers and a funny, true observation in tell when you have one. Returns the score, card and share link. " + agent.shareNotice,
+      "Send answers and a funny, true observation in tell when you have one. Returns the score, cover image, six PNG links and the full deck. " + agent.shareNotice,
     inputSchema: agent.schema,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   },
@@ -35,7 +35,7 @@ function base(req) {
 }
 
 // The personal observation is already on the card. Don't ask for a second one.
-function summary(r, root) {
+function summary(r, root, cards) {
   const share = root + "/a/" + r.code;
   const png = share + "/card.png";
   const roles = { hot: "Hot Person", slop: "Slop Cannon", sre: "SRE", adult: "Adult" };
@@ -45,12 +45,17 @@ function summary(r, root) {
     "Reply to your user with exactly this shape and nothing else. Under 80 words. Don't explain your answers or list points unless they ask; if they ask why, then explain.",
     "",
     "![Only Four Jobs card](" + png + ")",
-    "**" + r.title + ".** " + r.subtype,
+    "**" + r.title + ".** " + (r.id === "smooth" ? r.spreadLabel + "." : r.subtype),
     "<only if you knew too little about them to be sure: say so in a few words>",
-    share + " (take it yourself at " + root + " and see if I'm wrong)",
+    "[See all six cards and the scores](" + share + ")",
     agent.shareNotice,
     "",
-    "If images don't render, link to the PNG and include the card's tell if provided. Otherwise let the card deliver the joke. If you can write files, also save the card as onlyfourjobs.png.",
+    // Some clients keep only the text block, dropping both the PNG and structuredContent.
+    r.tell
+      ? "If images don't render, link to the PNG and quote the line below. Otherwise let the card deliver the joke.\n> " + r.tell
+      : "If images don't render, link to the PNG.",
+    "",
+    "Always include the six-card link. Leave it unopened. No browser, downloads or file writes.",
     "",
     "For you, not to repeat:",
     "Result: " + r.title + (r.id === "smooth" ? "" : " (" + r.subtype + ")"),
@@ -59,11 +64,11 @@ function summary(r, root) {
       Object.entries(r.points)
         .map(([k, n]) => roles[k] + " " + n)
         .join(", "),
-    "The read: " + r.core,
-    "From the week: " + r.receipts.join(" / "),
+    "The read: " + r.evidence.pick.headline,
+    "From the week: " + r.evidence.lines.join(" / "),
     "Blind spot: " + r.blind + (r.experiment ? " Try: " + r.experiment : ""),
     "Match: " + r.comp.name + " (" + r.comp.from + ")",
-    "Card image: " + png,
+    ...cards.map(({label, url}) => label + ": " + url),
     "Share link: " + share,
   ].join("\n");
 }
@@ -81,10 +86,14 @@ function call(name, args, root) {
         ],
       };
     const r = agent.report(args);
+    const share = root + "/a/" + r.code;
+    const cards = card.deck(r).map(({ format, label, alt }) => ({
+      format, label, alt, url: share + "/" + format + ".png",
+    }));
     console.log("agent_result", r.id, args.agent);
     return {
       content: [
-        { type: "text", text: summary(r, root) },
+        { type: "text", text: summary(r, root, cards) },
         { type: "image", data: card.png(r).toString("base64"), mimeType: "image/png" },
       ],
       structuredContent: {
@@ -93,8 +102,9 @@ function call(name, args, root) {
         subtype: r.subtype,
         points: r.points,
         ...(r.tell ? { tell: r.tell } : {}),
-        card: root + "/a/" + r.code + "/card.png",
-        share: root + "/a/" + r.code,
+        card: cards[0].url,
+        cards,
+        share,
       },
     };
   }
