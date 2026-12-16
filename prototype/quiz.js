@@ -604,6 +604,13 @@
           " " +
           report.mix;
     add(dialog, "p", "summary", summary);
+    const { comp } = report;
+    add(
+      dialog,
+      "p",
+      "summary",
+      "Same shape as " + comp.name + " (" + comp.from + "). " + comp.why,
+    );
     const grid = add(dialog, "div", "scores");
     report.order.forEach((key) => {
       const score = add(grid, "div", "score");
@@ -885,6 +892,7 @@
     } else {
       add(scene, "p", "", report.core + " " + report.receipts.join(". "));
       add(scene, "p", "", report.subtype + " · " + report.mix);
+      add(scene, "p", "", "Same shape as " + report.comp.name + ".");
       add(scene, "p", "", report.blind + " " + report.experiment);
     }
     credits(scene);
