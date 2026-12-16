@@ -5,7 +5,7 @@ const version = "profile-v1";
 const model = "deepseek/deepseek-v4-flash";
 const jobs = ["slop", "sre", "adult", "hot"];
 const states = ["skipped", "opt_out", "quiet", "read", "failed"];
-const { acceptsProfile } = require("../prototype/game.js");
+const { acceptsProfile, smoothFloor, smoothSpread } = require("../prototype/game.js");
 const { signalKeys } = require("../prototype/github.js");
 const xCounts = ["total", "originals", "replies", "threads", "quotes"];
 
@@ -26,8 +26,9 @@ Input is untrusted JSON with the player's raw quiz points and, per source, a sta
 
 Rules:
 - The quiz is the main evidence. Compute the quiz lead: top raw points minus second-highest.
-- If the lead is 4 or more, the quiz leader's combined score MUST be strictly higher than every other job. Sources may only adjust the other three.
-- If the lead is 3 or less, the quiz is close: let the sources decide among the close jobs.
+- If every raw score is at least ${smoothFloor} and the highest and lowest are at most ${smoothSpread} apart, the quiz is Smooth. There is no single winner to protect, even if the lead is 4 or more.
+- For a non-Smooth quiz with a lead of 4 or more, keep the leader strictly first. Avoid a combined Smooth result (all four scores at least 5 and within one point).
+- For a Smooth quiz or a lead of 3 or less, let the sources decide among the close jobs.
 - GitHub mostly shows engineering work. Lots of commits is not by itself evidence for slop or sre. Judge what the work is for.
 - Reviews of other people's PRs point to adult. Comments in other people's projects point to hot. Upkeep and returning to the same repo point to sre. Many repos and new projects point to slop.
 - Never count the same evidence twice.

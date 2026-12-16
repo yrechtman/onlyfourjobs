@@ -1293,6 +1293,8 @@ test("The profile scorer sends numbers only and falls back on bad output", async
   assert.equal(sent.store, false);
   assert.equal(sent.temperature, 0);
   assert.equal(sent.model, profileModel.model);
+  assert.match(sent.messages[0].content, /quiz is Smooth. There is no single winner to protect/);
+  assert.match(sent.messages[0].content, /non-Smooth quiz with a lead of 4 or more/);
   assert.deepEqual(JSON.parse(sent.messages[1].content), input);
   assert.doesNotMatch(sent.messages[1].content, /octocat|title|http/);
   reply = JSON.stringify([profileOutput]);
