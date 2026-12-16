@@ -311,7 +311,7 @@ const game = (() => {
     kind: "chaos",
     prompt: "We’re live. Handle what you can.",
     seconds: 15,
-    every: 0.8,
+    every: 0.7,
   };
   const total = questions.length;
   // Resolve round i from the standings so far. The laptop and the final adapt.

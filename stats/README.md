@@ -1,0 +1,46 @@
+# Quiz analytics
+
+Run `npm run stats` for private aggregate tables. The command uses the local reporting connection in the ignored `.env.local` file. You can also read the views in the Neon SQL editor.
+
+| View | What it answers |
+| --- | --- |
+| `quiz.daily` | How many plays loaded, started, finished, saw results, saved, shared, replayed or hit a script error each UTC day? |
+| `quiz.results` | Which verdicts and runners-up are common? How often did each group save or share? |
+| `quiz.progress` | What's the last completed round we heard about for each play? |
+| `quiz.choices` | Which answer keys did people pick in each untimed round? Match keys to the branching questions in the game source. |
+| `quiz.speed` | Which pairs time out? |
+| `quiz.launch` | How many messages of each type appeared, got handled or were the first tap? |
+| `quiz.cards` | Which cards do people save and share? |
+
+```sql
+SELECT * FROM quiz.daily ORDER BY day DESC LIMIT 30;
+SELECT verdict, sum(plays) AS finishes, sum(saved_or_shared) AS exports
+FROM quiz.results GROUP BY verdict ORDER BY finishes DESC;
+SELECT role, first_pick, handled, shown, round(100.0*handled/nullif(shown,0),1) AS handled_pct
+FROM quiz.launch WHERE version = 1 ORDER BY handled_pct DESC;
+```
+
+A visit is a fresh page load or replay. A start is the first committed choice. A finish is the last answer, even when the player leaves before the reveal. Duration ends at that answer and includes time in background tabs. A save counts a download click. A share counts a resolved native share request. Neither proves another person saw the card. Each card counts once per play per action.
+
+## How it works
+
+The hosted build includes the recorder only when DATABASE_URL is set and the build runs in production or outside Vercel. Preview deployments and the standalone HTML file omit it. The browser sends a snapshot on load, first answer, after speed, finish, reveal, export, replay, script failure and when the page is hidden with changes. No request blocks a round. The server verifies choices against the branching quiz, computes the outcome again and accepts only newer revisions for the same play.
+
+A random UUID lasts one play. No cookies, cross-visit identifiers, typed text, account info, IP addresses, referrers, user agents or exception messages are written to the quiz database. The host may keep its own request logs. A fault is a boolean for an uncaught browser error or unhandled promise rejection. Check the Vercel function logs for `quiz_write_failed` and `quiz_pool_error` if reports go quiet.
+
+Reports are best effort. Offline players, blockers, throttled background tabs and lost final requests can undercount or leave a partial play. This public endpoint accepts anonymous submissions. Counts can include bots. For a traffic spike, check request rates, Neon storage and compute usage before increasing any limits. If storage is down, players can still finish and share. The database keeps snapshots until the operator removes them.
+
+## Configuration
+
+Use a direct owner URL for DATABASE_URL_UNPOOLED and a pooled reporting URL for DATABASE_URL locally. Run `npm run db:init` once to apply the idempotent schema. Run tests with `npm test`. They use local embedded Postgres and never write to the hosted database.
+
+The production app uses a separate pooled login with just the following grants. Create it with a unique secret in your database first. Keep the owner login out of the hosting project.
+
+```sql
+GRANT USAGE ON SCHEMA quiz TO quiz_writer;
+GRANT EXECUTE ON FUNCTION quiz.record_run TO quiz_writer;
+```
+
+Set the writer's pooled DATABASE_URL as a sensitive Production variable on Vercel. Use the repository root and the checked-in build configuration. Redeploy to pick up configuration changes. The browser receives only the same-origin POST path. No read endpoint is published.
+
+When changing the order or shape of rounds, update the version in the recorder and validator, check the indexed SQL views and replay tests, and keep historical versions separate.

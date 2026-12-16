@@ -45,6 +45,12 @@ function buildWeb(dest, posters, fontFiles, quizPage) {
       return `@font-face{font-family:"${family}";font-weight:${weight};font-display:swap;src:url("${url}") format("woff2")}`;
     })
     .join("\n");
-  fs.writeFileSync(path.join(dir, "index.html"), quizPage(webPosters, faces));
+  const track =
+    Boolean(process.env.DATABASE_URL) &&
+    (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === "production");
+  fs.writeFileSync(
+    path.join(dir, "index.html"),
+    quizPage(webPosters, faces, track),
+  );
 }
 module.exports = buildWeb;

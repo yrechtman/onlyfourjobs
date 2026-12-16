@@ -165,9 +165,14 @@ const faces = fontFiles
     return `@font-face{font-family:"${family}";font-weight:${weight};src:url(data:font/woff2;base64,${fs.readFileSync(file, "base64")}) format("woff2")}`;
   })
   .join("\n");
-function quizPage(posters, faces) {
+function quizPage(posters, faces, track = false) {
   const css = readQuiz("quiz.css").replace("/*FONTS*/", () => faces);
-  const scripts = ["game.js", "results.js", "quiz.js"]
+  const scripts = [
+    "game.js",
+    "results.js",
+    ...(track ? ["telemetry.js"] : []),
+    "quiz.js",
+  ]
     .map(readQuiz)
     .join("\n")
     .replace(/\/\*POSTERS\*\/\s*null/, () => JSON.stringify(posters));

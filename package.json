@@ -4,9 +4,12 @@
   "description": "Only Four Jobs — mobile quiz and result card design studies",
   "scripts": {
     "build": "node design/build.cjs",
-    "test": "node --test design/test.cjs"
+    "test": "node --test design/test.cjs stats/test.cjs",
+    "db:init": "node --env-file-if-exists=.env.local stats/report.cjs --init",
+    "stats": "node --env-file-if-exists=.env.local stats/report.cjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "@fontsource/anton": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.1",
     "@fontsource/instrument-serif": "5.3.1",
@@ -15,5 +18,9 @@
     "@resvg/resvg-js": "2.6.2",
     "linkedom": "0.18.15",
     "opentype.js": "1.3.4"
+  },
+  "dependencies": {
+    "@vercel/functions": "4.0.1",
+    "pg": "8.23.1"
   }
 }

@@ -16,7 +16,9 @@ npm test
 
 For hosting, serve **`dist/web/`** as the site root. It contains the quiz and its content-hashed assets. For a local preview, run `python3 -m http.server 8080 --directory dist/web` and open [localhost](http://localhost:8080/). Configure the host to compress HTML, revalidate the HTML on repeat visits and cache hashed assets for a year. No account or server-side application is needed.
 
-The web build loads small WebP portraits on phones. It prepares the winning cover during the Friday wrap-up and renders other cards on demand or while the browser is idle. Downloads and native file shares still use 1080 × 1350 PNGs. The tests cap the compressed page, all fonts and four small portraits together at 250 KiB.
+**Private analytics** are optional. The Vercel production build uses a server-only Neon writer. Run `npm run stats` for daily completion rates, result mixes, answer choices, timed rounds, replays and card exports. [Setup and metric definitions](stats/README.md) cover reporting, privacy and testing.
+
+The web build loads small WebP portraits on phones. It prepares the winning cover during the Friday wrap-up and renders other cards on demand or while the browser is idle. Downloads and native file shares still use 1080 × 1350 PNGs. The tests cap the compressed page and all fonts together at 250 KiB.
 
 For offline play, open `dist/quiz.html` in a browser. The single file includes all four portraits, fonts, questions, and result cards. It works offline. Answers stay in memory and reset on reload. The [source page](prototype/quiz.html) runs with text-only results before a build.
 
@@ -24,9 +26,9 @@ For offline play, open `dist/quiz.html` in a browser. The single file includes a
 
 Only three rounds offer one answer per job: Monday’s opener, the calendar and the review. Everything else is two choices or hides its split. The laptop shows the screens of your current second and third jobs, so it settles your blend. The final pits your top two.
 
-Tap a meeting or drag it to the trash. Swipe a confession left for Not me or right for Guilty. Both timed rounds open with a short briefing and an example, and the clock starts only when you tap I’m ready. In the speed round each pair disappears after 4 seconds. At launch, notifications arrive every 0.8 seconds in five fixed slots, so nothing moves under your finger or mouse. Tap the ones you’d handle. When every slot is full, the next message buries the oldest unanswered one, which counts as missed. On a keyboard use 1–5 to answer or handle, Backspace to undo, and the left and right arrows for confessions, the speed round, the final and results.
+Tap a meeting or drag it to the trash. Swipe a confession left for Not me or right for Guilty. Both timed rounds open with a short briefing and an example, and the clock starts only when you tap I’m ready. In the speed round each pair disappears after 4 seconds. At launch, notifications arrive every 0.7 seconds in five fixed slots, so nothing moves under your finger or mouse. Tap the ones you’d handle. When every slot is full, the next message buries the oldest unanswered one, which counts as missed. On a keyboard use 1–5 to answer or handle, Backspace to undo, and the left and right arrows for confessions, the speed round, the final and results.
 
-After launch, Jo hands you a retro award built from your week, then The Launch Wire runs its headline. Swipe through four 1080 × 1350 cards: your job, the headline, your blend with its star plot, and a roast from your review. Choose **Why this result?** for every round and its points.
+After launch, Jo hands you a retro award built from your week, then The Launch Wire runs its headline. Swipe through four 1080 × 1350 cards: your job, a personality read backed by your choices, your blend with its star plot, and a roast from your review. Choose **Why this result?** for every round and its points.
 
 ## Scoring
 

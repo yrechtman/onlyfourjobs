@@ -490,8 +490,13 @@ function quiz(reduce = true, file = "dist/quiz.html") {
 test("Launch messages stay in their slot until a newer one buries them", () => {
   const { $, $$, click, tick } = quiz();
   for (let i = 0; i < 20; i++) click(0);
-  const every = game.current([...balanced.slice(0, 13)]).every * 1000;
+  const launch = game.current(balanced.slice(0, CHAOS));
+  const every = launch.every * 1000;
   const slots = () => $$(".slots .slot");
+  assert.ok(
+    (launch.feed.length - 1) * every <= launch.seconds * 1000 - 1000,
+    "Every message must get at least a second before launch ends",
+  );
   assert.equal(slots().length, 5);
   for (let k = 0; k < 4; k++) tick(every);
   const before = slots().map((slot) => slot.firstChild);
@@ -626,12 +631,18 @@ test("Hot Person has a distinct Signal × Poster cover in the same format", () =
 test("The exported quiz runs offline with embedded styles and type", () => {
   const html = fs.readFileSync("dist/quiz.html", "utf8");
   assert.doesNotMatch(html, /<link rel="stylesheet"|<script src=/);
+  assert.doesNotMatch(html, /\/api\/runs|postgres(ql)?:\/\//);
   assert.match(html, /data:font\/woff2;base64,/);
   assert.match(html, /data:image\/png;base64,/);
 });
 
 test("Hosted mobile quiz starts within 250 KiB of HTML and fonts, with no portraits", () => {
   const html = fs.readFileSync("dist/web/index.html", "utf8");
+  assert.doesNotMatch(html, /postgres(ql)?:\/\//);
+  const tracked =
+    Boolean(process.env.DATABASE_URL) &&
+    (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === "production");
+  assert.equal(html.includes("/api/runs"), tracked);
   assert.doesNotMatch(html, /data:(image|font)\/[^;]+;base64,/);
   const assets = [...new Set(html.match(/assets\/[\w-]+\.(webp|woff2|png)/g))];
   assert.equal(assets.filter((f) => f.endsWith(".woff2")).length, 5);

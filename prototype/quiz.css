@@ -1450,6 +1450,12 @@ div.chat {
   border: 1.5px dashed var(--rule);
   border-radius: 14px;
 }
+.slot .ping {
+  min-height: 0;
+  grid-template-rows: 16px max-content;
+  align-content: center;
+  padding-block: 2px;
+}
 .slot:has(.ping) {
   border-color: transparent;
 }
@@ -1600,6 +1606,19 @@ div.chat {
   }
   #scene.chaos {
     transition: none;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 680px) {
+  #scene.chaos:has(.slots) {
+    padding-block: 6px;
+  }
+  .chaos:has(.slots) .label {
+    display: none;
+  }
+  .chaos .slots {
+    gap: 4px;
+    margin-top: 6px;
   }
 }
 

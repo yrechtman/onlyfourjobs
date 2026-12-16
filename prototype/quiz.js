@@ -6,6 +6,7 @@
   const flipFinal = Math.random() < 0.5;
   // How people play, kept quietly alongside their answers.
   const signals = { ms: [], undos: 0, nudged: 0 };
+  const stats = window.startQuizStats?.(answers, signals);
   let shownAt = Date.now();
   // After Friday: 0 is the 6 pm chat, 1 is the headline, 2 is the result.
   let outro = 0,
@@ -49,6 +50,7 @@
       signals.ms[answers.length] = Date.now() - shownAt;
     const next = () => {
       answers.push(value);
+      stats?.progress();
       outro = 0;
       locked = false;
       page = 0;
@@ -62,6 +64,7 @@
     if (locked) return;
     if (!answers.length) return;
     answers.pop();
+    stats?.undo();
     signals.undos++;
     outro = 0;
     cards = null;
@@ -666,6 +669,7 @@
     return shareCover.ready;
   }
   function showResult(scene) {
+    stats?.reveal();
     const report = game.result(answers, signals);
     const role = roles[report.id];
     add(scene, "h2", posters ? "sr" : "", role.title);
@@ -685,12 +689,14 @@
       next.setAttribute("aria-label", "Next card");
       const actions = add(scene, "div", "actions");
       const save = add(actions, "a", "action", "Save PNG ↓");
+      save.addEventListener("click", () => stats?.card("saved", page));
       // Fetch just the winner on devices with file sharing. Do it before the
       // tap so navigator.share can run while the user gesture is still active.
       let coverBlob,
         preparing = false;
       const share = button(actions, "action dark", "Share ↗", async () => {
         const card = getCard(page);
+        const sharing = page;
         try {
           let data = coverBlob;
           if (card.url.startsWith("data:")) {
@@ -705,8 +711,10 @@
           const files = [
             new File([data], save.download, { type: "image/png" }),
           ];
-          if (navigator.canShare?.({ files })) await navigator.share({ files });
-          else save.click();
+          if (navigator.canShare?.({ files })) {
+            await navigator.share({ files });
+            stats?.card("shared", sharing);
+          } else save.click();
         } catch (e) {
           if (e.name !== "AbortError") save.click();
         }
@@ -806,10 +814,12 @@
     why.id = "why";
     back.after(why);
     button(info, "", "Play again ↻", () => {
+      stats?.replay();
       answers.length = 0;
       shareCover = undefined;
       signals.ms.length = 0;
       signals.undos = signals.nudged = 0;
+      stats?.reset();
       outro = 0;
       cards = null;
       page = 0;
