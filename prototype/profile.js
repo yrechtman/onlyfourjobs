@@ -146,6 +146,19 @@ const receiptsProfile = (() => {
     quiz, ...providers.map((k) => contributes(sources[k]) ? sources[k] : null),
   ]);
 
+  // Two equally weighted accounts should show the same share. Put any
+  // rounding remainder on a distinct weight. There are at most three inputs.
+  function shareLabels(weights) {
+    const total = weights.reduce((sum, n) => sum + n, 0);
+    const shares = weights.map((n) => Math.max(1, Math.round(100 * n / total)));
+    const rest = 100 - shares.reduce((sum, n) => sum + n, 0);
+    if (rest) {
+      const unique = weights.findIndex((n) => weights.indexOf(n) === weights.lastIndexOf(n));
+      if (unique === -1) return weights.map(() => "33⅓%");
+      shares[unique] += rest;
+    }
+    return shares.map((n) => n + "%");
+  }
   function topOf(v) {
     const top = Math.max(...Object.values(v));
     const winners = jobs.filter((k) => v[k] === top);
@@ -438,17 +451,10 @@ const receiptsProfile = (() => {
       const header = ctx.add(ctx.add(table, "thead"), "tr");
       for (const name of ["Job", ...columns.map((k) => sourceName[k] || "Quiz"), "Final"])
         ctx.add(header, "th", "", name).setAttribute("scope", "col");
-      // Round cumulative percentages so all columns add to 100. If a weak
-      // presence signal has no score column, explain it in the notes instead.
+      // Only show the split when every contributing source has a column.
       if (v.weights && Object.keys(v.weights).length === columns.length) {
-        const total = columns.reduce((sum, k) => sum + v.weights[k], 0);
-        let cumulative = 0;
-        columns.forEach((k, i) => {
-          const previous = Math.round(cumulative * 100 / total);
-          cumulative += v.weights[k];
-          const percent = Math.round(cumulative * 100 / total) - previous;
-          ctx.add(header.children[i + 1], "span", "score-share", percent + "%");
-        });
+        const labels = shareLabels(columns.map((k) => v.weights[k]));
+        labels.forEach((label, i) => ctx.add(header.children[i + 1], "span", "score-share", label));
       }
       const body = ctx.add(table, "tbody");
       for (const id of report.order) {
@@ -523,6 +529,6 @@ const receiptsProfile = (() => {
     }
     return { reset, prepare, reveal, bar, intro, explain, summary };
   }
-  return { version, github, x, contributes, score, key, view, session };
+  return { version, github, x, contributes, score, key, view, session, shareLabels };
 })();
 if (typeof module !== "undefined") module.exports = receiptsProfile;

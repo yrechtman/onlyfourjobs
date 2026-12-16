@@ -141,3 +141,22 @@ test("Only unmeasured sources can receive estimates", async () => {
 test("A gateway outage propagates to the API for quiz-only fallback", async () => {
   await assert.rejects(blend(measured, null), /gateway_503/);
 });
+
+test("Rounding never gives identical inputs different visible shares", () => {
+  const { shareLabels } = require("../../prototype/profile.js");
+  assert.deepEqual(shareLabels([10, 3, 3]), ["62%", "19%", "19%"]);
+  assert.deepEqual(shareLabels([10, 2, 2]), ["72%", "14%", "14%"]);
+  assert.deepEqual(shareLabels([7, 7, 7]), ["33⅓%", "33⅓%", "33⅓%"]);
+  assert.deepEqual(shareLabels([7, 7]), ["50%", "50%"]);
+  for (let quiz = 5; quiz <= 200; quiz++) for (let gh = 1; gh <= 10; gh++) {
+    for (let x = 1; x <= 10; x++) {
+      const weights = [quiz, gh, x];
+      const shares = shareLabels(weights);
+      const sum = shares.reduce((n, s) => n + (s === "33⅓%" ? 100 / 3 : parseInt(s)), 0);
+      assert.equal(sum, 100);
+      assert.ok(!shares.includes("0%"));
+      for (const [i, weight] of weights.entries())
+        assert.equal(shares[i], shares[weights.indexOf(weight)]);
+    }
+  }
+});
