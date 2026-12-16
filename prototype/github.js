@@ -433,11 +433,18 @@ const github = (() => {
       name = problem = "";
       receipt = state = null;
     }
+    // Explicit removal forgets the saved read. Replay only resets this session.
+    function remove() {
+      const store = cache === undefined ? local() : cache;
+      store?.remove(receipt);
+      reset();
+    }
     async function start(login, fromResult) {
       reset();
       name = login;
       const request = (controller = new AbortController());
       const timer = setTimeout(() => request.abort(), 16500);
+      request.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
       onChange(false);
       try {
         const store = cache === undefined ? local() : cache;
@@ -466,18 +473,19 @@ const github = (() => {
       }
     }
     function edit(fromResult, onClose) {
+      const unified = typeof receiptsProfile !== "undefined";
       const dialog = document.createElement("dialog");
       dialog.className = "github-dialog";
       dialog.setAttribute("aria-labelledby", "gh-heading");
       dialog.innerHTML = `<form>
-        <div class="gh-top"><span>Bonus card</span><button class="gh-close" type="button" aria-label="Close">×</button></div>
-        <h2 id="gh-heading" class="big">Does GitHub agree?</h2>
+        <div class="gh-top"><span>${unified ? "Your receipts" : "Bonus card"}</span><button class="gh-close" type="button" aria-label="Close">×</button></div>
+        <h2 id="gh-heading" class="big">${unified ? "Add GitHub" : "Does GitHub agree?"}</h2>
         <p>See what your last 90 days of public work say about you.</p>
         <label for="gh-user">GitHub username or profile URL</label>
         <input id="gh-user" placeholder="@username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="120" required />
         <p class="gh-error" role="alert"></p>
-        <button type="submit" class="action dark">Compare with GitHub →</button>
-        <small>No sign-in. AI reads up to 20 public commit, PR and issue titles, timing and activity counts. This browser saves your result for up to a day. Your handle and examples can appear on cards. Quiz scores stay separate.</small>
+        <button type="submit" class="action dark">${unified ? "Use my GitHub →" : "Compare with GitHub →"}</button>
+        <small>No sign-in. AI reads up to 20 public commit, PR and issue titles, timing and activity counts. This browser saves your result for up to a day. Your handle and examples can appear on cards. ${unified ? "Your public activity can change your quiz result." : "Quiz scores stay separate."}</small>
         <button class="gh-clear" type="button">Remove GitHub</button>
       </form>`;
       const field = dialog.querySelector("input"),
@@ -496,9 +504,7 @@ const github = (() => {
         close();
       };
       clear.onclick = () => {
-        const store = cache === undefined ? local() : cache;
-        store?.remove(receipt);
-        reset();
+        remove();
         close();
         onChange(false);
       };
@@ -520,6 +526,7 @@ const github = (() => {
     }
     return {
       reset,
+      remove,
       edit,
       start,
       get hasName() {
@@ -531,6 +538,9 @@ const github = (() => {
       },
       get receipt() {
         return receipt;
+      },
+      get problem() {
+        return problem;
       },
       get pending() {
         return !!controller;

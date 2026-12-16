@@ -267,7 +267,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     c.fillStyle = color;
     c.fillRect(x, y, w, h);
   }
-  function frame(bg, fg, i, label) {
+  function frame(bg, fg, i, label, labelWidth = 984) {
     ink = fg;
     rect(0, 0, 1080, 1350, bg);
     text("ONLY FOUR JOBS", 48, 80, 43);
@@ -288,11 +288,11 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     // Shrink a long label rather than squeeze it.
     let size = 38;
     c.font = "800 " + size + "px Inter";
-    while (size > 26 && c.measureText(label.toUpperCase()).width > 984) {
+    while (size > 26 && c.measureText(label.toUpperCase()).width > labelWidth) {
       size -= 2;
       c.font = "800 " + size + "px Inter";
     }
-    text(label.toUpperCase(), 48, 184, size);
+    text(label.toUpperCase(), 48, 184, size, "800 Inter", ink, labelWidth);
     rect(48, 1259, 984, 6);
     // Cards travel without links, so the credit rides on every one.
     text("onlyfourjobs.com  ·  @yrechtman", 48, 1320, 39);
@@ -624,8 +624,9 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
           : id === "smooth"
             ? "All four"
             : role.title + " × " + game.roles[report.runner].title,
+        bonus?.unified ? 630 : 984,
       );
-      text(bonus?.unified ? bonus.stamp : "YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", bonus?.unified ? 640 : 240, "right");
+      text(bonus?.unified ? bonus.stamp : "YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", 330, "right");
     }
     // These positions never rotate, so two people's shapes can be compared.
     const axes = [
@@ -664,7 +665,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     rect(cx - radius, cy - 1, radius * 2, 3, "#767670");
     rect(cx - 1, cy - radius, 3, radius * 2, "#767670");
     // Below-zero scores stop at the center, never on the opposite axis.
-    const max = Math.max(...Object.values(points));
+    const max = bonus?.unified ? 10 : Math.max(...Object.values(points));
     const shape = axes.map((axis) =>
       point(axis, Math.max(0, points[axis[0]]) / max),
     );
@@ -792,7 +793,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     return capture(
       (bonus?.unified ? bonus.verdict + " " + bonus.stamp + ". " : "") +
         subtype +
-        ". Relative to your strongest score. " +
+        (report.combined ? ". Combined scores. " : ". Relative to your strongest score. ") +
         axes
           .map(([key]) => game.roles[key].title + " " + points[key] + (report.combined ? " of 10" : " points"))
           .join(", ") +
