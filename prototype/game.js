@@ -235,47 +235,47 @@ const game = (() => {
   // Fix a mistake (SRE), cut a risky claim (Adult), add a personal line (Hot
   // Person), or add an extra and hit send (Slop Cannon). Nothing is labeled.
   const email = [
-    { role: "sre", kind: "fix", text: "Hi {first_name},", fixed: "Hi Dana," },
+    { key: "name", role: "sre", kind: "fix", text: "Hi {first_name},", fixed: "Hi Dana," },
     {
-      role: "sre",
+      key: "typo", role: "sre",
       kind: "fix",
       text: "Were thrilled to finally share this.",
       fixed: "We’re thrilled to finally share this.",
     },
     {
-      role: "adult",
+      key: "tenfold", role: "adult",
       kind: "cut",
       text: "It’s guaranteed to 10x your revenue.",
     },
     {
-      role: "sre",
+      key: "link", role: "sre",
       kind: "fix",
       text: "See it in action: [link]",
       fixed: "See it in action: onlyfour.app/demo",
     },
     {
-      role: "adult",
+      key: "rival", role: "adult",
       kind: "cut",
       text: "Honestly? Better than Salesforce in every way.",
     },
-    { role: "adult", kind: "cut", text: "Free forever.*" },
+    { key: "free", role: "adult", kind: "cut", text: "Free forever.*" },
     {
-      role: "hot",
+      key: "thanks", role: "hot",
       kind: "add",
       text: "Huge thanks to our first 50 customers. You made this.",
     },
-    { role: "slop", kind: "add", text: "👀 v2 is already in the works." },
+    { key: "next", role: "slop", kind: "add", text: "👀 v2 is already in the works." },
     {
-      role: "hot",
+      key: "priya", role: "hot",
       kind: "add",
       text: "Shoutout to Priya, who built most of this.",
     },
     {
-      role: "slop",
+      key: "demo", role: "slop",
       kind: "add",
       text: "📎 Attach the demo I recorded this morning",
     },
-    { role: "hot", kind: "add", text: "P.S. Hit reply. I read every one." },
+    { key: "reply", role: "hot", kind: "add", text: "P.S. Hit reply. I read every one." },
     { role: "slop", kind: "send", text: "Send it" },
   ];
   const feed = () => email;

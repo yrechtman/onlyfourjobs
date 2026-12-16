@@ -119,12 +119,6 @@ footer .github-link {
   width: min(92vw, 465px, calc((100svh - 226px) * 0.8));
 }
 @media (max-width: 365px) {
-  .result:has(.github-bar) .dots button {
-    min-width: 28px;
-  }
-  .result:has(.github-bar) .dots i {
-    width: 22px;
-  }
   footer .github-link,
   .github-bar .github-link,
   .github-edit {
@@ -169,17 +163,6 @@ footer .github-link {
 }
 .github-bar:has(.x-link) {
   gap: 8px;
-}
-.result:has(.x-link) .dots {
-  flex: 1;
-}
-.result:has(.x-link) .dots button {
-  flex: 1;
-  min-width: 0;
-  max-width: 34px;
-}
-.result:has(.x-link) .dots i {
-  width: 80%;
 }
 /* One profile (PROFILE flag): opt-outs, the wait, the update note and the receipts dialog. */
 .profile-optouts {
