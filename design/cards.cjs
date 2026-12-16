@@ -232,14 +232,7 @@ function ledger(i) {
     );
     s += g("translate(540 574) scale(1.12)", telephone());
     s += center("Hot Person", "italic", 1058, 264, ink, -6, 950);
-    s += center(
-      jobs["hot-person"].copy,
-      "serif",
-      1173,
-      63,
-      ink,
-      -0.7,
-    );
+    s += center(jobs["hot-person"].copy, "serif", 1173, 63, ink, -0.7);
   } else if (i === 1) {
     s += center("YOU AGREED", "mono", 285, 28, fg, 4);
     s += lines(
@@ -427,17 +420,7 @@ function signal(i) {
     s +=
       tag("01    PRIMARY TYPE", 933) +
       t("Hot Person", "medium", 50, 1103, 194, ice, "left", -13, 972, true) +
-      t(
-        jobs["hot-person"].copy,
-        "sans",
-        57,
-        1195,
-        48,
-        ice,
-        "left",
-        -1.9,
-        964,
-      );
+      t(jobs["hot-person"].copy, "sans", 57, 1195, 48, ice, "left", -1.9, 964);
   } else if (i === 1) {
     s += tag("02    YOU AGREED", 239);
     s += lines(
@@ -560,9 +543,35 @@ function portrait(file) {
     '"/>'
   );
 }
+// Four overlapping exposures of the original portraits for the hidden verdict.
+function smoothPortrait() {
+  const layers = Object.values(jobs)
+    .map(
+      (job, i) =>
+        '<g opacity="' +
+        1 / (i + 1) +
+        '">' +
+        portrait(job.art + ".png") +
+        "</g>",
+    )
+    .join("");
+  return (
+    '<defs><filter id="mono" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="1.6" intercept="-0.24"/><feFuncG type="linear" slope="1.6" intercept="-0.24"/><feFuncB type="linear" slope="1.6" intercept="-0.24"/></feComponentTransfer></filter></defs><g filter="url(#mono)">' +
+    layers +
+    "</g>"
+  );
+}
 function press(i, variant = "hot-person", art = null) {
   const night = i === 0 && variant === "signal";
-  const job = jobs[night ? "hot-person" : variant];
+  const smooth = variant === "smooth";
+  const job = smooth
+    ? {
+        title: "Smooth",
+        color: "#deddd5",
+        ink: "#171715",
+        copy: "You answered like you’re all four.",
+      }
+    : jobs[night ? "hot-person" : variant];
   const bg = night ? black : [job.color, blush, jet, hot][i],
     fg = night ? "#91ecff" : i === 0 ? job.ink : i === 2 ? blush : jet;
   const strip = (s, y, size, color = fg, w = 986, x = 47) =>
@@ -574,8 +583,22 @@ function press(i, variant = "hot-person", art = null) {
   if (i === 0) {
     s +=
       strip(job.title.toUpperCase(), 404, 313) +
-      portrait(night ? "hot-person-signal.png" : (art ?? job.art) + ".png");
-    s += t(job.copy, "heavy", 47, 1170, 102, night ? ice : fg, "left", -5, 986);
+      (smooth
+        ? smoothPortrait()
+        : portrait(
+            night ? "hot-person-signal.png" : (art ?? job.art) + ".png",
+          ));
+    s += t(
+      job.copy,
+      "heavy",
+      47,
+      1170,
+      smooth ? 68 : 102,
+      night ? ice : fg,
+      "left",
+      smooth ? -3 : -5,
+      986,
+    );
   } else if (i === 1) {
     s +=
       strip("I CHECK THE", 368, 266) +

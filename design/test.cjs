@@ -60,66 +60,213 @@ test("Every gallery position saves the corresponding PNG", () => {
   assert.match($("count").textContent, /02 \/ 04/);
 });
 const game = require("../prototype/game.js");
-test("Each opening move leads to a different scenario with all four options", () => {
-  const branches = game.ids.map((id) =>
-    game.current([id, true, ["adult", "sre"], false]),
-  );
-  assert.equal(new Set(branches.map((q) => q.messages[0][1])).size, 4);
-  assert.equal(new Set(branches.map((q) => q.context)).size, 4);
-  for (const branch of branches)
-    assert.deepEqual(Object.keys(branch.choices).sort(), [...game.ids].sort());
+const outcomes = [...game.ids, "smooth"];
+const balanced = [
+  "hot",
+  true,
+  "slop",
+  "sre",
+  "hot",
+  false,
+  "slop",
+  "hot",
+  true,
+  "sre",
+  "adult",
+  true,
+  "slop",
+];
+function consistent(id) {
+  const answers = [];
+  while (answers.length < game.total) {
+    const q = game.current(answers),
+      keys = Object.keys(q.choices || {});
+    if (q.kind === "confess") answers.push(q.role === id);
+    else if (q.kind === "calendar") answers.push(keys.find((k) => k !== id));
+    else answers.push(q.choices[id] ? id : keys[0]);
+  }
+  return answers;
+}
+test("Monday changes Tuesday and Wednesday, and Friday remembers Tuesday", () => {
+  const callbacks = new Set();
+  for (const i of [3, 7]) {
+    const scenarios = new Set();
+    for (const id of game.ids) {
+      const a = consistent(id);
+      const q = game.current(a.slice(0, i));
+      scenarios.add(q.messages[0][1]);
+      assert.deepEqual(Object.keys(q.choices).sort(), [...game.ids].sort());
+      for (const answer of game.ids) {
+        a[3] = answer;
+        callbacks.add(game.epilogue(a).messages[1][1]);
+      }
+    }
+    assert.equal(scenarios.size, 4);
+  }
+  assert.equal(callbacks.size, 16);
 });
-test("Every path leads to a supported verdict and every pairing gets a finale", () => {
-  const wins = Object.fromEntries(game.ids.map((id) => [id, 0]));
-  const pairs = new Set();
-  let total = 0;
-  function walk(answers) {
-    const q = game.current(answers);
+test("Signed scores, split replies, confession ties and adaptive final", () => {
+  const a = ["sre", false, "adult", "hot", "adult", true];
+  assert.deepEqual(game.credits(a, 0), [
+    ["sre", 2],
+    ["adult", 1],
+  ]);
+  assert.deepEqual(game.credits(a, 1), [["hot", -1]]);
+  assert.deepEqual(game.credits(a, 2), [
+    ["adult", 3],
+    ["hot", 1],
+  ]);
+  assert.deepEqual(game.credits(a, 4), [["adult", -2]]);
+  assert.deepEqual(game.credits(a, 5), [["sre", 2]]);
+  assert.deepEqual(game.standings(a).points, {
+    hot: 2,
+    slop: 0,
+    sre: 4,
+    adult: 3,
+  });
+  // Both styles have 8 points. The review wins despite the later confession.
+  const tie = game.standings([
+    "hot",
+    false,
+    "slop",
+    "adult",
+    "sre",
+    false,
+    "adult",
+    "hot",
+    true,
+    "sre",
+    "slop",
+    true,
+  ]);
+  assert.equal(tie.points.slop, tie.points.adult);
+  assert.equal(tie.order[0], "slop");
+  assert.deepEqual(game.credits(balanced, 12), [["slop", 3]]);
+});
+test("Every path produces a verdict and no earlier answer forces a result", () => {
+  const wins = Object.fromEntries(outcomes.map((k) => [k, 0]));
+  const seen = new Map(),
+    pairs = new Set(),
+    blends = new Set();
+  const a = [],
+    evidence = [];
+  function walk() {
+    const q = game.current(a);
     if (q.kind === "final") {
-      const leaders = game
-        .standings(answers)
-        .order.slice(0, 2)
-        .sort()
-        .join("-");
-      const pair = Object.keys(q.choices).sort().join("-");
-      assert.equal(pair, leaders);
-      pairs.add(pair);
+      const [first, second] = game.standings(a).order;
+      if (!q.choices[first] || !q.choices[second])
+        assert.fail("Wrong final pair");
+      pairs.add(q);
       for (const id of Object.keys(q.choices)) {
-        const run = [...answers, id];
-        const report = game.result(run);
-        assert.ok(report.line && report.context);
-        assert.ok(report.points[report.id] >= report.points[report.runner]);
-        if (report.points[report.id] === report.points[report.runner])
-          assert.equal(id, report.id);
-        wins[report.id]++;
-        total++;
+        a.push(id);
+        const r = game.result(a);
+        if (!(r.id in wins) || !r.line || !r.mix || !r.blind)
+          assert.fail("Invalid result");
+        if (
+          r.id !== "smooth" &&
+          r.points[r.id] === r.points[r.runner] &&
+          r.id !== id
+        )
+          assert.fail("Wrong tiebreak");
+        wins[r.id]++;
+        blends.add(r.subtype);
+        for (const set of evidence) set.add(r.id);
+        a.pop();
       }
       return;
     }
-    if (q.kind === "confess") {
-      for (const answer of [true, false]) walk([...answers, answer]);
-      return;
-    }
-    for (const id of Object.keys(q.choices)) {
-      if (q.kind === "rank") {
-        for (const second of game.ids)
-          if (id !== second) walk([...answers, [id, second]]);
-      } else walk([...answers, id]);
+    for (const id of q.kind === "confess"
+      ? [true, false]
+      : Object.keys(q.choices)) {
+      const key = [a.length, q.prompt, id].join("/");
+      if (!seen.has(key)) seen.set(key, new Set());
+      evidence.push(seen.get(key));
+      a.push(id);
+      walk();
+      a.pop();
+      evidence.pop();
     }
   }
-  walk([]);
+  walk();
   assert.equal(pairs.size, 6);
-  assert.equal(total, 294912);
-  for (const n of Object.values(wins))
-    assert.ok(Math.abs(n / total - 0.25) < 0.001);
-  console.log({ total, wins });
+  assert.equal(blends.size, 13);
+  assert.equal(
+    Object.values(wins).reduce((a, b) => a + b),
+    1048576,
+  );
+  for (const n of Object.values(wins)) assert.ok(n > 0);
+  for (const [key, set] of seen) assert.ok(set.size > 1, key);
+});
+test("Biased players favor their own type half the time, otherwise choose randomly", () => {
+  let seed = 1234;
+  const random = () =>
+    (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32;
+  const pick = (items) => items[Math.floor(random() * items.length)];
+  const matrix = {},
+    n = 20000;
+  let smooth = 0;
+  for (const id of game.ids) {
+    const row = (matrix[id] = Object.fromEntries(outcomes.map((k) => [k, 0])));
+    for (let k = 0; k < n; k++) {
+      const a = [];
+      while (a.length < game.total) {
+        const q = game.current(a),
+          biased = random() < 0.5;
+        if (q.kind === "confess")
+          a.push(biased ? q.role === id : random() < 0.5);
+        else if (q.kind === "calendar")
+          a.push(pick(game.ids.filter((x) => !biased || x !== id)));
+        else
+          a.push(biased && q.choices[id] ? id : pick(Object.keys(q.choices)));
+      }
+      row[game.result(a).id]++;
+    }
+    smooth += row.smooth;
+    assert.ok(row[id] / n >= 0.7, id);
+  }
+  console.table(matrix);
+  const rate = smooth / (game.ids.length * n);
+  console.log("Smooth share", rate);
+  assert.ok(rate >= 0.03 && rate <= 0.05);
+});
+test("The tell quotes an answer, the roast follows the review and Smooth stays distinct", () => {
+  const a = consistent("slop");
+  const original = game.result(a);
+  assert.equal(original.line, game.questions[8].prompt);
+  const roasts = new Set();
+  for (const id of game.ids) {
+    a[10] = id;
+    const r = game.result(a);
+    assert.equal(r.id, "slop");
+    roasts.add(r.blind);
+    assert.ok(r.experiment);
+  }
+  assert.equal(roasts.size, 4);
+  a[8] = false;
+  assert.equal(game.result(a).line, game.questions[9].choices.slop.text);
+  a[9] = "sre";
+  a[10] = "slop";
+  assert.equal(game.result(a).line, game.questions[10].choices.slop.text);
+  assert.equal(game.result(balanced).id, "smooth");
+  assert.equal(game.result(balanced).blind, "Pick one.");
 });
 
-test("Quiz supports a revised ranking, four results, all card controls and replay", () => {
+function quiz(reduce = true) {
   const { document, window } = parseHTML(
     fs.readFileSync("dist/quiz.html", "utf8"),
   );
-  window.matchMedia = () => ({ matches: true });
+  window.matchMedia = () => ({ matches: reduce });
+  const timers = new Map();
+  window.setTimeout = (fn, ms) => {
+    timers.set(ms, fn);
+    return ms;
+  };
+  window.clearTimeout = (id) => timers.delete(id);
+  const tick = (ms) => {
+    const fn = timers.get(ms);
+    timers.delete(ms);
+    fn();
+  };
   // The first card is the actual exported PNG. Exercise navigation independently of canvas layout.
   const drawing = new Proxy(
     { measureText: (s) => ({ width: s.length * 40 }) },
@@ -141,41 +288,57 @@ test("Quiz supports a revised ranking, four results, all card controls and repla
   });
   const $ = (sel) => document.querySelector(sel);
   const click = (i) => $("#scene").querySelectorAll("button")[i].click();
-  for (const id of game.ids) {
-    const answers = [];
-    for (let i = 0; i < game.total; i++) {
-      const q = game.current(answers);
+  return { $, click, timers, tick };
+}
+test("Chat nudges never answer and stop on navigation", () => {
+  const { $, click, timers, tick } = quiz(false);
+  assert.match($("#scene").textContent, /Max is typing/);
+  tick(420);
+  tick(8000);
+  assert.match($("#scene").textContent, /hello\?\?/);
+  tick(12500);
+  assert.match($("#scene").textContent, /👀/);
+  assert.equal($("#count").textContent, "01 / 13");
+  click(0);
+  tick(300);
+  $("#back").click();
+  tick(420);
+  click(1);
+  assert.equal(timers.size, 1);
+  tick(300);
+  assert.equal(timers.size, 0);
+});
+test("All five results support the epilogue, four PNGs, back and replay", () => {
+  const { $, click } = quiz();
+  for (const id of outcomes) {
+    const run = id === "smooth" ? balanced : consistent(id);
+    for (let i = 0; i < run.length; i++) {
+      const q = game.current(run.slice(0, i));
       assert.equal(
         $("#count").textContent,
-        String(i + 1).padStart(2, "0") + " / 10",
+        String(i + 1).padStart(2, "0") + " / 13",
       );
-      if (q.kind === "confess") {
-        click(+(q.role === id));
-        answers.push(q.role === id);
-        continue;
-      }
-      const keys = Object.keys(q.choices);
-      const pick = keys.indexOf(id);
-      if (q.kind === "rank") {
-        click(pick);
-        click((pick + 1) % 4);
+      const answer = run[i];
+      const pick = () =>
+        q.kind === "confess"
+          ? click(+answer)
+          : click(
+              Array.from($("#scene").querySelectorAll("button")).findIndex(
+                (b) => b.textContent.includes(q.choices[answer].text),
+              ),
+            );
+      pick();
+      if (i === 4) {
         $("#back").click();
-        assert.equal(
-          $("#scene")
-            .querySelectorAll(".pick")
-            [pick].getAttribute("aria-pressed"),
-          "true",
-        );
-        click((pick + 2) % 4);
-        answers.push([id, keys[(pick + 2) % 4]]);
-      } else {
-        const index = Array.from(
-          $("#scene").querySelectorAll("button"),
-        ).findIndex((b) => b.textContent.startsWith(q.choices[id]));
-        click(index);
-        answers.push(id);
+        assert.ok($(".bin"));
+        pick();
       }
     }
+    assert.match($("#scene").textContent, /we’re live/);
+    assert.ok(
+      $("#scene").textContent.includes(game.epilogue(run).messages[1][1]),
+    );
+    click(0);
     const title = game.roles[id].title;
     assert.equal($("#scene h2").textContent, title);
     const file = title.toLowerCase().replaceAll(" ", "-");
@@ -192,7 +355,7 @@ test("Quiz supports a revised ranking, four results, all card controls and repla
       $('[aria-label="Next card"]').click();
     }
     $("#note button").click();
-    assert.equal($("#count").textContent, "01 / 10");
+    assert.equal($("#count").textContent, "01 / 13");
   }
 });
 
@@ -213,62 +376,4 @@ test("The exported quiz runs offline with embedded styles and type", () => {
   assert.doesNotMatch(html, /<link rel="stylesheet"|<script src=/);
   assert.match(html, /data:font\/woff2;base64,/);
   assert.match(html, /data:image\/png;base64,/);
-});
-
-test("Taking the reporter call can signal any working style", () => {
-  for (const key of game.ids) {
-    const points = game.standings([key]).points;
-    assert.equal(points[key], 3);
-    assert.equal(
-      Object.values(points).reduce((a, b) => a + b),
-      3,
-    );
-  }
-  const answers = [
-    "slop",
-    true,
-    ["slop", "hot"],
-    false,
-    "slop",
-    true,
-    ["hot", "slop"],
-    false,
-    "hot",
-    "slop",
-  ];
-  assert.match(game.current([]).choices.slop, /wing it/);
-  assert.deepEqual(game.credits(answers, 4), [
-    ["slop", 3],
-    ["hot", 1],
-  ]);
-  assert.equal(game.result(answers).id, "slop");
-  const rapport = [...answers];
-  rapport[0] = "hot";
-  rapport[4] = "hot";
-  rapport[9] = "hot";
-  assert.equal(game.result(rapport).id, "hot");
-  assert.notEqual(game.result(answers).read, game.result(rapport).read);
-});
-
-test("Two people with the same primary style can get different reads and blind spots", () => {
-  const first = [
-    "slop",
-    false,
-    ["slop", "adult"],
-    false,
-    "slop",
-    true,
-    ["slop", "adult"],
-    true,
-    "adult",
-    "slop",
-  ];
-  const other = first.slice();
-  other[4] = "sre";
-  other[8] = "slop";
-  const a = game.result(first),
-    b = game.result(other);
-  assert.equal(a.id, b.id);
-  assert.notEqual(a.line, b.line);
-  assert.notEqual(a.blind, b.blind);
 });

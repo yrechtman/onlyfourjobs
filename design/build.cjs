@@ -119,9 +119,17 @@ fs.writeFileSync(
   comparison(covers, 0.5, 18, 2),
 );
 
-// Embed just the four verdicts so the mobile quiz works offline.
+// Keep the fifth cover off the public comparison sheet and quiz masthead.
+fs.writeFileSync(
+  path.join(dest, "jobs/smooth.png"),
+  render(press(0, "smooth")),
+);
+const verdicts = {
+  ...jobs,
+  smooth: { title: "Smooth", copy: "You answered like you’re all four." },
+};
 const posters = Object.fromEntries(
-  Object.entries(jobs).map(([id, job]) => {
+  Object.entries(verdicts).map(([id, job]) => {
     const card = fs.readFileSync(path.join(dest, "jobs", id + ".png"));
     return [
       job.title,

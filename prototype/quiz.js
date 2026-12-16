@@ -4,7 +4,7 @@
   const { roles, ids, total } = game;
   const answers = [];
   const flipFinal = Math.random() < 0.5;
-  let first = null,
+  let revealed = false,
     locked = false,
     page = 0,
     cards = null;
@@ -41,12 +41,13 @@
   function commit(value, btn) {
     if (locked) return;
     locked = true;
+    clearTimers();
     btn?.classList.add("chosen");
     const sending = btn?.classList.contains("reply");
     if (sending) btn.parentElement.classList.add("sent");
     const next = () => {
       answers.push(value);
-      first = null;
+      revealed = false;
       locked = false;
       page = 0;
       cards = null;
@@ -57,11 +58,10 @@
   }
   function undo() {
     if (locked) return;
-    if (first !== null) first = null;
-    else if (answers.length) {
-      const prev = answers.pop();
-      if (Array.isArray(prev)) first = prev[0];
-    }
+    if (!answers.length) return;
+    answers.pop();
+    revealed = false;
+    cards = null;
     render();
   }
   back.onclick = undo;
@@ -94,148 +94,262 @@
         fn(Math.sign(dx));
     };
   }
+  const timers = [];
+  function later(fn, ms) {
+    timers.push(window.setTimeout(fn, ms));
+  }
+  function clearTimers() {
+    while (timers.length) window.clearTimeout(timers.pop());
+  }
+  function thread(scene, q, i) {
+    scene.classList.add("chat");
+    const title = add(scene, "div", "thread-title");
+    const people = add(title, "div", "people");
+    people.setAttribute("aria-hidden", "true");
+    for (const name of ["Max", "Jo"])
+      add(people, "span", "avatar " + name.toLowerCase(), name[0]);
+    add(title, "strong", "", "Launch crew");
+    add(title, "span", "stamp", game.day(i) + " " + q.time);
+    const chat = add(scene, "div", "chat");
+    function bubble([name, text], k) {
+      const row = add(chat, "div", "bubble");
+      add(row, "span", "avatar " + name.toLowerCase(), name[0]).setAttribute(
+        "aria-hidden",
+        "true",
+      );
+      const copy = add(row, "div", "incoming");
+      add(copy, "div", "who", name);
+      add(copy, k === 0 ? "h2" : "p", "msg", text);
+    }
+    const epilogue = q.kind === "epilogue";
+    const show = () => {
+      chat.replaceChildren();
+      q.messages.forEach(bubble);
+      if (epilogue) {
+        const wrap = add(scene, "div", "bottom");
+        button(wrap, "action dark", "See my result →", () => {
+          revealed = true;
+          render();
+        });
+        return;
+      }
+      choices(scene, q);
+      // Use the divider's space so a nudge never moves a reply under a finger.
+      const hint = scene.querySelector(".hint");
+      later(() => {
+        hint.classList.add("nudge");
+        hint.replaceChildren();
+        add(hint, "span", "nudge-name", "Max");
+        add(hint, "span", "nudge-text", "hello??");
+      }, 8000);
+      later(() => {
+        add(hint, "span", "nudge-text", "👀");
+      }, 12500);
+    };
+    if (reduced()) show();
+    else {
+      add(chat, "div", "typing", "Max is typing…");
+      later(show, 420);
+    }
+  }
+  function calendarDrag(b, bin, id) {
+    let start = null,
+      drag = false,
+      over = false;
+    b.onpointerdown = (e) => {
+      if (!e.isPrimary || e.button !== 0 || locked) return;
+      start = [e.clientX, e.clientY];
+      drag = false;
+      b.setPointerCapture?.(e.pointerId);
+    };
+    b.onpointermove = (e) => {
+      if (!start) return;
+      const dx = e.clientX - start[0],
+        dy = e.clientY - start[1];
+      if (!drag && Math.hypot(dx, dy) < 7) return;
+      drag = true;
+      const r = bin.getBoundingClientRect();
+      over =
+        e.clientX >= r.left &&
+        e.clientX <= r.right &&
+        e.clientY >= r.top &&
+        e.clientY <= r.bottom;
+      bin.classList.toggle("over", over);
+      b.classList.add("dragging");
+      b.style.transform = "translate(" + dx + "px," + dy + "px)";
+    };
+    const reset = () => {
+      start = null;
+      over = false;
+      b.classList.remove("dragging");
+      b.style.transform = "";
+      bin.classList.remove("over");
+    };
+    b.onpointercancel = reset;
+    b.onpointerup = (e) => {
+      if (!start) return;
+      b.onpointermove(e);
+      if (drag && over) commit(id, b);
+      reset();
+    };
+    // Ignore the synthetic click after a drag, including an abandoned drop.
+    b.onclick = (e) => {
+      if (!drag || e.detail === 0) commit(id, b);
+    };
+  }
+  function miniScreen(b, id) {
+    const titles = {
+      hot: "launch party 🔥",
+      slop: "localhost:3000",
+      adult: "Launch plan   ·   40",
+      sre: "Datadog",
+    };
+    const win = add(b, "span", "window " + id);
+    win.setAttribute("aria-hidden", "true");
+    add(win, "span", "titlebar", titles[id]);
+    const preview = add(win, "span", "preview");
+    if (id === "slop") add(preview, "span", "", "$ test test test ▋");
+    if (id === "sre")
+      for (const n of [
+        4, 5, 3, 5, 6, 4, 3, 4, 5, 4, 5, 4, 3, 5, 4, 4, 5, 6, 5, 4, 5,
+      ])
+        add(preview, "i").style.height = n * 4 + "%";
+    if (id === "adult") for (let k = 0; k < 5; k++) add(preview, "i");
+    if (id === "hot") for (let k = 0; k < 3; k++) add(preview, "i");
+  }
+  function choices(scene, q) {
+    const bottom = add(scene, "div", "bottom");
+    if (q.kind === "chat") add(bottom, "div", "hint", "Tap to reply");
+    if (q.kind === "calendar")
+      add(bottom, "div", "hint", "Drag one to the trash or tap it to cancel");
+    const list = add(bottom, "div", "choices");
+    const bin =
+      q.kind === "calendar"
+        ? add(bottom, "div", "bin", "Drop here to cancel")
+        : null;
+    if (bin) add(bin, "i", "trash").setAttribute("aria-hidden", "true");
+    const options = Object.entries(q.choices);
+    const vs = q.kind === "final" || q.kind === "either";
+    if (vs && flipFinal) options.reverse();
+    options.forEach(([id, { text, from }], k) => {
+      if (vs && k === 1) add(list, "div", "or", "or");
+      const cls = vs
+        ? "versus"
+        : {
+            chat: "reply",
+            calendar: "meeting",
+            inbox: "dm",
+            screen: "laptop",
+            review: "feedback",
+          }[q.kind];
+      const b = button(list, cls, "", () => commit(id, b));
+      if (q.kind === "inbox") {
+        add(b, "span", "avatar", from[0].toUpperCase()).setAttribute(
+          "aria-hidden",
+          "true",
+        );
+        const body = add(b, "span", "mail");
+        add(body, "strong", "sender", from);
+        add(body, "span", "excerpt", text);
+      } else {
+        if (bin) {
+          add(b, "span", "clock", from);
+          calendarDrag(b, bin, id);
+        }
+        if (q.kind === "screen") miniScreen(b, id);
+        if (q.kind === "review")
+          add(b, "span", "quote", "“").setAttribute("aria-hidden", "true");
+        add(b, "span", "", text);
+      }
+    });
+  }
   function render() {
-    const q = game.current(answers);
+    clearTimers();
     const i = answers.length;
+    const q = game.current(answers) || (!revealed && game.epilogue(answers));
     document.body.classList.toggle("result", !q);
     body.replaceChildren();
     info.replaceChildren();
     $("why")?.remove();
     $("track").replaceChildren();
-    $("count").textContent = q ? pad(i + 1) + " / " + pad(total) : "Complete";
+    $("count").textContent =
+      i < total ? pad(i + 1) + " / " + pad(total) : "Complete";
     for (let k = 0; k < total; k++)
       add($("track"), "i", k < i ? "done" : k === i ? "now" : "");
-    back.disabled = i === 0 && !first;
+    back.disabled = i === 0;
     const scene = add(body, "div", q?.kind || "");
     scene.id = "scene";
     if (!q) {
       showResult(scene);
       return;
     }
-    const label = add(scene, "div", "label");
-    info.textContent = i === 0 ? "Startup personality test · 1 min" : "";
+    if (q.kind === "chat" || q.kind === "epilogue") {
+      if (i === 0) info.textContent = "Launch week · 90 sec";
+      thread(scene, q, i);
+      return;
+    }
+    const labels = {
+      confess: "Confession",
+      inbox: "4 unread",
+      calendar: "Calendar",
+      screen: "Screen check",
+      review: "Performance review",
+      either: "This or that",
+      final: "Launch day",
+    };
+    add(scene, "div", "label", game.day(i) + "  /  " + labels[q.kind]);
     if (q.kind === "confess") {
-      label.textContent = "Confession";
       const copy = add(scene, "h2", "big statement", q.prompt);
       const actions = add(scene, "div", "actions");
-      const no = button(actions, "action no", "← Disagree", () =>
+      const no = button(actions, "action no", "← Not me", () =>
         commit(false, no),
       );
-      const yes = button(actions, "action ok", "Agree →", () =>
+      const yes = button(actions, "action ok", "Guilty →", () =>
         commit(true, yes),
       );
       swipe(copy, (d) => (d > 0 ? yes.click() : no.click()), true);
       info.textContent = "Swipe or tap";
     } else {
-      if (q.kind === "chat") {
-        label.className = "thread-title";
-        const people = add(label, "div", "people");
-        people.setAttribute("aria-hidden", "true");
-        for (const name of ["Max", "Jo"])
-          add(people, "span", "avatar " + name.toLowerCase(), name[0]);
-        add(label, "strong", "", q.subject);
-        add(
-          label,
-          "span",
-          "stamp",
-          ["Today 9:01 AM", "Today 10:14 AM", "Today 4:11 PM"][i / 4],
-        );
-        const chat = add(scene, "div", "chat");
-        q.messages.forEach(([name, msg], k) => {
-          const row = add(chat, "div", "bubble");
-          add(
-            row,
-            "span",
-            "avatar " + name.toLowerCase(),
-            name[0],
-          ).setAttribute("aria-hidden", "true");
-          const copy = add(row, "div", "incoming");
-          add(copy, "div", "who", name);
-          add(copy, k === 0 ? "h2" : "p", "msg", msg);
-        });
-      } else {
-        label.textContent =
-          q.kind === "final" ? "Final call" : "Rank your top two";
-        add(scene, "h2", q.kind === "final" ? "big" : "", q.prompt);
-      }
-      const bottom = add(scene, "div", "bottom");
-      if (q.kind !== "final")
-        add(
-          bottom,
-          "div",
-          "hint",
-          q.kind === "chat"
-            ? "Tap to reply"
-            : first
-              ? "Now pick your second choice"
-              : "Pick your first choice",
-        );
-      const list = add(bottom, "div", "choices");
-      const options = Object.entries(q.choices);
-      if (q.kind === "final" && flipFinal) options.reverse();
-      options.forEach(([id, text], k) => {
-        if (q.kind === "final" && k === 1) add(list, "div", "or", "or");
-        const b = button(
-          list,
-          { chat: "reply", rank: "pick", final: "versus" }[q.kind],
-          "",
-          () => {
-            if (locked) return;
-            if (q.kind !== "rank") {
-              commit(id, b);
-              return;
-            }
-            if (first && first !== id) {
-              b.firstElementChild.textContent = "2";
-              commit([first, id], b);
-              return;
-            }
-            first = first ? null : id;
-            render();
-          },
-        );
-        if (q.kind === "rank") {
-          b.setAttribute("aria-pressed", String(id === first));
-          add(b, "span", "mark", id === first ? "1" : "");
-        }
-        add(b, "span", "", text);
-      });
-      if (q.kind === "rank")
-        info.textContent = first ? "Tap 1 to undo" : "In order";
-      if (q.kind === "final") info.textContent = "Go with your gut";
+      add(
+        scene,
+        "h2",
+        ["either", "final"].includes(q.kind) ? "big" : "",
+        q.prompt,
+      );
+      choices(scene, q);
     }
   }
   function explain(report) {
-    const dialog = add(document.body, "dialog", "review");
+    const dialog = add(document.body, "dialog", "breakdown");
     dialog.setAttribute("aria-labelledby", "review-title");
     const head = add(dialog, "div", "review-head");
     add(head, "strong", "", "Your answers").id = "review-title";
     button(head, "", "Done", () => dialog.close());
     const { id, runner, points } = report;
-    const gap = points[id] - points[runner];
+    const leader = report.order[0];
+    const gap = points[leader] - points[runner];
     add(dialog, "h2", "", roles[id].title);
-    add(
-      dialog,
-      "p",
-      "summary",
-      gap
-        ? "You put " +
-            roles[id].trait.toLowerCase() +
-            " first. " +
-            roles[id].title +
-            " beat " +
-            roles[runner].title +
-            " by " +
-            gap +
-            " point" +
-            (gap === 1 ? "" : "s") +
-            "."
-        : "You tied with " +
-            roles[runner].title +
-            ". Your final choice gave " +
-            roles[id].title +
-            " the edge.",
-    );
+    const summary =
+      id === "smooth"
+        ? "You scored at least " +
+          game.smoothFloor +
+          " on every axis, with " +
+          (points[leader] - points[report.order[3]]) +
+          " points between highest and lowest. Smooth needs a gap of " +
+          game.smoothSpread +
+          " or less."
+        : report.subtype +
+          " · " +
+          roles[leader].title +
+          " + " +
+          roles[runner].title +
+          ". " +
+          (gap
+            ? "You led by " + gap + " point" + (gap === 1 ? "" : "s") + "."
+            : "Your last choice broke the tie.") +
+          " " +
+          report.mix;
+    add(dialog, "p", "summary", summary);
     const grid = add(dialog, "div", "scores");
     report.order.forEach((key) => {
       const score = add(grid, "div", "score");
@@ -247,7 +361,7 @@
       dialog,
       "p",
       "guide",
-      "A reply can show two instincts. The main one gets 3 points and the second gets 1. Agreeing with a confession adds 2.",
+      "Some answers count toward two jobs. Guilty adds 2, Not me costs 1 and canceling a meeting costs 2. Friday adds 3. The plot stops at zero.",
     );
     answers.forEach((answer, i) => {
       const q = game.current(answers.slice(0, i));
@@ -256,16 +370,19 @@
         row,
         "small",
         "",
-        pad(i + 1) + " / " + (q.kind === "chat" ? q.context : q.prompt),
+        pad(i + 1) + " / " + game.day(i) + " · " + q.prompt,
       );
+      const item = q.choices?.[answer];
       const text =
         q.kind === "confess"
           ? answer
-            ? "Agree"
-            : "Disagree"
-          : Array.isArray(answer)
-            ? answer.map((k) => q.choices[k]).join(" → ")
-            : q.choices[answer];
+            ? "Guilty"
+            : "Not me"
+          : (q.kind === "inbox"
+              ? item.from + " — "
+              : q.kind === "calendar"
+                ? "Canceled — "
+                : "") + item.text;
       add(row, "p", "", text);
       const earned = game.credits(answers, i);
       add(
@@ -274,7 +391,9 @@
         "earned",
         earned.length
           ? earned
-              .map(([key, n]) => "+" + n + " " + roles[key].title)
+              .map(
+                ([key, n]) => (n > 0 ? "+" : "") + n + " " + roles[key].title,
+              )
               .join("  ·  ")
           : "No points",
       );
@@ -358,7 +477,8 @@
       go(0);
     } else {
       add(scene, "p", "", report.line);
-      add(scene, "p", "", report.read);
+      add(scene, "p", "", report.subtype + " · " + report.mix);
+      add(scene, "p", "", report.blind + " " + report.experiment);
     }
     const why = button(back.parentElement, "why", "Why this result?", () =>
       explain(report),
@@ -367,7 +487,7 @@
     back.after(why);
     button(info, "", "Play again ↻", () => {
       answers.length = 0;
-      first = null;
+      revealed = false;
       cards = null;
       page = 0;
       render();
@@ -382,9 +502,19 @@
       return;
     }
     const q = game.current(answers);
+    if (!q && !revealed) {
+      if (e.key === "Enter" || e.key === "1") {
+        e.preventDefault();
+        body.querySelector(".action")?.click();
+      }
+      return;
+    }
     const arrows = ["ArrowLeft", "ArrowRight"];
     const idx = arrows.indexOf(e.key);
-    if (idx !== -1 && (!q || q.kind === "confess" || q.kind === "final")) {
+    if (
+      idx !== -1 &&
+      (!q || q.kind === "confess" || q.kind === "final" || q.kind === "either")
+    ) {
       const buttons = body.querySelectorAll(
         q ? ".actions button, .versus" : ".controls > button",
       );
