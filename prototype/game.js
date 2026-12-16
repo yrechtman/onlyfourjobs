@@ -231,87 +231,60 @@ const game = (() => {
       adult: ["The budget meeting with no numbers."],
     }),
   ];
-  // Launch chaos: notifications arrive in rounds of four, one per job, in a fixed order.
-  const pings = {
-    hot: [
-      ["Mentions", "@dana: wait is this live??"],
-      ["Mentions", "@vc_guy: who’s the founder? let’s talk"],
-      ["Recruiting", "three candidates applied in the last hour"],
-      ["Mentions", "@sarah: my whole team wants in"],
-      ["Priya", "can i post about this on linkedin?"],
-    ],
-    slop: [
-      ["Sam", "can we add dark mode real quick"],
-      ["Sam", "customer wants CSV export. today?"],
-      ["Max", "what if the logo spun"],
-      ["Jo", "can you add a waitlist counter"],
-      ["Sam", "demo in 1 hr. can it do SSO"],
-    ],
-    sre: [
-      ["pagerbot", "502s on /signup"],
-      ["pagerbot", "p95 latency 4.2s"],
-      ["pagerbot", "prod-db disk at 97%"],
-      ["pagerbot", "queue backed up: 12k jobs"],
-      ["pagerbot", "cert expires in 2 days"],
-    ],
-    adult: [
-      ["Legal", "did anyone check the terms page?"],
-      ["Finance", "who approved $4k in ads?"],
-      ["Priya", "should we be promising that?"],
-      ["Jo", "are we announcing pricing or not"],
-      ["Legal", "is that a real customer logo?"],
-    ],
-  };
-  const rounds = [
-    ["sre", "hot", "slop", "adult"],
-    ["slop", "adult", "sre", "hot"],
-    ["hot", "sre", "adult", "slop"],
-    ["adult", "slop", "hot", "sre"],
-    ["sre", "hot", "adult", "slop"],
+  // Friday: the launch email. Every function sends one, so it isn't an eng test.
+  // Fix a mistake (SRE), cut a risky claim (Adult), add a personal line (Hot
+  // Person), or add an extra and hit send (Slop Cannon). Nothing is labeled.
+  const email = [
+    { role: "sre", kind: "fix", text: "Hi {first_name},", fixed: "Hi Dana," },
+    {
+      role: "sre",
+      kind: "fix",
+      text: "Were thrilled to finally share this.",
+      fixed: "We’re thrilled to finally share this.",
+    },
+    {
+      role: "adult",
+      kind: "cut",
+      text: "It’s guaranteed to 10x your revenue.",
+    },
+    {
+      role: "sre",
+      kind: "fix",
+      text: "See it in action: [link]",
+      fixed: "See it in action: onlyfour.app/demo",
+    },
+    {
+      role: "adult",
+      kind: "cut",
+      text: "Honestly? Better than Salesforce in every way.",
+    },
+    { role: "adult", kind: "cut", text: "Free forever.*" },
+    {
+      role: "hot",
+      kind: "add",
+      text: "Huge thanks to our first 50 customers. You made this.",
+    },
+    { role: "slop", kind: "add", text: "👀 v2 is already in the works." },
+    {
+      role: "hot",
+      kind: "add",
+      text: "Shoutout to Priya, who built most of this.",
+    },
+    {
+      role: "slop",
+      kind: "add",
+      text: "📎 Attach the demo I recorded this morning",
+    },
+    { role: "hot", kind: "add", text: "P.S. Hit reply. I read every one." },
+    { role: "slop", kind: "send", text: "Send it" },
   ];
-  // One ping per Tuesday outcome, so the launch remembers your week.
-  const echoes = {
-    slop: {
-      slop: ["sre", "pagerbot", "logout endpoint: 500"],
-      sre: ["hot", "Mentions", "@jen: when do signups reopen??"],
-    },
-    hot: {
-      hot: [
-        "hot",
-        "Mentions",
-        "@reporter: piece goes live at 6. one more quote?",
-      ],
-      adult: ["adult", "Legal", "she wants to quote the off-record part"],
-    },
-    sre: {
-      sre: ["sre", "pagerbot", "signup error rate back to 0.1%"],
-      slop: ["slop", "Sam", "the google form just hit 800 rows"],
-    },
-    adult: {
-      hot: ["hot", "Mentions", "@screenshot_guy: ok this is actually cool"],
-      sre: ["sre", "pagerbot", "new login: JetBlue Wi-Fi (Max)"],
-    },
-  };
-  function feed(answers) {
-    const items = [];
-    rounds.forEach((order, r) =>
-      order.forEach((role) => {
-        const [from, text] = pings[role][r];
-        items.push({ role, from, text });
-      }),
-    );
-    const echo = echoes[answers[0]]?.[answers[3]];
-    if (echo) {
-      const [role, from, text] = echo;
-      items.splice(1, 0, { role, from, text });
-    }
-    return items;
-  }
+  const feed = () => email;
   const chaos = {
     kind: "chaos",
-    prompt: "We’re live. Handle what you can.",
-    seconds: 15,
-    every: 0.7,
+    prompt: "The launch email goes to 4,812 customers.",
+    seconds: 25,
+    to: "All customers (4,812)",
+    subject: "We’re live!!",
   };
   const total = questions.length;
   // Resolve round i from the standings so far. The laptop and the final adapt.
@@ -328,7 +301,7 @@ const game = (() => {
     }
     if (q.kind === "final")
       return finals.find((f) => f.choices[order[0]] && f.choices[order[1]]);
-    if (q.kind === "chaos") return { ...chaos, feed: feed(answers) };
+    if (q.kind === "chaos") return { ...chaos, feed: feed() };
     return q;
   }
   function tally(entries) {
@@ -438,49 +411,46 @@ const game = (() => {
   };
   const count = (n, word) => n + " " + word + (n === 1 ? "" : "s");
   function launch(answers) {
-    const c = answers[13] || { handled: {}, shown: {} };
+    const c = answers[13] || { handled: {}, shown: {}, taps: [] };
     const handled = ids.reduce((n, id) => n + (c.handled[id] || 0), 0);
-    const shown = ids.reduce((n, id) => n + (c.shown?.[id] || 0), 0);
-    return { handled, missed: Math.max(0, shown - handled), c };
+    // Sending counts toward Slop Cannon but isn't an edit.
+    const sent = !!c.sent;
+    const edits = handled - (sent ? 1 : 0);
+    return { handled, edits, sent, c };
   }
-  // The award reads your week back to you. It only claims what was recorded.
+  // What each job did to the email, for the award and the receipts.
   const desks = {
-    hot: ["answering", "dm"],
-    slop: ["taking", "feature request"],
-    sre: ["fixing", "alert"],
-    adult: ["fielding", "hard question"],
+    hot: ["adding", "added", "personal line"],
+    slop: ["adding", "added", "last-minute extra"],
+    sre: ["fixing", "fixed", "typo"],
+    adult: ["cutting", "cut", "risky claim"],
   };
+  const did = (c, id) =>
+    (c.handled[id] || 0) - (id === "slop" && c.sent ? 1 : 0);
+  // The award reads your week back to you. It only claims what was recorded.
   function award(answers, signals = {}) {
-    const { handled, missed, c } = launch(answers);
+    const { edits, sent, c } = launch(answers);
     const guilty = [1, 5, 8, 11].every((i) => answers[i] === true);
-    const alerts = (c.shown?.sre || 0) - (c.handled.sre || 0);
     const slow = (answers[7] || []).filter((x) => !x).length;
     const habit = habits(answers, signals).map(([, , tag]) => tag);
     if (guilty) return "pleading guilty to literally everything";
-    if (handled >= 14) return "answering " + handled + " things in 15 seconds";
-    if (handled === 0) return "watching the entire launch like a movie";
-    if (alerts >= 4 && !c.handled.sre)
-      return "ignoring " + alerts + " error alerts with a straight face";
+    if (sent && edits === 0) return "hitting send without reading it";
+    if (!sent && edits === 0)
+      return "letting max send the launch email for you";
+    if (edits >= 10) return "touching every line of the launch email";
+    if (!c.handled.adult && c.shown?.adult)
+      return "promising 4,812 customers 10x revenue";
     if (habit.includes("undo")) return "changing your mind on the record";
     if ((signals.nudged || 0) >= 2)
       return "making max say “hello??” " + signals.nudged + " times";
     if (habit.includes("slow")) return "taking your sweet time";
     if (habit.includes("fast")) return "replying before anyone finished typing";
     if (slow >= 3) return "freezing during the speed round";
-    const top = ids
-      .slice()
-      .sort((a, b) => (c.handled[b] || 0) - (c.handled[a] || 0))[0];
-    const n = c.handled[top],
-      [verb, noun] = desks[top];
-    const all = n === c.shown?.[top] ? "all " : "";
-    return (
-      verb +
-      " " +
-      all +
-      count(n, noun) +
-      " mid-launch" +
-      (missed ? ". and letting " + count(missed, "thing") + " slide" : "")
-    );
+    const top = ids.slice().sort((a, b) => did(c, b) - did(c, a))[0];
+    const n = did(c, top),
+      [verb, , noun] = desks[top];
+    const all = n === c.shown?.[top] - (top === "slop" ? 1 : 0) ? "all " : "";
+    return verb + " " + all + count(n, noun) + " to the launch email";
   }
   function epilogue(answers, signals) {
     return {
@@ -495,18 +465,16 @@ const game = (() => {
     };
   }
   function headline(answers) {
-    const { handled, missed } = launch(answers);
-    const sub = !handled
-      ? "One employee reportedly watched the whole thing."
-      : missed > handled
-        ? "Sources say one employee handled " +
-          count(handled, "thing") +
-          " and let " +
-          missed +
-          " slide."
-        : "Sources say one employee handled " +
-          count(handled, "thing") +
-          " at once.";
+    const { edits, sent, c } = launch(answers);
+    const sub = !c.handled.adult
+      ? "The launch email promised 4,812 customers 10x revenue."
+      : !c.handled.sre
+        ? "The launch email opened with “Hi {first_name},”"
+        : (c.handled.hot || 0) >= 2
+          ? "Customers called the launch email “weirdly personal.”"
+          : "The launch email went out with " +
+            count(edits, "last-minute edit") +
+            (sent ? "." : ", on a timer.");
     return [headlines[answers[0]][answers[3]], sub];
   }
   const blends = {
@@ -625,18 +593,16 @@ const game = (() => {
             "Speed round: " + won.slice(0, 2).join(", "),
           ]);
       } else if (q.kind === "chaos") {
-        const n = answer.handled[id] || 0;
-        const [verb, noun] = desks[id];
+        const n = did(answer, id);
+        const [, past, noun] = desks[id];
         if (n)
           found.push([
             Math.min(n, 3) + (answer.first === id ? 1 : 0),
             i,
-            "At launch: " +
-              verb +
-              " " +
-              count(n, noun) +
-              (answer.first === id ? ", first" : ""),
+            "Launch email: " + past + " " + count(n, noun),
           ]);
+        else if (id === "slop" && answer.first === "slop" && answer.sent)
+          found.push([2, i, "Launch email: hit send before anything else"]);
       } else if (q.kind !== "calendar" && typeof answer === "string") {
         const { text, weights } = q.choices[answer];
         if ((weights[id] || 0) > 0 && said[q.kind])

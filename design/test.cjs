@@ -65,7 +65,8 @@ const SPEED = 7,
   LAPTOP = 9,
   REVIEW = 10,
   CHAOS = 13;
-// Launch-chaos answers the UI can reproduce: tap every ping for one job, or none.
+// Launch-email answers the UI can reproduce: tap everything for one job, or nothing.
+// For Slop Cannon that includes Send, which ends the round.
 function launch(answers, role) {
   const shown = {},
     handled = {};
@@ -78,6 +79,7 @@ function launch(answers, role) {
     taps: Array(handled[role] || 0).fill(role),
     handled,
     shown,
+    sent: role === "slop",
   };
 }
 const leaning = (id) => (pair) => (pair[id] ? id : Object.keys(pair)[0]);
@@ -113,7 +115,6 @@ balanced.push(launch(balanced, "hot"));
 test("Monday shapes Tuesday, Wednesday and the launch, and Friday remembers Tuesday", () => {
   const callbacks = new Set(),
     headlines = new Set(),
-    echoes = new Set(),
     leads = new Set();
   for (const id of game.ids) {
     const a = consistent(id);
@@ -127,13 +128,11 @@ test("Monday shapes Tuesday, Wednesday and the launch, and Friday remembers Tues
       const b = consistent(id, [...a.slice(0, 3), answer]);
       callbacks.add(game.epilogue(b).messages[1][1]);
       headlines.add(game.headline(b)[0]);
-      echoes.add(game.current(b.slice(0, CHAOS)).feed[1].text);
     }
   }
   assert.equal(leads.size, 4);
   assert.equal(callbacks.size, 8);
   assert.equal(headlines.size, 8);
-  assert.equal(echoes.size, 8);
 });
 test("Four-way rounds are rare, and the emoji hide their split", () => {
   const a = consistent("hot");
@@ -245,34 +244,32 @@ test("Ties after a timed round go to the most recent tap, not the first", () => 
 });
 test("Awards and headlines only claim what was recorded", () => {
   const a = consistent("hot");
-  const award = (chaos, signals = { ms: [4000] }) => {
-    const run = [...a.slice(0, CHAOS), chaos];
-    return game.epilogue(run, signals).messages[3][1];
+  const friday = (taps, sent = false) => {
+    const handled = {};
+    for (const t of taps) handled[t] = (handled[t] || 0) + 1;
+    const shown = { sre: 3, adult: 3, hot: 3, slop: 3 };
+    const email = { first: taps[0] || null, taps, handled, shown, sent };
+    return [...a.slice(0, CHAOS), email];
   };
-  const shown = { hot: 5, slop: 5, sre: 5, adult: 6 };
-  const two = {
-    first: "hot",
-    taps: ["hot", "sre"],
-    handled: { hot: 1, sre: 1 },
-    shown,
-  };
-  assert.doesNotMatch(award(two), /every|all /);
-  assert.match(award(two), /1 (dm|alert) mid-launch/);
-  const quiet = { hot: 5, slop: 5, sre: 3, adult: 6 };
-  const allHot = { first: "hot", taps: [], handled: { hot: 5 }, shown: quiet };
-  assert.match(award(allHot), /answering all 5 dms/);
+  const award = (run, signals = { ms: [4000] }) =>
+    game.epilogue(run, signals).messages[3][1];
+  assert.match(award(friday(["slop"], true)), /send without reading it/);
+  assert.match(award(friday([])), /letting max send/);
+  // Nobody cut the 10x line, so the award and headline can say so.
+  assert.match(award(friday(["hot", "sre"])), /10x revenue/);
+  assert.match(game.headline(friday(["hot", "sre"]))[1], /10x revenue/);
+  const careful = friday(["adult", "adult", "sre", "sre", "sre"]);
+  assert.match(award(careful), /fixing all 3 typos/);
+  assert.doesNotMatch(award(friday(["adult", "sre"])), /all /);
+  const edit = game.headline(friday(["adult", "sre", "slop"], true))[1];
+  assert.match(edit, /2 last-minute edits\./);
   // Slow answers alone never claim Max had to nudge.
-  assert.doesNotMatch(award(two, { ms: [7100] }), /hello/);
-  assert.match(award(two, { ms: [7100] }), /sweet time/);
-  assert.match(award(two, { ms: [4000], nudged: 3 }), /hello\?\?” 3 times/);
-  const one = { first: "sre", taps: ["sre"], handled: { sre: 1 }, shown };
-  assert.match(
-    game.headline([...a.slice(0, CHAOS), one])[1],
-    /handled 1 thing /,
-  );
-  // The Google Form only grows between the launch and 6 pm.
+  const plain = friday(["adult", "sre"]);
+  assert.doesNotMatch(award(plain, { ms: [7100] }), /hello/);
+  assert.match(award(plain, { ms: [7100] }), /sweet time/);
+  assert.match(award(plain, { ms: [4000], nudged: 3 }), /hello\?\?” 3 times/);
+  // The Google Form only grows between Tuesday and 6 pm.
   const form = consistent("sre", ["sre", true, "sre", "slop"]);
-  assert.match(game.current(form.slice(0, CHAOS)).feed[1].text, /800 rows/);
   assert.match(game.epilogue(form).messages[1][1], /10,000 rows/);
 });
 test("Card two reads your personality and only cites answers that scored for it", () => {
@@ -419,7 +416,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
   const a = consistent("slop");
   const [line, sub] = game.headline(a);
   assert.equal(game.result(a).line, line);
-  assert.match(sub, /handled \d+ things/);
+  assert.match(sub, /launch email/);
   const roasts = new Set();
   for (const id of game.ids) {
     a[REVIEW] = id;
@@ -429,7 +426,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
   }
   assert.equal(roasts.size, 4);
   a[CHAOS] = launch(a.slice(0, CHAOS), null);
-  assert.match(game.headline(a)[1], /watched the whole thing/);
+  assert.match(game.headline(a)[1], /promised 4,812 customers 10x revenue/);
   assert.equal(game.result(balanced).id, "smooth");
   assert.equal(game.result(balanced).blind, "Pick one.");
 });
@@ -487,33 +484,34 @@ function quiz(reduce = true, file = "dist/quiz.html") {
   const click = (i) => $("#scene").querySelectorAll("button")[i].click();
   return { $, $$, click, timers, tick, encodes: () => encodes };
 }
-test("Launch messages stay in their slot until a newer one buries them", () => {
+test("The launch email edits in place, and Send or the timer ends it", () => {
   const { $, $$, click, tick } = quiz();
   for (let i = 0; i < 20; i++) click(0);
-  const launch = game.current(balanced.slice(0, CHAOS));
-  const every = launch.every * 1000;
-  const slots = () => $$(".slots .slot");
-  assert.ok(
-    (launch.feed.length - 1) * every <= launch.seconds * 1000 - 1000,
-    "Every message must get at least a second before launch ends",
-  );
-  assert.equal(slots().length, 5);
-  for (let k = 0; k < 4; k++) tick(every);
-  const before = slots().map((slot) => slot.firstChild);
-  assert.ok(before.every(Boolean));
-  // The sixth message buries the oldest. Nothing else moves.
-  tick(every);
-  const after = slots().map((slot) => slot.firstChild);
-  assert.notEqual(after[0], before[0]);
-  for (let k = 1; k < 5; k++) assert.equal(after[k], before[k]);
-  assert.match($(".unread").textContent, /^6 unread/);
-  // Handling one frees its own slot for the next message.
-  after[2].click();
-  tick(0);
-  tick(every);
-  const later = slots().map((slot) => slot.firstChild);
-  assert.notEqual(later[2], after[2]);
-  for (const k of [0, 1, 3, 4]) assert.equal(later[k], after[k]);
+  const q = game.current(balanced.slice(0, CHAOS));
+  assert.ok($(".mail"));
+  const lines = () => $$(".mail-body .line");
+  const count = lines().length;
+  // A fix rewrites its own line. A cut strikes it. Neither adds or moves lines.
+  const typo = lines().find((l) => l.classList.contains("fix"));
+  const original = typo.textContent;
+  typo.click();
+  assert.equal(typo.textContent, q.feed.find((x) => x.text === original).fixed);
+  const risky = lines().find((l) => l.classList.contains("cut"));
+  risky.click();
+  assert.ok(risky.classList.contains("done"));
+  assert.equal(lines().length, count);
+  // An added line goes just above the sign-off. Its suggestion stays, disabled.
+  const chip = $(".chip");
+  chip.click();
+  assert.ok(chip.disabled);
+  const adds = q.feed.filter((x) => x.kind === "add").length;
+  assert.equal($$(".chip").length, adds);
+  const body = $$(".mail-body > *");
+  assert.equal(body[body.length - 1].className, "sign");
+  assert.equal(body[body.length - 2].className, "added");
+  // Time runs out: Max sends it.
+  tick(q.seconds * 1000);
+  assert.match($("#scene").textContent, /we’re live/);
 });
 test("Chat nudges never answer and stop on navigation", () => {
   const { $, click, timers, tick } = quiz(false);
@@ -562,22 +560,18 @@ test("All five results play through speed, launch, coverage, four PNGs, back and
         continue;
       }
       if (q.kind === "chaos") {
-        assert.ok(!waiting(q.seconds * 1000) && !waiting(q.every * 1000));
-        assert.ok($(".sample .ping"));
+        assert.ok(!waiting(q.seconds * 1000));
+        assert.ok($(".sample .line"));
         $(".go").click();
-        const mine = new Set(
-          q.feed.filter((x) => x.role === answer.first).map((x) => x.text),
-        );
-        const handle = () => {
-          for (const b of $$(".ping:not(.handled)"))
-            if (mine.has(b.lastChild.textContent)) b.click();
-        };
-        handle();
-        for (let k = 1; k < q.feed.length; k++) {
-          tick(q.every * 1000);
-          handle();
+        const mine = q.feed.filter((x) => x.role === answer.first);
+        // Edits first, then Send (Slop Cannon) or let the timer run out.
+        for (const item of mine.filter((x) => x.kind !== "send")) {
+          const label = item.kind === "add" ? "+ " + item.text : item.text;
+          const all = $$(".mail button, .chips button");
+          all.find((b) => b.textContent === label).click();
         }
-        tick(q.seconds * 1000);
+        if (answer.sent) $(".send").click();
+        else tick(q.seconds * 1000);
         continue;
       }
       const choose = () =>
@@ -701,7 +695,7 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
   assert.equal($$("img").length, 0);
   // Twelve rounds, a briefing and six speed picks, then the launch briefing.
   for (let i = 0; i < 20; i++) click(0);
-  tick(15000);
+  tick(game.current(balanced.slice(0, 13)).seconds * 1000);
   click(0);
   click(0);
   assert.equal(encodes(), 0);

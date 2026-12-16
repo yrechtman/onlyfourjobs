@@ -11,7 +11,7 @@ window.startQuizStats = function (answers, signals) {
     started = Date.now();
     finished = last = null;
     state = {
-      v: 1,
+      v: 2,
       id: crypto.randomUUID(),
       seen: false,
       saved: 0,

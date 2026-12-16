@@ -1408,138 +1408,126 @@ div.chat {
     transform: scale(0.96);
   }
 }
-/* Friday: the launch arrives faster than anyone can answer it. */
-#scene.chaos {
-  background: color-mix(
-    in srgb,
-    #ff4d3d calc(var(--heat, 0) * 20%),
-    transparent
-  );
-  transition: background 0.4s;
-  margin-inline: -10px;
-  padding-inline: 10px;
-  border-radius: 10px;
-}
-.chaos h2 {
-  font-size: clamp(28px, 2.6vw, 38px);
-}
-.tally {
-  display: flex;
-  gap: 16px;
-  font: 500 13px var(--mono);
-  text-transform: uppercase;
-  color: var(--gray);
-}
-.tally .unread {
-  color: #c92a2a;
-  font-weight: 700;
-}
-.pings {
-  display: grid;
-  gap: 8px;
-  margin-top: 12px;
-}
-/* Fixed heights: a two-line message must not nudge its neighbors. */
-.slots {
-  grid-template-rows: repeat(5, 72px);
-}
-.slot {
-  position: relative;
-  display: grid;
-  min-height: 0;
-  border: 1.5px dashed var(--rule);
-  border-radius: 14px;
-}
-.slot .ping {
-  min-height: 0;
-  grid-template-rows: 16px max-content;
-  align-content: center;
-  padding-block: 2px;
-}
-.slot:has(.ping) {
-  border-color: transparent;
-}
-.slot.bumped {
-  animation: bump 0.35s;
-}
-@media (hover: hover) {
-  .slot::after {
-    content: attr(data-key);
-    position: absolute;
-    right: 10px;
-    top: 8px;
-    font: 500 11px var(--mono);
-    color: var(--gray);
-    pointer-events: none;
-  }
-}
-.ping {
-  display: grid;
-  grid-template-columns: 38px 1fr;
-  grid-template-areas: "app from" "app text";
-  align-items: center;
-  column-gap: 10px;
-  row-gap: 1px;
-  width: 100%;
+/* Friday: the launch email. Every tappable thing looks like part of a draft. */
+.mail {
+  margin-top: 10px;
   background: white;
   border: 1px solid var(--rule);
-  border-radius: 14px;
-  padding: 9px 12px;
-  font-size: 16px;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  box-shadow: 0 2px 10px #00000014;
-  animation: drop 0.18s ease-out;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px #00000012;
+  overflow: hidden;
 }
-.app {
-  grid-area: app;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  color: white;
-  font:
-    800 17px/1 Inter,
-    sans-serif;
-}
-.ping strong {
-  grid-area: from;
+.mail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-bottom: 1px solid #ececec;
   font-size: 13px;
   color: var(--gray);
 }
-.ping > span:last-child {
-  grid-area: text;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+.mail-meta {
+  display: grid;
+  gap: 2px;
 }
-.ping.handled {
-  background: var(--lime);
-  opacity: 0;
-  transform: translateX(40px);
-  transition:
-    opacity 0.2s,
-    transform 0.2s;
+.mail-head strong {
+  color: var(--ink);
+  font-size: 15px;
+}
+.mail-body {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  padding: 10px 14px 12px;
+  font-size: 16px;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.mail-body p {
+  margin: 0;
+}
+.line {
+  text-align: left;
+  border-radius: 4px;
+  padding: 1px 3px;
+  margin-inline: -3px;
+}
+.line.fix {
+  text-decoration: underline wavy #e5484d;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.line.fix.done {
+  text-decoration: none;
+  background: #e6f4ea;
+}
+.line.cut.done {
+  text-decoration: line-through 2px;
+  color: #9a9890;
+}
+.added {
+  background: #fff6d6;
+  border-radius: 4px;
+  padding: 1px 3px;
+  margin-inline: -3px;
+  animation: drop 0.18s ease-out;
+}
+.sign {
+  color: var(--gray);
+  margin-top: 4px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  min-height: 34px;
+}
+.chip {
+  border: 1px dashed #9a9890;
+  border-radius: 16px;
+  padding: 6px 11px;
+  font-size: 14px;
+  line-height: 1.2;
+  background: #fffef9;
+}
+.chip:disabled {
+  opacity: 0.35;
+  text-decoration: line-through;
+}
+.send {
+  flex: none;
+  background: #0576ed;
+  color: white;
+  border-radius: 22px;
+  padding: 11px 18px;
+  min-height: 44px;
+  font-weight: 800;
+  font-size: 16px;
+}
+@media (hover: hover) {
+  .send:hover {
+    background: #0059c6;
+  }
+}
+.sample.mail {
+  padding: 12px 14px;
+}
+.sample .line.fix {
+  display: inline-block;
+  margin-bottom: 10px;
+}
+@media (hover: hover) {
+  .line:not(.done):hover,
+  .chip:not(:disabled):hover {
+    background: #f1f0ea;
+  }
 }
 @keyframes drop {
   from {
     opacity: 0;
-    transform: translateY(-10px);
-  }
-}
-@keyframes bump {
-  0%,
-  100% {
-    transform: none;
-  }
-  30% {
-    transform: translateX(-5px);
-    background: #ffd8d3;
-  }
-  60% {
-    transform: translateX(4px);
+    transform: translateY(-6px);
   }
 }
 /* Six o'clock: the coverage. */
@@ -1583,42 +1571,33 @@ div.chat {
   .screen .preview {
     height: 64px;
   }
-  .slots {
-    grid-template-rows: repeat(5, 62px);
-  }
-  .ping {
-    padding: 8px 11px;
+
+  .mail-body {
     font-size: 15px;
+    padding: 8px 12px 10px;
+  }
+  .chip {
+    font-size: 13px;
+    padding: 5px 9px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .timer i,
-  .ping,
   .typing {
     animation: none;
   }
-  .ping.handled {
-    transition: none;
-  }
   .duel,
-  .slot.bumped {
+  .added {
     animation: none;
-  }
-  #scene.chaos {
-    transition: none;
   }
 }
 
 @media (max-width: 760px) and (max-height: 680px) {
-  #scene.chaos:has(.slots) {
+  #scene.chaos:has(.mail-body) {
     padding-block: 6px;
   }
-  .chaos:has(.slots) .label {
+  .chaos:has(.mail-body) .label {
     display: none;
-  }
-  .chaos .slots {
-    gap: 4px;
-    margin-top: 6px;
   }
 }
 
@@ -1638,9 +1617,6 @@ div.chat {
   margin-top: 22px;
   pointer-events: none;
   opacity: 0.8;
-}
-.sample.pings {
-  min-height: 0;
 }
 .sample .versus {
   min-height: 64px;
