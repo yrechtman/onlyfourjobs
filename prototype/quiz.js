@@ -29,6 +29,59 @@
           if (!profile.receipt && page === githubPage) page = 0;
           render();
         });
+  // What you do at work. Hosted builds only, since the read comes from /api/work.
+  // Only the AI's short label and lines are shown, never what was typed.
+  const asks = !!profile;
+  let work = null;
+  const declined = {
+    field: "declined",
+    label: "Classified",
+    chat: "still don't know what you do here. great launch though",
+    headline: "Sources Unable To Confirm What Local Employee Does",
+    roasts: {
+      slop: "Nobody knows what you do, but you shipped it before anyone could ask.",
+      sre: "Your job is a mystery, and so is how anything here still works.",
+      adult: "Wouldn't say what you do. Very Adult. Very reviewed by legal.",
+      hot: "Nobody knows your title. Everybody knows your name.",
+      smooth: "Undisclosed role, undisclosed opinions. Smooth all the way down.",
+    },
+  };
+  function tidy(read) {
+    const line = (v, max) =>
+      typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null;
+    if (!read || !/^[a-z]{2,20}$/.test(read.field)) return null;
+    const out = {
+      field: read.field,
+      label: line(read.label, 24),
+      chat: line(read.chat, 90),
+      headline: line(read.headline, 80),
+      roasts: {},
+    };
+    for (const k of ["slop", "sre", "adult", "hot", "smooth"])
+      out.roasts[k] = line(read.roasts?.[k], 120);
+    return out.label ? out : null;
+  }
+  function readWork(text) {
+    const ask = (work = { read: null });
+    if (typeof fetch !== "function") return;
+    const stop = new AbortController();
+    const timer = window.setTimeout(() => stop.abort(), 9000);
+    fetch("/api/work", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      credentials: "omit",
+      signal: stop.signal,
+    })
+      .then((r) => (r.status === 200 ? r.json() : null))
+      .catch(() => null)
+      .then((read) => {
+        window.clearTimeout(timer);
+        if (work !== ask) return;
+        ask.read = tidy(read);
+        if (ask.read) stats?.field(ask.read.field);
+      });
+  }
   function add(parent, tag, cls = "", text = "") {
     const n = document.createElement(tag);
     n.className = cls;
@@ -135,7 +188,7 @@
     for (const id of timers.keys()) window.clearTimeout(id);
     timers.clear();
   }
-  function thread(scene, q, i) {
+  function header(scene, stamp) {
     scene.classList.add("chat");
     const title = add(scene, "div", "thread-title");
     const people = add(title, "div", "people");
@@ -143,18 +196,55 @@
     for (const name of ["Max", "Jo"])
       add(people, "span", "avatar " + name.toLowerCase(), name[0]);
     add(title, "strong", "", "Launch crew");
-    add(title, "span", "stamp", game.day(i) + " " + q.time);
-    const chat = add(scene, "div", "chat");
-    function bubble([name, text], k) {
-      const row = add(chat, "div", "bubble");
-      add(row, "span", "avatar " + name.toLowerCase(), name[0]).setAttribute(
-        "aria-hidden",
-        "true",
-      );
-      const copy = add(row, "div", "incoming");
-      add(copy, "div", "who", name);
-      add(copy, k === 0 ? "h2" : "p", "msg", text);
-    }
+    add(title, "span", "stamp", stamp);
+    return add(scene, "div", "chat");
+  }
+  function message(chat, [name, text], lead) {
+    const row = add(chat, "div", "bubble");
+    add(row, "span", "avatar " + name.toLowerCase(), name[0]).setAttribute(
+      "aria-hidden",
+      "true",
+    );
+    const copy = add(row, "div", "incoming");
+    add(copy, "div", "who", name);
+    add(copy, lead ? "h2" : "p", "msg", text);
+  }
+  // Monday, before the first message: what you actually do. Skippable.
+  function askWork(scene) {
+    const chat = header(scene, game.day(0) + " 8:58 AM");
+    message(chat, ["Max", "ok quick one before launch eats the week"], true);
+    message(chat, ["Jo", "what do you actually do here. real answer, not the linkedin one"]);
+    const bottom = add(scene, "form", "bottom work-form");
+    const label = add(bottom, "label", "sr", "What you do at work");
+    label.htmlFor = "work-input";
+    const row = add(bottom, "div", "work-row");
+    const field = add(row, "input");
+    field.id = "work-input";
+    field.placeholder = "your job, roughly";
+    field.autocomplete = "off";
+    field.maxLength = 80;
+    add(row, "button", "work-send", "Send").type = "submit";
+    add(bottom, "small", "", "AI reads this to roast you at the end. Nothing is stored.");
+    const skip = button(bottom, "reply work-skip", "i'd rather not say", () => {
+      work = { read: declined };
+      stats?.field("declined");
+      render();
+    });
+    skip.type = "button";
+    bottom.onsubmit = (e) => {
+      e.preventDefault();
+      const text = field.value.replace(/\s+/g, " ").trim();
+      if (!text) {
+        field.focus();
+        return;
+      }
+      readWork(text);
+      render();
+    };
+  }
+  function thread(scene, q, i) {
+    const chat = header(scene, game.day(i) + " " + q.time);
+    const bubble = (m, k) => message(chat, m, k === 0);
     const epilogue = q.kind === "epilogue";
     // The verdict is fixed now. Load only this cover during the two outro screens.
     if (epilogue && posters) {
@@ -169,6 +259,7 @@
     const show = () => {
       chat.replaceChildren();
       q.messages.forEach(bubble);
+      if (epilogue && work?.read?.chat) bubble(["Jo", work.read.chat], 1);
       if (epilogue) {
         const wrap = add(scene, "div", "bottom");
         button(wrap, "action dark", "Read the coverage →", () => {
@@ -563,6 +654,11 @@
     add(paper, "div", "dateline", "Friday · 6:00 PM");
     add(paper, "h2", "", line);
     add(paper, "p", "", sub);
+    if (work?.read?.headline) {
+      const brief = add(paper, "p", "brief");
+      add(brief, "b", "", "Also in this issue: ");
+      brief.append(work.read.headline);
+    }
     const wrap = add(scene, "div", "bottom");
     button(wrap, "action dark", "See my result →", () => {
       outro = 2;
@@ -576,6 +672,7 @@
     const i = answers.length;
     const q =
       (opening && !i && { kind: "intro" }) ||
+      (asks && !work && !i && { kind: "work" }) ||
       game.current(answers) ||
       (outro === 0
         ? game.epilogue(answers, signals)
@@ -630,6 +727,10 @@
     }
     if (q.kind === "intro") {
       premise(scene);
+      return;
+    }
+    if (q.kind === "work") {
+      askWork(scene);
       return;
     }
     if (q.kind === "headline") {
@@ -819,6 +920,9 @@
       "summary",
       "Same shape as " + comp.name + " (" + comp.from + "). " + comp.why,
     );
+    // The roast took the experiment's place on the blind-spot card.
+    if (report.work?.roasts?.[report.id] && report.experiment)
+      add(dialog, "p", "summary", report.blind + " " + report.experiment);
     const grid = add(dialog, "div", "scores");
     report.order.forEach((key) => {
       const score = add(grid, "div", "score");
@@ -950,6 +1054,7 @@
   function showResult(scene) {
     stats?.reveal();
     const report = game.result(answers, signals);
+    report.work = work?.read || null;
     const role = roles[report.id];
     add(scene, "h2", posters ? "sr" : "", role.title);
     if (posters) {
@@ -1230,6 +1335,8 @@
       undo();
       return;
     }
+    // The work question is a form: keys belong to its field and buttons.
+    if (asks && !work && !opening && !answers.length) return;
     if (opening && !answers.length) {
       if (e.key === "Enter" && !target) {
         e.preventDefault();

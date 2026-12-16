@@ -476,7 +476,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
 });
 
 function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
-  const { keepIntro, xPilot, ...globals } = options;
+  const { keepIntro, keepWork, xPilot, ...globals } = options;
   const { document, window } = parseHTML(fs.readFileSync(file, "utf8"));
   window.matchMedia = () => ({ matches: reduce });
   const timers = new Map();
@@ -551,8 +551,30 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
     if (field) field.value = name;
     $("#scene.intro form").onsubmit({ preventDefault() {} });
   };
-  if (!keepIntro) start();
-  return { $, $$, click, start, timers, tick, window, document, encodes: () => encodes };
+  // Hosted builds ask what you do. Typing sends it to /api/work; an empty reply skips.
+  const answerWork = (text = "testing") => {
+    const field = $("#work-input");
+    if (!field) return;
+    if (text === null) return $(".work-skip").click();
+    field.value = text;
+    $(".work-form").onsubmit({ preventDefault() {} });
+  };
+  if (!keepIntro) {
+    start();
+    if (!keepWork) answerWork();
+  }
+  return {
+    $,
+    $$,
+    click,
+    start,
+    answerWork,
+    timers,
+    tick,
+    window,
+    document,
+    encodes: () => encodes,
+  };
 }
 test("The launch email edits in place, and Send or the timer ends it", () => {
   const { $, $$, click, tick } = quiz();
@@ -1144,7 +1166,7 @@ async function githubFetch(url) {
 }
 
 test("The intro explains the premise, credits the post and offers GitHub", async () => {
-  const { $, $$, start } = quiz(true, "dist/web/index.html", {
+  const { $, $$, start, answerWork } = quiz(true, "dist/web/index.html", {
     fetch: githubFetch,
     keepIntro: true,
   });
@@ -1164,6 +1186,8 @@ test("The intro explains the premise, credits the post and offers GitHub", async
   assert.match($(".intro-github .gh-error").textContent, /handle/);
   // A good one starts the quiz and the GitHub lookup together.
   start("github.com/octocat");
+  assert.ok($("#scene.work"));
+  answerWork();
   assert.ok($("#scene.chat"));
   assert.equal($("#github-start").textContent, "Checking GitHub…");
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
@@ -1198,13 +1222,101 @@ test("Enter on a focused link keeps its native action and starts nothing", () =>
   assert.equal(lookups, 0);
   // Enter with nothing focused still starts, and takes the handle along.
   press(document.body, "Enter");
-  assert.ok($("#scene.chat"));
+  assert.ok($("#scene.work"));
   assert.equal(lookups > 0, true);
 });
 
+
+// Plays a hosted quiz to the results with a given reply to the work question.
+async function playWithWork(reply, read) {
+  const sent = [];
+  const fetch = async (url, options) => {
+    if (url === "/api/work") {
+      sent.push(JSON.parse(options.body));
+      return read ? Response.json(read) : new Response(null, { status: 503 });
+    }
+    return new Response(null, { status: 404 });
+  };
+  const game_ = quiz(true, "dist/web/index.html", { fetch, keepWork: true });
+  const { $, $$, click, tick, answerWork } = game_;
+  assert.ok($("#scene.work"));
+  assert.match($("#scene.work").textContent, /what do you actually do here/);
+  answerWork(reply);
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  for (let i = 0; i < 20; i++) click(0);
+  tick(game.current(balanced.slice(0, 13)).seconds * 1000);
+  return { ...game_, sent };
+}
+const salesRead = {
+  field: "sales",
+  label: "Enterprise Sales",
+  roasts: {
+    slop: "You demo features the roadmap hasn't heard of yet.",
+    sre: "Your CRM has fewer duplicates than the product has bugs.",
+    adult: "You've talked three deals out of closing because the customer wasn't ready.",
+    hot: "Procurement sends you a holiday card.",
+    smooth: "Your pipeline is balanced, which means nothing is closing.",
+  },
+  chat: "who let sales demo the build that doesn't exist yet",
+  headline: "Local Rep Sells Feature Before Standup Ends",
+};
+
+test("What you do goes to the AI once, and its lines reach the chat, the paper and two cards", async () => {
+  const { $, $$, click, sent } = await playWithWork("  enterprise   sales ", salesRead);
+  assert.deepEqual(sent, [{ text: "enterprise sales" }]);
+  // Six o'clock: Jo has one more line.
+  assert.ok($$(".msg").some((m) => m.textContent === salesRead.chat));
+  click(0);
+  assert.match($(".paper .brief").textContent, /Also in this issue: Local Rep/);
+  click(0);
+  const alts = [];
+  for (let i = 0; i < 5; i++) {
+    alts.push($(".card").alt);
+    $('[aria-label="Next card"]').click();
+  }
+  // The blind spot carries the roast for your job, labeled with your work.
+  const title = alts[0].split(". ")[1];
+  const id = game.ids.find((k) => game.roles[k].title === title);
+  assert.ok(id, alts[0]);
+  assert.ok(alts[4].startsWith("5 of 5. " + title + "  ·  Enterprise Sales."));
+  assert.ok(alts[4].endsWith(salesRead.roasts[id]));
+  // Nothing typed is ever shown back.
+  assert.ok(alts.every((a) => !a.includes("enterprise sales")));
+});
+
+test("Skipping the work question gets the Classified jokes and makes no request", async () => {
+  const { $, $$, click, sent } = await playWithWork(null, salesRead);
+  assert.equal(sent.length, 0);
+  assert.ok($$(".msg").some((m) => /don't know what you do/.test(m.textContent)));
+  click(0);
+  assert.match($(".paper .brief").textContent, /Sources Unable To Confirm/);
+});
+
+test("If the AI is unavailable the results are the regular ones", async () => {
+  const { $, $$, click, sent } = await playWithWork("product", null);
+  assert.equal(sent.length, 1);
+  assert.equal($$(".msg").length, game.epilogue(balanced, { ms: [], undos: 0, nudged: 0 }).messages.length);
+  click(0);
+  assert.equal($(".paper .brief"), null);
+  click(0);
+  for (let i = 0; i < 4; i++) $('[aria-label="Next card"]').click();
+  const alt = $(".card").alt;
+  assert.ok(!alt.includes("·"), alt);
+  assert.ok(Object.values(salesRead.roasts).every((r) => !alt.includes(r)));
+});
+
+test("The offline file never asks what you do", () => {
+  const { $ } = quiz(true, "dist/quiz.html", { keepIntro: true });
+  $("#scene.intro form").onsubmit({ preventDefault() {} });
+  assert.ok($("#scene.chat"));
+});
+
 test("Skipping GitHub on the intro starts Monday with the usual link", () => {
-  const { $, start } = quiz(true, "dist/web/index.html", { keepIntro: true });
+  const { $, start, answerWork } = quiz(true, "dist/web/index.html", {
+    keepIntro: true,
+  });
   start();
+  answerWork();
   assert.ok($("#scene.chat"));
   assert.equal($("#github-start").textContent, "＋ Add GitHub");
 });

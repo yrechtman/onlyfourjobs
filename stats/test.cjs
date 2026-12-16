@@ -548,3 +548,103 @@ test("X endpoint requires consent, production and a successful reservation befor
   assert.equal(await post({ handle: "down" }), 503);
   assert.deepEqual(calls, ["reserve", "X", "pause"]);
 });
+
+const workModel = require("./work-model.cjs");
+const workHandler = require("../api/work.js");
+const workOutput = {
+  field: "sales",
+  label: "Enterprise Sales",
+  roasts: {
+    slop: "You demo features the roadmap hasn't heard of yet.",
+    sre: "Your CRM has fewer duplicates than the product has bugs.",
+    adult: "You've talked three deals out of closing because the customer wasn't ready.",
+    hot: "Procurement sends you a holiday card.",
+    smooth: "Your pipeline is balanced, which means nothing is closing.",
+  },
+  chat: "who let sales demo the build that doesn't exist yet",
+  headline: "Local Rep Sells Feature Before Standup Ends",
+};
+test("Work input is one short plain line, and the endpoint refuses everything else", async () => {
+  assert.equal(workModel.input({ text: "  Enterprise   sales " }), "Enterprise sales");
+  for (const body of [
+    null,
+    {},
+    { text: "" },
+    { text: "   " },
+    { text: 5 },
+    { text: "x".repeat(81) },
+    { text: "one\ntwo" },
+    { text: "sales", quiz: "hot" },
+  ])
+    assert.equal(workModel.input(body), null);
+  const headers = {
+    "sec-fetch-site": "same-origin",
+    origin: "https://onlyfourjobs.com",
+    "content-type": "application/json",
+  };
+  for (const [options, expected] of [
+    [{ method: "GET" }, 405],
+    [{ headers: { ...headers, origin: "https://elsewhere.example" } }, 403],
+    [{ headers: { ...headers, "sec-fetch-site": "cross-site" } }, 403],
+    [{ headers: { ...headers, "content-type": "text/plain" } }, 415],
+    [{ body: { text: "" } }, 400],
+    [{ body: "{" }, 400],
+    [{ body: { text: "x".repeat(600) } }, 413],
+    // Outside production nothing reaches the model.
+    [{}, 503],
+  ]) {
+    const res = { setHeader() {}, end() {} };
+    await workHandler(
+      { method: "POST", headers, body: { text: "sales" }, ...options },
+      res,
+    );
+    assert.equal(res.statusCode, expected);
+  }
+});
+test("Work reads keep a closed field and drop long, linked or missing lines", async (t) => {
+  assert.deepEqual(workModel.check(workOutput), workOutput);
+  for (const patch of [
+    { field: "astronaut" },
+    { label: "x".repeat(25) },
+    { label: "" },
+    { chat: "see https://example.com" },
+    { headline: "Ask @someone" },
+    { roasts: { ...workOutput.roasts, smooth: undefined } },
+    { roasts: { ...workOutput.roasts, hot: "x".repeat(121) } },
+  ])
+    assert.equal(workModel.check({ ...workOutput, ...patch }), null);
+  let sent;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    sent = JSON.parse(options.body);
+    return Response.json({
+      choices: [{ message: { content: JSON.stringify(workOutput) } }],
+    });
+  });
+  const read = await workModel.analyze("Enterprise sales", "test");
+  assert.equal(read.label, "Enterprise Sales");
+  // The model sees the typed line and nothing from the quiz.
+  assert.deepEqual(JSON.parse(sent.messages[1].content), {
+    work: "Enterprise sales",
+  });
+  assert.equal(sent.response_format.json_schema.strict, true);
+});
+test("Work limits reserve before use and stop at the network and monthly caps", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("CREATE SCHEMA quiz");
+  const sql = fs.readFileSync(__dirname + "/work-limit.sql", "utf8");
+  await db.exec(sql);
+  await db.exec(sql);
+  const allowed = async (bucket) =>
+    (await db.query("SELECT quiz.reserve_work_read($1) AS ok", [bucket]))
+      .rows[0].ok;
+  const key = "c".repeat(32);
+  assert.equal(await allowed("invalid"), false);
+  for (let i = 0; i < 6; i++) assert.equal(await allowed(key), true);
+  assert.equal(await allowed(key), false);
+  await db.exec(
+    "UPDATE quiz.work_budget SET attempts=19999 WHERE bucket='month'",
+  );
+  assert.equal(await allowed("d".repeat(32)), true);
+  assert.equal(await allowed("e".repeat(32)), false);
+});

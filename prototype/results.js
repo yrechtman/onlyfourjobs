@@ -19,9 +19,12 @@ const xClues = {
 };
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 function renderCard(report, posters, index, bonus) {
-  const { id, points, line, sub, subtype, context, mix, blind, experiment } =
+  const { id, points, line, sub, subtype, context, mix, blind, experiment, work } =
     report;
   const role = game.roles[id];
+  // Your job, plus what you do at work when the AI read it.
+  const who = (title) => (work?.label ? title + "  ·  " + work.label : title);
+  const roast = work?.roasts?.[id] || null;
   if (index === 0) {
     const poster = posters[role.title];
     return { url: poster.url, alt: role.title + ". " + poster.caption };
@@ -72,7 +75,14 @@ function renderCard(report, posters, index, bonus) {
       "right",
     );
     rect(48, 108, 984, 6);
-    text(label.toUpperCase(), 48, 184, 38);
+    // Shrink a long label rather than squeeze it.
+    let size = 38;
+    c.font = "800 " + size + "px Inter";
+    while (size > 26 && c.measureText(label.toUpperCase()).width > 984) {
+      size -= 2;
+      c.font = "800 " + size + "px Inter";
+    }
+    text(label.toUpperCase(), 48, 184, size);
     rect(48, 1259, 984, 6);
     // Cards travel without links, so the credit rides on every one.
     text("onlyfourjobs.com  ·  @yrechtman", 48, 1320, 39);
@@ -239,7 +249,12 @@ function renderCard(report, posters, index, bonus) {
   if (index === 1) {
     // Who you are, then the receipts from your own week.
     const { core, receipts, pairing } = report;
-    frame("#f8f7ef", "#131311", 1, role.title + "   /   The read");
+    frame(
+      "#f8f7ef",
+      "#131311",
+      1,
+      work?.label ? who(role.title) : role.title + "   /   The read",
+    );
     rect(48, 228, 984, 500, role.color);
     ink = role.ink;
     block(core.toUpperCase(), 262, 432, 132, true, 88, 904);
@@ -479,7 +494,7 @@ function renderCard(report, posters, index, bonus) {
       "Your match: " + comp.name + ", " + comp.from + ". " + comp.why,
     );
   }
-  frame(role.color, role.ink, 4, role.title);
+  frame(role.color, role.ink, 4, who(role.title));
   block(blind.toUpperCase(), 230, 505, 166, true);
   c.fillStyle = ink;
   c.beginPath();
@@ -496,6 +511,8 @@ function renderCard(report, posters, index, bonus) {
   circle(540, 865, 110, role.color);
   circle(540, 865, 69, ink);
   circle(568, 830, 18, role.color);
-  if (experiment) block(experiment, 1001, 235, 56);
-  return capture(role.title + ". " + blind + " " + experiment);
+  // The AI roast for your job and work, when there is one. Otherwise the experiment.
+  const last = roast || experiment;
+  if (last) block(last, 1001, 235, 56);
+  return capture(who(role.title) + ". " + blind + " " + last);
 }
