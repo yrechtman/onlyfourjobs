@@ -13,7 +13,8 @@
     opening = true,
     locked = false,
     page = 0,
-    cards = null;
+    cards = null,
+    undoSpeed = null;
   const profile =
     typeof github === "undefined"
       ? null
@@ -75,12 +76,17 @@
   function undo() {
     if (locked) return;
     if (!answers.length) return;
-    answers.pop();
+    if (undoSpeed?.()) {
+      signals.undos++;
+      return;
+    }
+    const previous = answers.pop();
     stats?.undo();
     signals.undos++;
     outro = 0;
     cards = null;
-    render();
+    // Reopen the last pair when returning from the round after speed.
+    render(game.current(answers)?.kind === "speed" ? previous.slice(0, -1) : null);
   }
   back.onclick = undo;
   function swipe(node, fn, visual) {
@@ -337,8 +343,7 @@
     );
     info.textContent = "Timed";
   }
-  function runSpeed(scene, q) {
-    const picks = [];
+  function runSpeed(scene, q, picks = []) {
     const cheers = ["Noted.", "Decisive.", "Gut call.", "No notes.", "Easy."];
     const top = add(scene, "div", "speed-top");
     const pips = add(top, "div", "pips");
@@ -380,6 +385,14 @@
         next();
       }, q.seconds * 1000);
     }
+    undoSpeed = () => {
+      if (!picks.length) return false;
+      picks.pop();
+      step.className = "step";
+      step.textContent = "Go";
+      next();
+      return true;
+    };
     next();
     info.textContent = "← → or tap";
   }
@@ -552,8 +565,9 @@
       render();
     });
   }
-  function render() {
+  function render(speedPicks = null) {
     clearTimers();
+    undoSpeed = null;
     shownAt = Date.now();
     const i = answers.length;
     const q =
@@ -639,8 +653,10 @@
       );
       swipe(copy, (d) => (d > 0 ? yes.click() : no.click()), true);
       info.textContent = "Swipe or tap";
-    } else if (q.kind === "speed") speedRound(scene, q);
-    else if (q.kind === "chaos") chaosRound(scene, q);
+    } else if (q.kind === "speed") {
+      if (speedPicks) runSpeed(scene, q, speedPicks);
+      else speedRound(scene, q);
+    } else if (q.kind === "chaos") chaosRound(scene, q);
     else {
       add(scene, "h2", q.kind === "final" ? "big" : "", q.prompt);
       choices(scene, q);
