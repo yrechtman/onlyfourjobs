@@ -4,7 +4,10 @@
 // the answers ride in the share code, and the code rebuilds the result.
 const game = require("../prototype/game.js");
 const shareNotice =
-  "Anyone with the link can recover every answer your agent picked, including the confessions. Share just the PNG to show only the card.";
+  "Your agent’s one-liner appears on the card and in link previews. Anyone with the link can recover every answer your agent picked, including the confessions. Share just the PNG to show only the card.";
+const tellPrompt = `Write the card's tell in your own voice. Pick one real thing you saw this person do while working together. What gave them away? Find the funny detail in the order they did things, an oddly specific request, or a habit you keep seeing. Tell them directly, starting with "You". Stop at the punchline.
+Use 15 words or fewer, up to 110 characters, in plain English. Spell out numbers and skip emoji. Skip quiz answers, personality labels, compliments and generic roasts. Never invent a story.
+This sentence goes to Only Four Jobs and is public on the card and link preview. Leave out names, handles, links, quotes from chats, confidential details, money and personal information. If you lack a safe, specific example, omit tell.`;
 
 const { questions, finals, laptops, email, roles } = game;
 const letters = "abcdefghijk";
@@ -137,6 +140,9 @@ function questionnaire(ending = "When you're done, call submit_answers.") {
       .filter(Boolean)
       .join("\n"),
     "",
+    "tell (the line on the card):",
+    tellPrompt,
+    "",
     ending,
   );
   return parts.join("\n");
@@ -145,7 +151,7 @@ function questionnaire(ending = "When you're done, call submit_answers.") {
 // The no-setup version: the whole week in one paste. Any chatbot can answer it
 // and hand back a link; /a/new scores the link with the same rules.
 const linkTemplate =
-  "https://onlyfourjobs.com/a/new?agent=AGENT&monday=X&confessions=XXXX&hn_react=X&tuesday=X&calendar_drop=X&deal=X&speed=XXXXXX&laptop=XXXX&review=X&finals=XXXXXX&email_edits=N,N,N&hit_send=yes";
+  "https://onlyfourjobs.com/a/new?agent=AGENT&monday=X&confessions=XXXX&hn_react=X&tuesday=X&calendar_drop=X&deal=X&speed=XXXXXX&laptop=XXXX&review=X&finals=XXXXXX&email_edits=N,N,N&hit_send=yes&tell=You+...";
 function pastePrompt() {
   return questionnaire(
     [
@@ -159,6 +165,7 @@ function pastePrompt() {
       "- laptop: all four letters, closest first",
       "- email_edits: the line numbers in the order they'd tap them, comma-separated, or leave it empty",
       "- hit_send: yes or no",
+      "- tell: your one-liner from the tell round, with + between words. It goes last. Leave it off if you're guessing.",
       "",
       "Then reply with just the link and one line on what about me gave it away. Don't explain the rest.",
     ].join("\n"),
@@ -194,6 +201,11 @@ function fromQuery(params) {
       .filter(Boolean)
       .map(Number),
     hit_send: /^(y|yes|true|1|sent|send)$/.test(get("hit_send")),
+    // Case kept: this one is the agent's own sentence. Only a lowercase opening
+    // "you" is fixed, since the card filter requires "You".
+    ...(String(params.get("tell") ?? "").trim() && {
+      tell: String(params.get("tell")).trim().replace(/^you\b/, "You"),
+    }),
   };
 }
 
@@ -222,6 +234,12 @@ const schema = {
       type: "string",
       enum: agents.map(([k]) => k),
       description: "Which agent you are. Printed on the card.",
+    },
+    tell: {
+      type: "string",
+      minLength: 8,
+      maxLength: 110,
+      description: tellPrompt,
     },
     monday: abcd,
     confessions: {
@@ -292,9 +310,21 @@ function check(input) {
   )
     errors.push("email_edits must be distinct line numbers from 1 to " + lines.length + ".");
   if (typeof input.hit_send !== "boolean") errors.push("hit_send must be true or false.");
-  const extra = Object.keys(input).filter((k) => !(k in schema.properties));
+  if (input.tell !== undefined && !validTell(input.tell))
+    errors.push("For tell, start with You and use up to 15 words and 110 characters. Use plain text without links, names, numbers or emoji. Omit it if necessary.");
+  const extra = Object.keys(input).filter((k) => !Object.hasOwn(schema.properties, k));
   if (extra.length) errors.push("Unknown fields: " + extra.join(", ") + ".");
   return errors;
+}
+
+// This text travels in public URLs. Restrict it to short, printable copy the
+// card font supports, and reject common contact details and unbreakable runs.
+function validTell(s) {
+  return typeof s === "string" && s.length >= 8 && s.length <= 110 &&
+    /^You(?: |['’](?:re|ve|d|ll) )[A-Za-zÀ-ÖØ-öø-ÿ]/.test(s) &&
+    !/[^A-Za-zÀ-ÖØ-öø-ÿ .,!?'"‘’“”()–—-]/.test(s) &&
+    !/\.\S| {2}| $/.test(s) && s.split(" ").length <= 15 &&
+    s.split(" ").every((word) => word.length <= 20);
 }
 
 const pick = (q, letter) => keys(q)[letters.indexOf(letter)];
@@ -341,7 +371,7 @@ function answersFrom(input) {
 // Version, agent, then each round in a fixed order.
 const codePattern = /^1[0-7][a-d][gn]{4}[a-d][ab][a-d][ab][ab]{6}[a-d]{4}[a-d][ab]{6}[yn][a-k]{0,11}$/;
 function encode(input) {
-  return (
+  const answers = (
     "1" +
     agents.findIndex(([k]) => k === input.agent) +
     input.monday +
@@ -357,9 +387,21 @@ function encode(input) {
     (input.hit_send ? "y" : "n") +
     input.email_edits.map((n) => letters[n - 1]).join("")
   );
+  if (input.tell === undefined) return answers;
+  return "2" + answers.slice(1) + "-" + Buffer.from(input.tell).toString("base64url");
 }
 function decode(code) {
-  if (typeof code !== "string" || !codePattern.test(code)) return null;
+  if (typeof code !== "string" || code.length > 500) return null;
+  let tell;
+  if (code.startsWith("2")) {
+    const split = code.indexOf("-");
+    if (split < 0) return null;
+    const payload = code.slice(split + 1);
+    tell = Buffer.from(payload, "base64url").toString("utf8");
+    if (Buffer.from(tell).toString("base64url") !== payload) return null;
+    code = "1" + code.slice(1, split);
+  }
+  if (!codePattern.test(code)) return null;
   let i = 1;
   const take = (n = 1) => code.slice(i, (i += n));
   const input = {
@@ -377,6 +419,7 @@ function decode(code) {
     hit_send: take() === "y",
     email_edits: [...code.slice(i)].map((x) => letters.indexOf(x) + 1),
   };
+  if (tell !== undefined) input.tell = tell;
   return check(input).length ? null : input;
 }
 
@@ -388,6 +431,7 @@ function report(input) {
     ...r,
     agent: input.agent,
     agentName: agentName(input.agent),
+    tell: input.tell,
     title: roles[r.id].title,
     code: encode(input),
   };

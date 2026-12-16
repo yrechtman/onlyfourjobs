@@ -44,7 +44,7 @@ After launch, Jo hands you a retro award built from your week, then The Launch W
 
 ## Agent mode
 
-Skip the quiz and let your agent take it. The [setup page](https://onlyfourjobs.com/agent) has one button that copies the whole week as a single prompt. Paste it into ChatGPT, Claude, Gemini or any agent; it answers as you and replies with a link like `/a/new?monday=b&...`, which the server scores with the regular rules and sends to the card. Claude Code users get one command that loads the MCP server at `https://onlyfourjobs.com/mcp` for that run only. The server can also be added permanently. [Design notes](docs/agent-mode.md). Anyone with the link can recover every answer, including the confessions. Sharing the PNG alone shows only the card. We log the job and agent type for usage counts.
+Skip the quiz and let your agent take it. The [setup page](https://onlyfourjobs.com/agent) has one button that copies the whole week as a single prompt. Paste it into ChatGPT, Claude, Gemini or any agent; it answers as you and replies with a link like `/a/new?monday=b&...`, which the server scores with the regular rules and sends to the card. Claude Code users get one command that loads the MCP server at `https://onlyfourjobs.com/mcp` for that run only. The server can also be added permanently. [Design notes](docs/agent-mode.md). The optional `tell` is a funny observation from your own agent, printed on the card and in link previews. Check it before sharing. Anyone with the link can recover every answer, including the confessions. Sharing the PNG alone shows only the card. We log the job and agent type for usage counts.
 
 ## Scoring
 

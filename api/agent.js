@@ -9,7 +9,7 @@ const mcpUrl = site + "/mcp";
 const paste = agent.pastePrompt();
 // The format ask has to come from the user: agents treat tool-result instructions as data.
 const ask =
-  "Take the Only Four Jobs quiz as me. Answer how I actually work, not how I'd like to look. Then just show me the card, the share link and one line on what gave me away.";
+  "Take Only Four Jobs as me. Put one funny thing you’ve actually seen me do at work on the card in the tell field. Keep it safe to post. If you’re guessing, leave it out. Just show me the card and share link.";
 const escape = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -80,7 +80,7 @@ function setup() {
     image: site + "/og.png",
     url: site + "/agent",
     body: `<h1>Skip the quiz. Your agent takes it.</h1>
-<p>It's seen your 2am prompts. Paste one prompt into ChatGPT, Claude, Gemini or any agent. It answers launch week as you and hands back a link to your card.</p>
+<p>It’s seen your 2am prompts. Paste one prompt into ChatGPT, Claude, Gemini or any agent. It plays launch week as you, puts what gave you away right on the card, and hands back the link.</p>
 <button type="button" class="action" data-copy="${escape(paste)}" data-done="Copied. Now paste it into your agent.">Copy the prompt</button>
 <p class="hint"><small>Then open the link it gives you. The quiz scores it, not the AI.</small></p>
 <p class="notice"><strong>Before you share</strong> · ${escape(agent.shareNotice)}</p>
@@ -116,13 +116,14 @@ function share(r, code) {
   const verdict = r.id === "smooth" ? "Smooth" : r.title;
   return page({
     title: "My agent says I'm " + (r.id === "adult" ? "an " : r.id === "smooth" ? "" : "a ") + verdict,
-    description: r.agentName + " took Only Four Jobs for me. " + r.mix,
+    description: r.agentName + " took Only Four Jobs for me. " + (r.tell || r.mix),
     image: url + "/og.png",
     url,
     // The card carries the masthead, so the page doesn't repeat it.
     brand: false,
     body: `<img src="/a/${code}/card.png" width="1080" height="1350" alt="${escape(
-      "Answered by " + r.agentName + ". " + verdict + ". " + r.subtype + ". " + r.mix + " " + r.receipts.join(". ") + ". Blind spot: " + r.blind,
+      "Answered by " + r.agentName + ". " + verdict + ". " + r.subtype + ". " + r.mix + " " +
+        (r.tell ? "What gave me away. " + r.tell : r.receipts.join(". ") + ". Blind spot: " + r.blind),
     )}">
 <a class="action" href="/">Take it yourself →</a>
 <a class="action light" href="/agent">Have your agent take it</a>`,
@@ -149,7 +150,12 @@ module.exports = async function agentPage(req, res) {
   // A link from the pasted prompt: /a/new?monday=b&... Agents sometimes rename
   // "new", so any answers in the query count. Score it, then send it to its code.
   if (searchParams.has("monday") && !format) {
-    const answers = agent.fromQuery(searchParams);
+    let answers = agent.fromQuery(searchParams);
+    // A tell that fails the filters costs the line, not the card.
+    if (answers.tell !== undefined && agent.check(answers).some((e) => e.startsWith("For tell"))) {
+      const { tell, ...rest } = answers;
+      answers = rest;
+    }
     const errors = agent.check(answers);
     if (errors.length) return send(400, "text/html; charset=utf-8", mistake(errors), "no-store");
     const r = agent.report(answers);
@@ -160,6 +166,10 @@ module.exports = async function agentPage(req, res) {
   const input = agent.decode(code);
   if (!input) return send(404, "text/plain; charset=utf-8", "No such result.", "public, max-age=300");
   const r = agent.report(input);
+  if (r.tell) {
+    res.setHeader("X-Robots-Tag", "noindex");
+    res.setHeader("Referrer-Policy", "no-referrer");
+  }
   if (format === "card" || format === "og") return send(200, "image/png", card.png(r, format), forever);
   return send(200, "text/html; charset=utf-8", share(r, code), forever);
 };

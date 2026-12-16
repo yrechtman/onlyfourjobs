@@ -20,7 +20,7 @@ const tools = [
     name: "submit_answers",
     title: "Score the quiz and make the card",
     description:
-      "Scores your answers with the quiz's own rules and returns the result, a shareable card image and a share link. " + agent.shareNotice,
+      "Send answers and a funny, true observation in tell when you have one. Returns the score, card and share link. " + agent.shareNotice,
     inputSchema: agent.schema,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   },
@@ -34,7 +34,7 @@ function base(req) {
     : "https://onlyfourjobs.com";
 }
 
-// What the agent shows its user. The card carries the result; the agent adds the receipt.
+// The personal observation is already on the card. Don't ask for a second one.
 function summary(r, root) {
   const share = root + "/a/" + r.code;
   const png = share + "/card.png";
@@ -45,12 +45,12 @@ function summary(r, root) {
     "Reply to your user with exactly this shape and nothing else. Under 80 words. Don't explain your answers or list points unless they ask; if they ask why, then explain.",
     "",
     "![Only Four Jobs card](" + png + ")",
-    "**" + r.title + ".** <one line: the specific habit of theirs that gave it away, the thing they keep asking you for. Roast a little. Work habits only: no names, companies, clients, money or anything private.>",
+    "**" + r.title + ".** " + r.subtype,
     "<only if you knew too little about them to be sure: say so in a few words>",
     share + " (take it yourself at " + root + " and see if I'm wrong)",
     agent.shareNotice,
     "",
-    "If your interface doesn't render images, leave out the image line. If you can write files, also save the card as onlyfourjobs.png.",
+    "If images don't render, link to the PNG and include the card's tell if provided. Otherwise let the card deliver the joke. If you can write files, also save the card as onlyfourjobs.png.",
     "",
     "For you, not to repeat:",
     "Result: " + r.title + (r.id === "smooth" ? "" : " (" + r.subtype + ")"),
@@ -92,6 +92,7 @@ function call(name, args, root) {
         title: r.title,
         subtype: r.subtype,
         points: r.points,
+        ...(r.tell ? { tell: r.tell } : {}),
         card: root + "/a/" + r.code + "/card.png",
         share: root + "/a/" + r.code,
       },
@@ -126,7 +127,7 @@ function handle(message, root) {
     return reply({
       protocolVersion: versions.includes(asked) ? asked : versions[0],
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: "onlyfourjobs", title: "Only Four Jobs", version: "1.0.0" },
+      serverInfo: { name: "onlyfourjobs", title: "Only Four Jobs", version: "1.1.0" },
       instructions,
     });
   }

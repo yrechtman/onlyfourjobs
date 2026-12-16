@@ -350,6 +350,81 @@ test("The setup page leads with one copy button, then one command", async () => 
   assert.equal(unescaped, agent.pastePrompt());
   assert.match(
     body,
-    /claude --mcp-config &#39;\{&quot;mcpServers&quot;:\{&quot;onlyfourjobs&quot;:\{&quot;type&quot;:&quot;http&quot;,&quot;url&quot;:&quot;https:\/\/onlyfourjobs.com\/mcp&quot;\}\}\}&#39; --allowedTools mcp__onlyfourjobs &quot;Take the Only Four Jobs quiz as me/,
+    /claude --mcp-config &#39;\{&quot;mcpServers&quot;:\{&quot;onlyfourjobs&quot;:\{&quot;type&quot;:&quot;http&quot;,&quot;url&quot;:&quot;https:\/\/onlyfourjobs.com\/mcp&quot;\}\}\}&#39; --allowedTools mcp__onlyfourjobs &quot;Take Only Four Jobs as me/,
   );
+});
+
+test("A real tell replaces the picks on the MCP card, public page and social image without changing scores", async () => {
+  const tell = "You’d already shipped the fix by the time you asked if it was possible.";
+  const input = { ...sample, tell };
+  const original = agent.report(sample);
+  const r = agent.report(input);
+  assert.deepEqual(agent.check(input), []);
+  assert.deepEqual(agent.decode(r.code), input);
+  assert.equal(r.id, original.id);
+  assert.deepEqual(r.points, original.points);
+  assert.equal(r.tell, tell);
+  assert.match(agent.questionnaire(), /Never invent a story/);
+  assert.match(agent.schema.properties.tell.description, /public on the card/);
+  const result = mcp.handle({
+    jsonrpc: "2.0", id: 10, method: "tools/call",
+    params: { name: "submit_answers", arguments: input },
+  }, "https://onlyfourjobs.com").result;
+  assert.equal(result.structuredContent.tell, tell);
+  assert.equal(result.structuredContent.share, "https://onlyfourjobs.com/a/" + r.code);
+  assert.doesNotMatch(result.content[0].text, /one line: the specific habit/);
+  const get = (code, format = "") => call(page, { method: "GET", url: "/api/agent?c=" + code + "&f=" + format });
+  const share = await get(r.code);
+  assert.equal(share.status, 200);
+  assert.equal(share.headers["x-robots-tag"], "noindex");
+  assert.ok(share.body.includes('og:description" content="Claude Code took Only Four Jobs for me. ' + tell));
+  assert.ok(share.body.includes("What gave me away. " + tell));
+  assert.ok(!share.body.includes(r.receipts[0]));
+  const card = await get(r.code, "card");
+  assert.equal(card.body.toString("base64"), result.content[1].data);
+  for (const format of ["card", "og"]) {
+    const image = await get(r.code, format);
+    const before = await get(original.code, format);
+    assert.deepEqual(pngSize(image.body), pngSize(before.body));
+    assert.ok(!image.body.equals(before.body));
+  }
+});
+
+test("Personal cards validate tell on submission and when rebuilding from an untrusted URL", async () => {
+  const code = agent.encode(sample);
+  const prefix = "2" + code.slice(1) + "-";
+  for (const tell of [
+    null, 123, "", "You typed a\nsecond line.", "You shared a@b.com", "You visited example.com",
+    "You said <b>ship it</b>", "You typed 555-1234", "You said \u202ehi", "You posted 🚀",
+    "You " + "tried ".repeat(15) + "again.", "You " + "x".repeat(21), "You " + "longword ".repeat(12) + "again.",
+  ]) {
+    assert.match(agent.check({ ...sample, tell }).join(" "), /tell/);
+    if (typeof tell !== "string") continue;
+    const bad = prefix + Buffer.from(tell).toString("base64url");
+    assert.equal(agent.decode(bad), null);
+    assert.equal((await call(page, { method: "GET", url: "/api/agent?c=" + bad })).status, 404);
+  }
+  const good = agent.encode({ ...sample, tell: "You fixed the typo in the typo report." });
+  assert.equal(agent.decode(good + "="), null);
+  assert.equal(agent.decode(good + "!"), null);
+  assert.equal(agent.decode(code + good.slice(good.indexOf("-"))), null);
+});
+
+test("A pasted link carries the tell, and a bad tell costs the line, not the card", async () => {
+  const get = (url) => call(page, { method: "GET", url });
+  const tell = "You renamed the branch three times before writing a line.";
+  const query = (t) => new URL(linkFor(sample, "&tell=" + encodeURIComponent(t).replace(/%20/g, "+"))).search.slice(1);
+  assert.equal(agent.fromQuery(new URL("https://x/a/new?" + query(tell)).searchParams).tell, tell);
+  const ok = await get("/api/agent?c=new&" + query(tell));
+  assert.equal(ok.status, 302);
+  assert.equal(ok.headers.location, "/a/" + agent.encode({ ...sample, tell }));
+  for (const bad of ["You emailed a@b.com", "I think you ship fast.", "You"]) {
+    const res = await get("/api/agent?c=new&" + query(bad));
+    assert.equal(res.status, 302, bad);
+    assert.equal(res.headers.location, "/a/" + agent.encode(sample), bad);
+  }
+  assert.equal(agent.fromQuery(new URLSearchParams("tell=you+shipped+it")).tell, "You shipped it");
+  assert.equal(agent.fromQuery(new URLSearchParams("tell=youth+wasted")).tell, "youth wasted");
+  // An empty tell is no tell.
+  assert.equal(agent.fromQuery(new URLSearchParams("tell=")).tell, undefined);
 });
