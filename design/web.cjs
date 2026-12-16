@@ -52,5 +52,6 @@ function buildWeb(dest, posters, fontFiles, quizPage) {
     path.join(dir, "index.html"),
     quizPage(webPosters, faces, track),
   );
+  require("./brand.cjs")(dir);
 }
 module.exports = buildWeb;
