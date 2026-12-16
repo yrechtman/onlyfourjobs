@@ -1,14 +1,12 @@
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
-function renderCards(report, posters) {
+function renderCard(report, posters, index) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment } =
     report;
   const role = game.roles[id];
-  const all = [
-    {
-      url: posters[role.title].url,
-      alt: role.title + ". " + posters[role.title].caption,
-    },
-  ];
+  if (index === 0) {
+    const poster = posters[role.title];
+    return { url: poster.url, alt: role.title + ". " + poster.caption };
+  }
   const names = ["The type", "The headline", "The split", "The blind spot"];
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
@@ -77,102 +75,105 @@ function renderCards(report, posters) {
     lines.forEach((s, i) => text(s, 48, top + step * i, size, family));
   }
   function capture(alt) {
-    all.push({ url: canvas.toDataURL("image/png"), alt });
+    return { url: canvas.toDataURL("image/png"), alt };
   }
-  // A front page written by the player's week.
-  frame("#f8f7ef", "#131311", 1, "The Launch Wire   /   " + context);
-  rect(48, 232, 984, 22, role.color);
-  block(line.toUpperCase(), 290, 650, 150, true);
-  rect(48, 968, 984, 3);
-  block(sub, 990, 190, 50);
-  rect(48, 1200, 984, 22, role.color);
-  capture("The Launch Wire. " + line + " " + sub);
-
-  frame(
-    "#141412",
-    "#f8f7ef",
-    2,
-    id === "smooth"
-      ? "All four"
-      : role.title + " × " + game.roles[report.runner].title,
-  );
-  text("YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", 240, "right");
-  // These positions never rotate, so two people's shapes can be compared.
-  const axes = [
-    ["slop", 0, -1, 540, 261, 490, "center"],
-    ["sre", 1, 0, 937, 571, 201, "center"],
-    ["adult", 0, 1, 540, 950, 384, "center"],
-    ["hot", -1, 0, 142, 571, 216, "center"],
-  ];
-  const cx = 540,
-    cy = 616,
-    radius = 268;
-  const point = ([, dx, dy], ratio) => [
-    cx + dx * radius * ratio,
-    cy + dy * radius * ratio,
-  ];
-  function poly(coords, fill, stroke, width) {
-    c.beginPath();
-    coords.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
-    c.closePath();
-    if (fill) {
-      c.fillStyle = fill;
-      c.fill();
+  if (index === 1) {
+    // A front page written by the player's week.
+    frame("#f8f7ef", "#131311", 1, "The Launch Wire   /   " + context);
+    rect(48, 232, 984, 22, role.color);
+    block(line.toUpperCase(), 290, 650, 150, true);
+    rect(48, 968, 984, 3);
+    block(sub, 990, 190, 50);
+    rect(48, 1200, 984, 22, role.color);
+    return capture("The Launch Wire. " + line + " " + sub);
+  }
+  if (index === 2) {
+    frame(
+      "#141412",
+      "#f8f7ef",
+      2,
+      id === "smooth"
+        ? "All four"
+        : role.title + " × " + game.roles[report.runner].title,
+    );
+    text("YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", 240, "right");
+    // These positions never rotate, so two people's shapes can be compared.
+    const axes = [
+      ["slop", 0, -1, 540, 261, 490, "center"],
+      ["sre", 1, 0, 937, 571, 201, "center"],
+      ["adult", 0, 1, 540, 950, 384, "center"],
+      ["hot", -1, 0, 142, 571, 216, "center"],
+    ];
+    const cx = 540,
+      cy = 616,
+      radius = 268;
+    const point = ([, dx, dy], ratio) => [
+      cx + dx * radius * ratio,
+      cy + dy * radius * ratio,
+    ];
+    function poly(coords, fill, stroke, width) {
+      c.beginPath();
+      coords.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.closePath();
+      if (fill) {
+        c.fillStyle = fill;
+        c.fill();
+      }
+      c.lineWidth = width;
+      c.strokeStyle = stroke;
+      c.stroke();
     }
-    c.lineWidth = width;
-    c.strokeStyle = stroke;
-    c.stroke();
-  }
-  for (let j = 1; j <= 4; j++) {
-    poly(
-      axes.map((axis) => point(axis, j / 4)),
-      null,
-      j === 4 ? "#787875" : "#484846",
-      j === 4 ? 4 : 3,
+    for (let j = 1; j <= 4; j++) {
+      poly(
+        axes.map((axis) => point(axis, j / 4)),
+        null,
+        j === 4 ? "#787875" : "#484846",
+        j === 4 ? 4 : 3,
+      );
+    }
+    rect(cx - radius, cy - 1, radius * 2, 3, "#767670");
+    rect(cx - 1, cy - radius, 3, radius * 2, "#767670");
+    // Below-zero scores stop at the center, never on the opposite axis.
+    const max = Math.max(...Object.values(points));
+    const shape = axes.map((axis) =>
+      point(axis, Math.max(0, points[axis[0]]) / max),
+    );
+    c.lineJoin = "round";
+    poly(shape, role.color + "65", "#f8f7ef", 7);
+    axes.forEach(([key, dx, dy, x, y, w, align], i) => {
+      const { title, color } = game.roles[key];
+      const accent =
+        key === "sre" ? "#6995ff" : key === "hot" ? "#ff625b" : color;
+      const [vx, vy] = shape[i];
+      if (points[key] > 0) {
+        circle(vx, vy, 19, "#141412");
+        circle(vx, vy, 13, accent);
+      }
+      text(title.toUpperCase(), x, y, 56, "400 Anton", accent, w, align);
+      text(
+        game.roles[key].trait + " · " + points[key],
+        x,
+        y + 44,
+        35,
+        "800 Inter",
+        ink,
+        w,
+        align,
+      );
+    });
+    circle(cx, cy, 6, ink);
+    text(subtype.toUpperCase(), 48, 1103, 96, "400 Anton");
+    block(mix, 1118, 123, 48);
+    return capture(
+      subtype +
+        ". Relative to your strongest score. " +
+        axes
+          .map(([key]) => game.roles[key].title + " " + points[key] + " points")
+          .join(", ") +
+        ". " +
+        mix,
     );
   }
-  rect(cx - radius, cy - 1, radius * 2, 3, "#767670");
-  rect(cx - 1, cy - radius, 3, radius * 2, "#767670");
-  // Below-zero scores stop at the center, never on the opposite axis.
-  const max = Math.max(...Object.values(points));
-  const shape = axes.map((axis) =>
-    point(axis, Math.max(0, points[axis[0]]) / max),
-  );
-  c.lineJoin = "round";
-  poly(shape, role.color + "65", "#f8f7ef", 7);
-  axes.forEach(([key, dx, dy, x, y, w, align], i) => {
-    const { title, color } = game.roles[key];
-    const accent =
-      key === "sre" ? "#6995ff" : key === "hot" ? "#ff625b" : color;
-    const [vx, vy] = shape[i];
-    if (points[key] > 0) {
-      circle(vx, vy, 19, "#141412");
-      circle(vx, vy, 13, accent);
-    }
-    text(title.toUpperCase(), x, y, 56, "400 Anton", accent, w, align);
-    text(
-      game.roles[key].trait + " · " + points[key],
-      x,
-      y + 44,
-      35,
-      "800 Inter",
-      ink,
-      w,
-      align,
-    );
-  });
-  circle(cx, cy, 6, ink);
-  text(subtype.toUpperCase(), 48, 1103, 96, "400 Anton");
-  block(mix, 1118, 123, 48);
-  capture(
-    subtype +
-      ". Relative to your strongest score. " +
-      axes
-        .map(([key]) => game.roles[key].title + " " + points[key] + " points")
-        .join(", ") +
-      ". " +
-      mix,
-  );
   frame(role.color, role.ink, 3, role.title);
   block(blind.toUpperCase(), 230, 505, 166, true);
   c.fillStyle = ink;
@@ -191,6 +192,5 @@ function renderCards(report, posters) {
   circle(540, 865, 69, ink);
   circle(568, 830, 18, role.color);
   if (experiment) block(experiment, 1001, 235, 56);
-  capture(role.title + ". " + blind + " " + experiment);
-  return all;
+  return capture(role.title + ". " + blind + " " + experiment);
 }

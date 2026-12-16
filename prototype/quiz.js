@@ -36,7 +36,14 @@
       const cell = add($("cast"), "div", "pair");
       const img = add(cell, "img");
       img.alt = "";
-      img.src = posters[roles[id].title].url;
+      const poster = posters[roles[id].title];
+      img.decoding = "async";
+      if (poster.thumb) {
+        // The masthead is a narrow crop on phones and half the layout on desktop.
+        img.srcset = poster.thumb + " 360w, " + poster.preview + " 1080w";
+        img.sizes = "(max-width: 760px) 120px, 560px";
+      }
+      img.src = poster.thumb || poster.url;
     }
   } else {
     document.querySelector("aside").style.display = "none";
@@ -130,6 +137,16 @@
       add(copy, k === 0 ? "h2" : "p", "msg", text);
     }
     const epilogue = q.kind === "epilogue";
+    // The verdict is fixed now. Load only this cover during the two outro screens.
+    if (epilogue && posters) {
+      const { id } = game.result(answers, signals);
+      const cover = posters[roles[id].title];
+      if (cover.preview) {
+        const preload = new Image();
+        preload.src = cover.preview;
+        if (navigator.share && navigator.canShare) prepareShare(cover);
+      }
+    }
     const show = () => {
       chat.replaceChildren();
       q.messages.forEach(bubble);
@@ -546,12 +563,27 @@
     dialog.onclose = () => dialog.remove();
     dialog.showModal();
   }
+  // Cache one in-flight download for the active cover. Never load other jobs' PNGs.
+  let shareCover;
+  function prepareShare(cover) {
+    if (shareCover?.url !== cover.url) {
+      shareCover = {
+        url: cover.url,
+        ready: fetch(cover.url, { priority: "low" })
+          .then((response) => (response.ok ? response.blob() : null))
+          .catch(() => null),
+      };
+    }
+    return shareCover.ready;
+  }
   function showResult(scene) {
     const report = game.result(answers, signals);
     const role = roles[report.id];
     add(scene, "h2", posters ? "sr" : "", role.title);
     if (posters) {
-      if (!cards) cards = renderCards(report, posters);
+      // Keep canvas encoding off the first result paint. Cache each page on use.
+      const deck = (cards = Array(4).fill(null));
+      const getCard = (i) => (deck[i] ??= renderCard(report, posters, i));
       const img = add(scene, "img", "card");
       img.width = 1080;
       img.height = 1350;
@@ -564,14 +596,25 @@
       next.setAttribute("aria-label", "Next card");
       const actions = add(scene, "div", "actions");
       const save = add(actions, "a", "action", "Save PNG ↓");
+      // Fetch just the winner on devices with file sharing. Do it before the
+      // tap so navigator.share can run while the user gesture is still active.
+      let coverBlob,
+        preparing = false;
       const share = button(actions, "action dark", "Share ↗", async () => {
-        const card = cards[page];
+        const card = getCard(page);
         try {
-          const bytes = Uint8Array.from(atob(card.url.split(",")[1]), (c) =>
-            c.charCodeAt(0),
-          );
+          let data = coverBlob;
+          if (card.url.startsWith("data:")) {
+            data = Uint8Array.from(atob(card.url.split(",")[1]), (c) =>
+              c.charCodeAt(0),
+            );
+          }
+          if (!data) {
+            save.click();
+            return;
+          }
           const files = [
-            new File([bytes], save.download, { type: "image/png" }),
+            new File([data], save.download, { type: "image/png" }),
           ];
           if (navigator.canShare?.({ files })) await navigator.share({ files });
           else save.click();
@@ -586,14 +629,45 @@
           files: [new File(["png"], "card.png", { type: "image/png" })],
         })
       );
+      const cover = posters[role.title];
+      function updateShare() {
+        if (!canShare) {
+          share.textContent = page === 3 ? "Cover →" : "Next card →";
+          return;
+        }
+        share.disabled = page === 0 && preparing;
+        share.textContent = share.disabled ? "Preparing…" : "Share ↗";
+      }
+      if (canShare && cover.preview) {
+        preparing = true;
+        prepareShare(cover)
+          .then((blob) => {
+            coverBlob = blob;
+          })
+          .finally(() => {
+            preparing = false;
+            if (cards === deck) updateShare();
+          });
+      }
       if (!canShare) {
         share.textContent = "Next card →";
         share.onclick = () => go(1);
       }
       function go(step) {
         page = (page + step + 4) % 4;
-        const card = cards[page];
-        img.src = card.url;
+        const card = getCard(page);
+        img.onerror = null;
+        img.style.backgroundImage = "";
+        if (page === 0 && cover.preview) {
+          img.style.backgroundImage = "url(" + cover.thumb + ")";
+          img.style.backgroundSize = "cover";
+          img.onerror = () => {
+            img.onerror = null;
+            img.style.backgroundImage = "";
+            img.src = cover.url;
+          };
+          img.src = cover.preview;
+        } else img.src = card.url;
         img.alt = page + 1 + " of 4. " + card.alt;
         save.href = card.url;
         save.download = posters[role.title].filename.replace(
@@ -605,8 +679,7 @@
         Array.from(dots.children).forEach((b, i) =>
           b.setAttribute("aria-current", String(i === page)),
         );
-        if (!canShare)
-          share.textContent = page === 3 ? "Cover →" : "Next card →";
+        updateShare();
       }
       cards.forEach((card, i) => {
         const b = button(dots, "", "", () => go(i - page));
@@ -623,6 +696,19 @@
       });
       swipe(img, (d) => go(-d));
       go(0);
+      // Warm one page per idle period. A swipe can always render it sooner.
+      function warm(i) {
+        if (i >= deck.length || !window.requestIdleCallback) return;
+        window.requestIdleCallback(() => {
+          if (cards !== deck) return;
+          getCard(i);
+          warm(i + 1);
+        });
+      }
+      if (document.fonts)
+        document.fonts.ready.then(() => {
+          if (cards === deck) warm(1);
+        });
     } else {
       add(scene, "p", "", report.line + " " + report.sub);
       add(scene, "p", "", report.subtype + " · " + report.mix);
@@ -635,6 +721,7 @@
     back.after(why);
     button(info, "", "Play again ↻", () => {
       answers.length = 0;
+      shareCover = undefined;
       signals.ms.length = 0;
       signals.undos = signals.nudged = 0;
       outro = 0;

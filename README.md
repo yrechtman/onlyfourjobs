@@ -14,7 +14,11 @@ npm run build
 npm test
 ```
 
-Open `dist/quiz.html` in a browser. The single file includes all four portraits, fonts, questions, and result cards. It works offline. Answers stay in memory and reset on reload. The [source page](prototype/quiz.html) runs with text-only results before a build.
+For hosting, serve **`dist/web/`** as the site root. It contains the quiz and its content-hashed assets. For a local preview, run `python3 -m http.server 8080 --directory dist/web` and open [localhost](http://localhost:8080/). Configure the host to compress HTML, revalidate the HTML on repeat visits and cache hashed assets for a year. No account or server-side application is needed.
+
+The web build loads small WebP portraits on phones. It prepares the winning cover during the Friday wrap-up and renders other cards on demand or while the browser is idle. Downloads and native file shares still use 1080 × 1350 PNGs. The tests cap the compressed page, all fonts and four small portraits together at 250 KiB.
+
+For offline play, open `dist/quiz.html` in a browser. The single file includes all four portraits, fonts, questions, and result cards. It works offline. Answers stay in memory and reset on reload. The [source page](prototype/quiz.html) runs with text-only results before a build.
 
 **Launch Week** follows Max, Jo and a new hire named Priya from Monday’s accidental launch announcement to Friday at 6 pm. The 14 rounds mix group chats, emoji reactions, four swipeable confessions, a calendar, a six-pair speed round, a laptop check, a performance review, a final dilemma and 15 seconds of launch chaos. Monday changes Tuesday’s crisis, Wednesday’s lead, one launch notification, the 6 pm callback and the headline.
 
