@@ -308,8 +308,8 @@ test("Every pop-culture match is reachable and fits its own shape", () => {
     "Miranda Hobbes",
   ])
     assert.ok(names.has(name), name);
-  // Results carry the closest shape. A flat Smooth player gets Leslie Knope.
-  assert.equal(game.result(balanced).comp.name, "Leslie Knope");
+  // Results carry the closest shape. A flat Smooth player gets Michael Bluth.
+  assert.equal(game.result(balanced).comp.name, "Michael Bluth");
   for (const id of game.ids) assert.ok(game.result(consistent(id)).comp.why);
 });
 test("How you play adds a hidden point or two", () => {

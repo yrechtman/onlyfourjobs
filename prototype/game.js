@@ -616,6 +616,7 @@ const game = (() => {
   }
   // Pop-culture shapes on the same four axes: hot, slop, sre, adult.
   // Each result gets whoever's shape is closest to the player's star plot.
+  // People the author would quote. Shapes are hot, slop, sre, adult.
   const comps = [
     [
       "Samantha Jones",
@@ -632,7 +633,7 @@ const game = (() => {
     [
       "Charlotte York",
       "Sex and the City",
-      [9, 1, 7, 4],
+      [9, 1, 6, 6],
       "Remembers everyone’s birthday and plans the party.",
     ],
     [
@@ -642,58 +643,70 @@ const game = (() => {
       "Reads the contract. Wins the argument.",
     ],
     [
-      "Ted Lasso",
-      "Ted Lasso",
-      [10, 3, 2, 8],
-      "Says the hard thing kindly. Gets invited back.",
+      "Dennis Reynolds",
+      "Always Sunny",
+      [10, 3, 7, 0],
+      "Has a system for everything. It’s called the D.E.N.N.I.S. System.",
     ],
     [
-      "Olivia Pope",
-      "Scandal",
-      [7, 3, 3, 10],
-      "The first call when it goes wrong. It’s handled.",
+      "Charlie Kelly",
+      "Always Sunny",
+      [2, 10, 6, 0],
+      "Wildcard ideas by day. Charlie work by night.",
     ],
     [
-      "Monica Geller",
-      "Friends",
-      [6, 2, 10, 4],
-      "Hosts everyone, then labels the cabinets.",
+      "Liz Lemon",
+      "30 Rock",
+      [3, 7, 3, 10],
+      "Keeps the show on the air, one cut at a time.",
     ],
     [
-      "Hermione Granger",
-      "Harry Potter",
-      [2, 2, 10, 8],
-      "Read the manual. Wrote a better one.",
+      "Gob Bluth",
+      "Arrested Development",
+      [4, 10, 0, 0],
+      "Every launch is an illusion. Some of them even work.",
     ],
     [
-      "Q",
-      "James Bond",
-      [1, 6, 10, 3],
-      "Built it, tested it, begged you not to break it.",
-    ],
-    [
-      "Tony Stark",
-      "Iron Man",
-      [4, 10, 7, 1],
-      "The weekend project became the whole company.",
-    ],
-    [
-      "Ms. Frizzle",
-      "The Magic School Bus",
-      [4, 10, 1, 7],
-      "Take chances, make mistakes, get messy. Then teach it.",
-    ],
-    [
-      "Miranda Priestly",
-      "The Devil Wears Prada",
-      [3, 7, 2, 10],
-      "Cuts six weeks of work with one look.",
-    ],
-    [
-      "Leslie Knope",
-      "Parks and Recreation",
+      "Michael Bluth",
+      "Arrested Development",
       [8, 8, 8, 8],
-      "Does all four jobs. Has a binder for each.",
+      "Holds the whole family business together. Every job is his job.",
+    ],
+    [
+      "Peter Sullivan",
+      "Margin Call",
+      [1, 2, 10, 7],
+      "Ran the numbers nobody checked. Found the hole.",
+    ],
+    [
+      "Cobb",
+      "Inception",
+      [3, 9, 2, 7],
+      "Improvises inside a plan only he understands.",
+    ],
+    [
+      "Danny Ocean",
+      "Ocean’s Eleven",
+      [10, 3, 3, 8],
+      "Charms the room. Already knows how it ends.",
+    ],
+    [
+      "Basher Tarr",
+      "Ocean’s Eleven",
+      [2, 7, 10, 1],
+      "Said the job needed a pinch. Built the pinch.",
+    ],
+    [
+      "Samwise Gamgee",
+      "Lord of the Rings",
+      [6, 1, 10, 4],
+      "Can’t carry it for you, but can carry you.",
+    ],
+    [
+      "Gandalf",
+      "Lord of the Rings",
+      [7, 2, 3, 10],
+      "Arrives precisely when he means to. Says the hard thing.",
     ],
   ].map(([name, from, shape, why]) => ({
     name,
