@@ -7,6 +7,8 @@ window.startQuizStats = function (answers, signals) {
   )
     return;
   let state, started, finished, last, queued;
+  // A closed-set work field from /api/work, kept across replays. Never the typed text.
+  let field = null;
   function reset() {
     started = Date.now();
     finished = last = null;
@@ -39,6 +41,7 @@ window.startQuizStats = function (answers, signals) {
         undos: Math.min(999, signals.undos),
         nudges: Math.min(999, signals.nudged),
         median: Math.min(86400000, times[Math.floor(times.length / 2)] || 0),
+        ...(field ? { field } : {}),
       });
       if (last === body) return;
       last = body;
@@ -102,6 +105,12 @@ window.startQuizStats = function (answers, signals) {
       // The optional GitHub comparison stays outside quiz analytics.
       if (page >= 5) return;
       state[kind] |= 1 << page;
+      clearTimeout(queued);
+      queued = setTimeout(send, 200);
+    },
+    field(value) {
+      if (!/^[a-z]{2,20}$/.test(value) || value === field) return;
+      field = value;
       clearTimeout(queued);
       queued = setTimeout(send, 200);
     },

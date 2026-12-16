@@ -21,20 +21,33 @@ CREATE TABLE IF NOT EXISTS quiz.runs (
   fault boolean NOT NULL
 );
 REVOKE ALL ON quiz.runs FROM PUBLIC;
--- The runtime only needs EXECUTE on this function and USAGE on quiz.
-CREATE OR REPLACE FUNCTION quiz.record_run(uuid,integer,smallint,smallint,integer,jsonb,
-  smallint,smallint,text,text,jsonb,boolean,smallint,smallint,boolean,boolean)
+-- Nullable for older clients, unavailable reads and visits before the work question.
+ALTER TABLE quiz.runs ADD COLUMN IF NOT EXISTS field text CHECK (field IN
+  ('engineering','product','design','data','sales','marketing','operations','finance',
+   'legal','people','support','founder','investor','student','other','declined'));
+
+-- The new writer accepts only the closed category. No free text or generated copy.
+CREATE OR REPLACE FUNCTION quiz.record_run_with_field(uuid,integer,smallint,smallint,integer,jsonb,
+  smallint,smallint,text,text,jsonb,boolean,smallint,smallint,boolean,boolean,text)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 INSERT INTO quiz.runs AS r
-(id,revision,version,depth,seconds,answers,undos,nudges,verdict,runner,scores,revealed,saved,shared,replayed,fault)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+(id,revision,version,depth,seconds,answers,undos,nudges,verdict,runner,scores,revealed,saved,shared,replayed,fault,field)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
 ON CONFLICT (id) DO UPDATE SET
 revision=excluded.revision, depth=excluded.depth, seconds=excluded.seconds,
 answers=excluded.answers, undos=excluded.undos, nudges=excluded.nudges,
 verdict=excluded.verdict, runner=excluded.runner, scores=excluded.scores,
 revealed=excluded.revealed, saved=excluded.saved, shared=excluded.shared,
-replayed=excluded.replayed, fault=excluded.fault
+replayed=excluded.replayed, fault=excluded.fault, field=coalesce(excluded.field,r.field)
 WHERE r.revision<excluded.revision AND r.version=excluded.version;
+$$;
+REVOKE ALL ON FUNCTION quiz.record_run_with_field FROM PUBLIC;
+
+-- Preserve the original function and its grants for outstanding requests and rollback.
+CREATE OR REPLACE FUNCTION quiz.record_run(uuid,integer,smallint,smallint,integer,jsonb,
+  smallint,smallint,text,text,jsonb,boolean,smallint,smallint,boolean,boolean)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+SELECT quiz.record_run_with_field($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NULL);
 $$;
 REVOKE ALL ON FUNCTION quiz.record_run FROM PUBLIC;
 
@@ -78,3 +91,8 @@ WHERE revealed GROUP BY 1,2;
 CREATE OR REPLACE VIEW quiz.progress AS
 SELECT version, depth AS last_round_completed, count(*) AS plays
 FROM quiz.runs GROUP BY 1,2;
+
+CREATE OR REPLACE VIEW quiz.work_results AS
+SELECT version, field, verdict, count(*) AS plays
+FROM quiz.runs WHERE verdict IS NOT NULL AND field IS NOT NULL
+GROUP BY 1,2,3;

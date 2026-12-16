@@ -40,6 +40,10 @@ The production POST endpoint uses the deployment's Vercel OIDC token with AI Gat
 
 Apply github-limit.sql with db:init and grant the function below. A missing grant, absent token or exhausted limit leaves the quiz usable with counts only. The app does not log payloads. The gateway and model providers process the filtered sample according to their own policies.
 
+## Optional work roast
+
+Players can type what they do at work in Monday's chat. The production endpoint `/api/work` sends that text, and nothing else from the quiz, to one AI Gateway call to Claude Sonnet 5.5 with reasoning off. It returns a short label, a closed-set field, a roast per job, one chat line and one headline. Each call reserves one of 15,000 attempts per UTC month (about $87 at Claude Sonnet 5.5 rates) plus six per network address per ten minutes in quiz.work_budget, the same way as the GitHub limit. The server strips common contact details before inference. Quiz analytics store only the allowed job category or `declined` for a skip, never the answer or generated jokes. Missing reads stay null. The `work_results` view counts completed plays by version, category and verdict. Gateway and model provider policies apply to the processed line. Apply work-limit.sql with db:init and grant the function below. Without it, players who type a job just get the regular cards.
+
 ## Configuration
 
 Use a direct owner URL for DATABASE_URL_UNPOOLED and a pooled reporting URL for DATABASE_URL locally. Run `npm run db:init` once to apply the idempotent schema. Run tests with `npm test`. They use local embedded Postgres and never write to the hosted database.
@@ -49,7 +53,9 @@ The production app uses a separate pooled login with just the following grants. 
 ```sql
 GRANT USAGE ON SCHEMA quiz TO quiz_writer;
 GRANT EXECUTE ON FUNCTION quiz.record_run TO quiz_writer;
+GRANT EXECUTE ON FUNCTION quiz.record_run_with_field TO quiz_writer;
 GRANT EXECUTE ON FUNCTION quiz.reserve_github_read(text) TO quiz_writer;
+GRANT EXECUTE ON FUNCTION quiz.reserve_work_read(text) TO quiz_writer;
 ```
 
 Set the writer's pooled DATABASE_URL as a sensitive Production variable on Vercel. Use the repository root and the checked-in build configuration. Redeploy to pick up configuration changes. The browser receives only the same-origin POST path. No read endpoint is published.

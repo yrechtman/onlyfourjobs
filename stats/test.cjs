@@ -48,6 +48,9 @@ test("Only possible choices, durations and launch counts reach SQL", () => {
   for (const patch of [
     { v: 2 },
     { seconds: -1 },
+    { field: "personal@example.com" },
+    { field: ["sales"] },
+    { field: null },
     { median: Infinity },
     { id: "x" },
     { shared: 32 },
@@ -116,6 +119,19 @@ test("Real Postgres reports stay accurate after duplicate or reordered writes", 
   assert.equal((await report("results")).length, 1);
   assert.equal(+(await report("cards")).find((c) => c.card === 2).shares, 1);
   assert.equal((await report("progress")).length, 2);
+  // Only allowlisted fields reach the report. An older revision cannot change one.
+  const withField = { ...complete(), saved: 0, shared: 0, field: "sales" };
+  for (const s of [withField, { ...withField, seq: 3, field: "legal" },
+    { ...complete(), field: "declined" }]) await db.query(insert, snapshot(s));
+  const fields = await report("work_results");
+  assert.deepEqual(fields.map((row) => row.field).sort(), ["declined", "sales"]);
+  assert.ok(fields.every((row) => +row.plays === 1 && row.verdict === snapshot(done)[8]));
+  const bad = snapshot(complete());
+  bad[16] = "arbitrary text";
+  await assert.rejects(db.query(insert, bad), { code: "23514" });
+  const old = snapshot({ ...withField, seq: 5 }).slice(0, 16);
+  await db.query(insert.replace("_with_field", "").replace(",$17", ""), old);
+  assert.equal((await report("work_results")).length, 2);
   // Match was inserted in v3. The original deck ended at card four.
   const current = snapshot({ ...complete(), saved: 16, shared: 8 });
   await db.query(insert, current);
@@ -846,4 +862,117 @@ test("X endpoint requires consent, production and a successful reservation befor
   calls = [];
   assert.equal(await post({ handle: "down" }), 503);
   assert.deepEqual(calls, ["reserve", "X", "pause"]);
+});
+
+const workModel = require("./work-model.cjs");
+const workHandler = require("../api/work.js");
+const workOutput = {
+  field: "sales",
+  label: "Enterprise Sales",
+  roasts: {
+    slop: "You demo features the roadmap hasn't heard of yet.",
+    sre: "Your CRM has fewer duplicates than the product has bugs.",
+    adult: "You've talked three deals out of closing because the customer wasn't ready.",
+    hot: "Procurement sends you a holiday card.",
+    smooth: "Your pipeline is balanced, which means nothing is closing.",
+  },
+  chat: "who let sales demo the build that doesn't exist yet",
+  headline: "Local Rep Sells Feature Before Standup Ends",
+};
+test("Work input is one short plain line, and the endpoint refuses everything else", async () => {
+  assert.equal(workModel.input({ text: "  Enterprise   sales " }), "Enterprise sales");
+  for (const contact of ["a@example.com", "@handle", "+1 (212) 555-1234",
+    "https://example.org/job", "example.net/jobs", "＠account"]) {
+    assert.equal(workModel.input({ text: contact }), null);
+    assert.equal(workModel.input({ text: "Sales " + contact }), "Sales");
+  }
+  for (const body of [
+    null,
+    {},
+    { text: "" },
+    { text: "   " },
+    { text: 5 },
+    { text: "x".repeat(81) },
+    { text: "one\ntwo" },
+    { text: "sales", quiz: "hot" },
+  ])
+    assert.equal(workModel.input(body), null);
+  const headers = {
+    "sec-fetch-site": "same-origin",
+    origin: "https://onlyfourjobs.com",
+    "content-type": "application/json",
+  };
+  for (const [options, expected] of [
+    [{ method: "GET" }, 405],
+    [{ headers: { ...headers, origin: "https://elsewhere.example" } }, 403],
+    [{ headers: { ...headers, "sec-fetch-site": "cross-site" } }, 403],
+    [{ headers: { ...headers, "content-type": "text/plain" } }, 415],
+    [{ body: { text: "" } }, 400],
+    [{ body: "{" }, 400],
+    [{ body: { text: "x".repeat(600) } }, 413],
+    // Outside production nothing reaches the model.
+    [{}, 503],
+  ]) {
+    const res = { setHeader() {}, end() {} };
+    await workHandler(
+      { method: "POST", headers, body: { text: "sales" }, ...options },
+      res,
+    );
+    assert.equal(res.statusCode, expected);
+  }
+});
+test("Work reads keep a closed field and drop long, linked or missing lines", async (t) => {
+  assert.deepEqual(workModel.check(workOutput), workOutput);
+  for (const patch of [
+    { field: "astronaut" },
+    { label: "x".repeat(25) },
+    { label: "" },
+    { chat: "see https://example.com" },
+    { headline: "Ask @someone" },
+    { chat: "go to example.org" },
+    { chat: "call 212-555-1234" },
+    { roasts: { ...workOutput.roasts, smooth: undefined } },
+    { roasts: { ...workOutput.roasts, hot: "x".repeat(141) } },
+    { headline: "x".repeat(101) },
+  ])
+    assert.equal(workModel.check({ ...workOutput, ...patch }), null);
+  let sent;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    sent = JSON.parse(options.body);
+    return Response.json({
+      choices: [{ message: { content: JSON.stringify(workOutput) } }],
+    });
+  });
+  const safe = workModel.input({ text: "Enterprise sales me@example.com" });
+  const read = await workModel.analyze(safe, "test");
+  assert.equal(sent.store, false);
+  assert.equal(read.label, "Enterprise Sales");
+  // The model sees the typed line and nothing from the quiz.
+  assert.deepEqual(JSON.parse(sent.messages[1].content), {
+    work: "Enterprise sales",
+  });
+  assert.equal(sent.response_format.json_schema.strict, true);
+  // Hidden reasoning can use up the budget and return nothing.
+  assert.deepEqual(sent.reasoning, { enabled: false });
+  assert.equal(sent.model, "anthropic/claude-sonnet-5.5");
+});
+test("Work limits reserve before use and stop at the network and monthly caps", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("CREATE SCHEMA quiz");
+  const sql = fs.readFileSync(__dirname + "/work-limit.sql", "utf8");
+  await db.exec(sql);
+  await db.exec(sql);
+  const allowed = async (bucket) =>
+    (await db.query("SELECT quiz.reserve_work_read($1) AS ok", [bucket]))
+      .rows[0].ok;
+  const key = "c".repeat(32);
+  assert.equal(await allowed("invalid"), false);
+  for (let i = 0; i < 6; i++) assert.equal(await allowed(key), true);
+  assert.equal(await allowed(key), false);
+  await db.exec(
+    "UPDATE quiz.work_budget SET attempts=14999 WHERE bucket='month'",
+  );
+  assert.equal(await allowed("d".repeat(32)), true);
+  assert.equal(await allowed("e".repeat(32)), false);
 });

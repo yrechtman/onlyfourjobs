@@ -18,6 +18,8 @@ For hosting, serve **`dist/web/`** as the site root. The build also writes `favi
 
 **The intro** comes before Monday. It lists the four jobs with a line each from the post, links the post and @yrechtman, and has an optional GitHub field next to Start. Replay skips it.
 
+**What you do** comes next, in the hosted quiz only. Jo asks in the group chat. Typing an answer sends that one line to `/api/work`, which returns an AI read: a short label like "Enterprise Sales", a closed-set field for stats, a roast for each job, a line for Jo at 6 pm and a brief in The Launch Wire. Cards 2 and 5 add the label to your job, and the roast replaces the experiment on the blind-spot card. The experiment then moves to **Why this result?**. The server strips common contact details before inference. Quiz stats keep only a job category or the skip choice, never the text or roast. "i'd rather not say" gets hand-written Classified jokes without an AI request. If the AI is unavailable, the results are the regular ones. Replay keeps your answer. Scoring never uses it.
+
 **Optional GitHub comparison** works from the intro, the first question and results. A username or profile URL unlocks a sixth card. The solid shape is the quiz and the dashed one is GitHub. Each is relative to its own strongest score. Open **See evidence** to inspect the two readings and follow the source links. Replay clears the comparison. A handle does not verify ownership.
 
 - **What you work on** comes from up to 14 authored commits on default branches and six authored issues or PRs from the previous 90 days. The browser sends filtered titles, relative timing, numbered projects and public activity counts. Gemini 2.5 Flash-Lite assesses the titles alone and picks two from that list to support its read.

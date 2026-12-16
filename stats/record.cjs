@@ -1,4 +1,5 @@
 const game = require("../prototype/game.js");
+const { fields } = require("./work-model.cjs");
 const int = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
 const role = (id) => game.ids.includes(id);
 const uuid =
@@ -9,6 +10,7 @@ function snapshot(s) {
   if (
     !s ||
     s.v !== 3 ||
+    (s.field !== undefined && s.field !== "declined" && !fields.includes(s.field)) ||
     typeof s.id !== "string" ||
     !uuid.test(s.id) ||
     !int(s.seq, 1000000) ||
@@ -88,7 +90,8 @@ function snapshot(s) {
     s.shared,
     s.replay,
     s.fault,
+    s.field ?? null,
   ];
 }
-const insert = `SELECT quiz.record_run($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`;
+const insert = `SELECT quiz.record_run_with_field($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`;
 module.exports = { snapshot, insert };
