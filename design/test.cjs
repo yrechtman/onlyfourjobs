@@ -412,10 +412,8 @@ test("The headline reads the week, the roast follows the review and Smooth stays
   assert.equal(game.result(balanced).blind, "Pick one.");
 });
 
-function quiz(reduce = true) {
-  const { document, window } = parseHTML(
-    fs.readFileSync("dist/quiz.html", "utf8"),
-  );
+function quiz(reduce = true, file = "dist/quiz.html") {
+  const { document, window } = parseHTML(fs.readFileSync(file, "utf8"));
   window.matchMedia = () => ({ matches: reduce });
   const timers = new Map();
   let serial = 0;
@@ -442,12 +440,16 @@ function quiz(reduce = true) {
     { measureText: (s) => ({ width: s.length * 40 }) },
     { get: (obj, k) => obj[k] || (() => {}) },
   );
+  let encodes = 0;
   const create = document.createElement.bind(document);
   document.createElement = (tag) => {
     const el = create(tag);
     if (tag === "canvas") {
       el.getContext = () => drawing;
-      el.toDataURL = () => "data:image/png;base64,AA==";
+      el.toDataURL = () => {
+        encodes++;
+        return "data:image/png;base64,AA==";
+      };
     }
     return el;
   };
@@ -456,11 +458,12 @@ function quiz(reduce = true) {
     document,
     navigator: {},
     Date: FakeDate,
+    Image: window.Image,
   });
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
   const click = (i) => $("#scene").querySelectorAll("button")[i].click();
-  return { $, $$, click, timers, tick };
+  return { $, $$, click, timers, tick, encodes: () => encodes };
 }
 test("Chat nudges never answer and stop on navigation", () => {
   const { $, click, timers, tick } = quiz(false);
@@ -572,4 +575,51 @@ test("The exported quiz runs offline with embedded styles and type", () => {
   assert.doesNotMatch(html, /<link rel="stylesheet"|<script src=/);
   assert.match(html, /data:font\/woff2;base64,/);
   assert.match(html, /data:image\/png;base64,/);
+});
+
+test("Hosted mobile quiz stays within 250 KiB including all fonts and four portrait previews", () => {
+  const html = fs.readFileSync("dist/web/index.html", "utf8");
+  assert.doesNotMatch(html, /data:(image|font)\/[^;]+;base64,/);
+  const assets = [...new Set(html.match(/assets\/[\w-]+\.(webp|woff2|png)/g))];
+  assert.equal(assets.filter((f) => f.endsWith(".woff2")).length, 5);
+  assert.equal(assets.filter((f) => f.endsWith(".png")).length, 5);
+  assert.equal(assets.filter((f) => f.endsWith(".webp")).length, 10);
+  let bytes = require("node:zlib").gzipSync(html).length;
+  for (const url of assets) {
+    const data = fs.readFileSync("dist/web/" + url);
+    assert.match(url, /-[a-f0-9]{12}\./);
+    if (
+      url.endsWith(".woff2") ||
+      (url.includes("-360-") && !url.includes("smooth-"))
+    )
+      bytes += data.length;
+    if (url.endsWith(".png")) {
+      const original = url
+        .slice("assets/".length)
+        .replace(/-[a-f0-9]{12}\.png$/, ".png");
+      assert.ok(data.equals(fs.readFileSync("dist/jobs/" + original)));
+    }
+  }
+  assert.ok(
+    bytes <= 250 * 1024,
+    "Mobile resources reached " + bytes + " bytes",
+  );
+});
+
+test("Hosted preview defers card encoding, caches swipes and downloads the original PNG", () => {
+  const { $, $$, click, tick, encodes } = quiz(true, "dist/web/index.html");
+  const portraits = $$("#cast img");
+  assert.equal(portraits.length, 4);
+  for (const img of portraits) assert.match(img.src, /-360-.*\.webp$/);
+  for (let i = 0; i < 18; i++) click(0);
+  tick(15000);
+  click(0);
+  click(0);
+  assert.equal(encodes(), 0);
+  assert.match($(".card").src, /-1080-.*\.webp$/);
+  assert.match($(".actions a").href, /\.png$/);
+  for (let i = 0; i < 8; i++) $('[aria-label="Next card"]').click();
+  assert.equal(encodes(), 3);
+  $("#note button").click();
+  assert.equal($("#count").textContent, "01 / 14");
 });
