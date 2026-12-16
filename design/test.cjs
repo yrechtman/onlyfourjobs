@@ -475,7 +475,8 @@ test("The headline reads the week, the roast follows the review and Smooth stays
   assert.equal(game.result(balanced).blind, "Pick one.");
 });
 
-function quiz(reduce = true, file = "dist/quiz.html", globals = {}) {
+function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
+  const { keepIntro, ...globals } = options;
   const { document, window } = parseHTML(fs.readFileSync(file, "utf8"));
   window.matchMedia = () => ({ matches: reduce });
   const timers = new Map();
@@ -542,7 +543,13 @@ function quiz(reduce = true, file = "dist/quiz.html", globals = {}) {
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
   const click = (i) => $("#scene").querySelectorAll("button")[i].click();
-  return { $, $$, click, timers, tick, encodes: () => encodes };
+  const start = (name = "") => {
+    const field = $("#intro-github");
+    if (field) field.value = name;
+    $("#scene.intro form").onsubmit({ preventDefault() {} });
+  };
+  if (!keepIntro) start();
+  return { $, $$, click, start, timers, tick, window, document, encodes: () => encodes };
 }
 test("The launch email edits in place, and Send or the timer ends it", () => {
   const { $, $$, click, tick } = quiz();
@@ -1029,36 +1036,101 @@ test("Only selected title lines leave the browser and a failed model preserves t
   assert.equal((await load()).id, "slop");
 });
 
-test("Adding, editing and removing GitHub always targets the last card", async () => {
-  const mockFetch = async (url) => {
-    if (url.includes("/events/public"))
-      return Response.json(activity("PushEvent"));
-    if (url.includes("/search/commits"))
-      return Response.json({
-        items: [0, 1, 2].map((i) => ({
-          commit: {
-            author: { date: "1970-01-01T00:00:00Z" },
-            message: "Fix regression " + i,
-          },
-          author: { login: "octocat" },
-          html_url:
-            "https://github.com/octocat/example/commit/" + String(i).repeat(40),
-        })),
-      });
-    if (url.includes("/search/issues")) return Response.json({ items: [] });
-    if (url === "/api/github")
-      return Response.json({
-        id: "sre",
-        subject: "sre",
-        points: { hot: 0, slop: 3, sre: 7, adult: 1 },
-        headline: "You put out the fire.",
-        reason: "You fixed the import.",
-        first: 0,
-        second: 1,
-      });
-    throw Error("Unexpected request");
+async function githubFetch(url) {
+  if (url.includes("/events/public"))
+    return Response.json(activity("PushEvent"));
+  if (url.includes("/search/commits"))
+    return Response.json({
+      items: [0, 1, 2].map((i) => ({
+        commit: {
+          author: { date: "1970-01-01T00:00:00Z" },
+          message: "Fix regression " + i,
+        },
+        author: { login: "octocat" },
+        html_url:
+          "https://github.com/octocat/example/commit/" + String(i).repeat(40),
+      })),
+    });
+  if (url.includes("/search/issues")) return Response.json({ items: [] });
+  if (url === "/api/github")
+    return Response.json({
+      id: "sre",
+      subject: "sre",
+      points: { hot: 0, slop: 3, sre: 7, adult: 1 },
+      headline: "You put out the fire.",
+      reason: "You fixed the import.",
+      first: 0,
+      second: 1,
+    });
+  throw Error("Unexpected request");
+}
+
+test("The intro explains the premise, credits the post and offers GitHub", async () => {
+  const { $, $$, start } = quiz(true, "dist/web/index.html", {
+    fetch: githubFetch,
+    keepIntro: true,
+  });
+  assert.match($("#scene.intro h2").textContent, /four jobs/i);
+  assert.deepEqual(
+    $$(".jobs b").map((b) => b.textContent),
+    ["Slop Cannon", "SRE", "Adult", "Hot Person"],
+  );
+  const links = $$(".pitch a").map((a) => a.href);
+  assert.ok(links.includes("https://99d.substack.com/p/there-will-only-be-four-jobs"));
+  assert.ok(links.includes("https://x.com/yrechtman"));
+  // A bad handle stays on the intro with an error.
+  start("not a handle!!");
+  assert.ok($("#scene.intro"));
+  assert.match($(".intro-github .gh-error").textContent, /handle/);
+  // A good one starts the quiz and the GitHub lookup together.
+  start("github.com/octocat");
+  assert.ok($("#scene.chat"));
+  assert.equal($("#github-start").textContent, "Checking GitHub…");
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  assert.equal($("#github-start").textContent, "@octocat");
+});
+
+test("Enter on a focused link keeps its native action and starts nothing", () => {
+  let lookups = 0;
+  const fetch = () => {
+    lookups++;
+    return new Promise(() => {});
   };
-  const { $, $$, click, tick } = quiz(true, "dist/web/index.html", { fetch: mockFetch });
+  const { $, window, document } = quiz(true, "dist/web/index.html", {
+    fetch,
+    keepIntro: true,
+  });
+  $("#intro-github").value = "octocat";
+  const press = (el, key) => {
+    const e = new window.Event("keydown", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "key", { value: key });
+    el.dispatchEvent(e);
+    return e;
+  };
+  for (const link of document.querySelectorAll(".pitch a")) {
+    const e = press(link, "Enter");
+    assert.equal(e.defaultPrevented, false);
+    assert.ok($("#scene.intro"));
+  }
+  // Digits typed into the field are not answers either.
+  press($("#intro-github"), "1");
+  assert.ok($("#scene.intro"));
+  assert.equal(lookups, 0);
+  // Enter with nothing focused still starts, and takes the handle along.
+  press(document.body, "Enter");
+  assert.ok($("#scene.chat"));
+  assert.equal(lookups > 0, true);
+});
+
+test("Skipping GitHub on the intro starts Monday with the usual link", () => {
+  const { $, start } = quiz(true, "dist/web/index.html", { keepIntro: true });
+  start();
+  assert.ok($("#scene.chat"));
+  assert.equal($("#github-start").textContent, "＋ Add GitHub");
+});
+
+test("Adding, editing and removing GitHub always targets the last card", async () => {
+  const { $, $$, click, tick } = quiz(true, "dist/web/index.html", { fetch: githubFetch });
   for (let i = 0; i < 20; i++) click(0);
   tick(25000);
   click(0);
