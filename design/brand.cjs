@@ -1,4 +1,5 @@
-// Homepage link preview and four-pointed star icons.
+// Icons and the link preview, drawn as star plots like result card three.
+// They use the quiz's four colors, never the portraits.
 const { Resvg } = require("@resvg/resvg-js");
 const opentype = require("opentype.js");
 const fs = require("node:fs");
@@ -16,7 +17,6 @@ const font = (name, weight) =>
     ),
   );
 const anton = font("anton", 400);
-const inter = font("inter", 800);
 const night = "#141412";
 const paper = "#f8f7ef";
 // Same axis positions as card three: Slop Cannon up, SRE right, Adult down, Hot Person left.
@@ -28,10 +28,12 @@ const axes = [
 ];
 
 // Outlined type renders the same on every device and in every unfurler.
-function words(str, face, x, y, size) {
-  const left = x - face.getAdvanceWidth(str, size, { kerning: true }) / 2;
+function words(str, face, x, y, size, fill, align = "left") {
+  const width = face.getAdvanceWidth(str, size, { kerning: true });
+  const left =
+    align === "center" ? x - width / 2 : align === "right" ? x - width : x;
   const d = face.getPath(str, left, y, size, { kerning: true }).toPathData(2);
-  return `<path d="${d}" fill="${paper}"/>`;
+  return `<path d="${d}" fill="${fill}"/>`;
 }
 const svg = (w, h, body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
@@ -67,25 +69,44 @@ function icon(size, radius) {
   );
 }
 
-// Keep the headline and question in the center 630 × 630 for square crops.
-// Each poster has two faces. Choose the crop that faces inward.
+// 1200 × 630: a single star plot with large labels for compact link previews.
 function preview() {
-  function portrait(id, x, y, align, width = 285) {
-    const file = path.join(__dirname, "art", jobs[id].art + ".png");
-    const data = fs.readFileSync(file, "base64");
-    return `<image x="${x}" y="${y}" width="${width}" height="315" preserveAspectRatio="${align}YMid slice" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/png;base64,${data}"/>`;
-  }
+  const W = 1200,
+    H = 630,
+    cx = 600,
+    cy = 315,
+    rx = 272,
+    ry = 205;
+  const at = ([, dx, dy], k) => [cx + dx * rx * k, cy + dy * ry * k];
+  let plot = "";
+  for (let j = 1; j <= 4; j++)
+    plot += poly(
+      axes.map((a) => at(a, j / 4)),
+      `fill="none" stroke="${j === 4 ? "#787875" : "#3a3a37"}" stroke-width="${j === 4 ? 3 : 2}"`,
+    );
+  plot += `<path d="M${cx - rx} ${cy}H${cx + rx}M${cx} ${cy - ry}V${cy + ry}" stroke="#5a5955" stroke-width="2"/>`;
+  // Four players, each spiking toward a different job.
+  const shapes = [
+    [0.95, 0.35, 0.2, 0.45],
+    [0.3, 0.9, 0.5, 0.25],
+    [0.25, 0.45, 0.95, 0.4],
+    [0.55, 0.2, 0.35, 0.9],
+  ];
+  shapes.forEach((ks, i) => {
+    plot += poly(
+      axes.map((a, j) => at(a, ks[j])),
+      `fill="${axes[i][3]}" fill-opacity="0.32" stroke="${axes[i][3]}" stroke-width="5" stroke-linejoin="round"`,
+    );
+  });
+  plot += words("SLOP CANNON", anton, cx, cy - ry - 21, 65, axes[0][3], "center");
+  plot += words("SRE", anton, cx + rx + 36, cy + 47, 110, axes[1][3]);
+  plot += words("ADULT", anton, cx, cy + ry + 76, 65, axes[2][3], "center");
+  plot += words("HOT", anton, cx - rx - 36, cy - 6, 75, axes[3][3], "right");
+  plot += words("PERSON", anton, cx - rx - 36, cy + 70, 75, axes[3][3], "right");
   return svg(
-    1200,
-    630,
-    `<rect width="1200" height="630" fill="${night}"/>` +
-      portrait("hot-person", -23, 0, "xMin", 308) +
-      portrait("adult", 0, 315, "xMin") +
-      portrait("slop-cannon", 915, 0, "xMax") +
-      portrait("sre", 915, 315, "xMin") +
-      words("ONLY FOUR", anton, 600, 183, 134) +
-      words("JOBS", anton, 600, 449, 274) +
-      words("Which one are you?", inter, 600, 556, 51),
+    W,
+    H,
+    `<rect width="${W}" height="${H}" fill="${night}"/>` + plot,
   );
 }
 
@@ -96,7 +117,7 @@ function squarePreview() {
     600,
     `<rect width="600" height="600" fill="${night}"/>` +
       star(300, 223, 172, 82) +
-      words("ONLY FOUR JOBS", anton, 300, 532, 86),
+      words("ONLY FOUR JOBS", anton, 300, 532, 86, paper, "center"),
   );
 }
 
