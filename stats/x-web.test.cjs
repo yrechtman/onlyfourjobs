@@ -130,3 +130,155 @@ test("X consent selects the matching sample size and reader, even in an older ta
     assert.equal(res.body?.version, limit === 25 ? 2 : undefined);
   }
 });
+
+test("X sends only numbered text and keeps a single taste signal separate from the job", async () => {
+  const { extractSignals } = require("./x-signals.cjs");
+  const { samplePosts } = require("./x-read.cjs");
+  const posts = xPosts([
+    "last page of the report",
+    "the appendix explains the chart",
+    "thats great",
+    "run this today",
+    "LAST page of the report.",
+  ]);
+  posts[1].referenced_tweets = [{ type: "quoted" }];
+  posts[2].in_reply_to_user_id = "12";
+  posts[3].in_reply_to_user_id = "42";
+  const { items } = samplePosts(posts, "42", 25);
+  const axes = { hot: 3, slop: 4, sre: 4, adult: 1 };
+  const rubric = {
+    shipping: 4,
+    explaining: 3,
+    community: 0,
+    judgment: 1,
+    tooling: 2,
+  };
+  let output = {
+    pick: "unclear",
+    receipts: [],
+    instinct: "",
+    ambiguity: "",
+    axes,
+    rubric,
+    editorialPicks: [{ post: 1, strength: "hint" }],
+  };
+  let calls = 0;
+  const read = () =>
+    extractSignals(items, "fake", async (_, opts) => {
+      calls++;
+      const body = JSON.parse(opts.body);
+      assert.equal(body.store, false);
+      assert.equal(body.providerOptions.gateway.zeroDataRetention, true);
+      assert.equal(body.temperature, 0);
+      assert.deepEqual(
+        Object.keys(body.response_format.json_schema.schema.properties),
+        ["axes", "rubric", "editorialPicks"],
+      );
+      assert.deepEqual(
+        JSON.parse(body.messages[1].content),
+        items.map(({ post, text }) => ({ post, text })),
+      );
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify(output) } }],
+      });
+    });
+  const partial = await read();
+  assert.equal(calls, 1);
+  assert.equal(partial.id, undefined);
+  assert.equal(await extractSignals(items.slice(0, 4), "fake"), null);
+  assert.deepEqual(partial, {
+    version: "x-signals-v1",
+    axes,
+    rubric,
+    taste: 1,
+    counts: { total: 5, originals: 2, replies: 1, threads: 1, quotes: 1 },
+  });
+  assert.doesNotMatch(
+    JSON.stringify(partial),
+    /appendix|selection|example|report/,
+  );
+  output = {
+    ...output,
+    pick: "sre",
+    instinct: "You check how each number was calculated.",
+    receipts: [
+      { post: 1, observation: "You check the table at the end." },
+      { post: 2, observation: "You look for the source of the graph." },
+    ],
+  };
+  const hint = { post: 1, strength: "hint" },
+    clear = { post: 2, strength: "clear" };
+  for (const [selections, expected] of [
+    [[], 0],
+    [[clear], 2],
+    [[hint, { ...clear, strength: "hint" }], 2],
+    [[hint, clear], 3],
+    [[hint, hint], null],
+    [[hint, { post: 5, strength: "clear" }], null],
+    [[{ post: 6, strength: "hint" }], null],
+    [[{ post: 1, strength: "bogus" }], null],
+  ]) {
+    output.editorialPicks = selections;
+    const r = await read();
+    assert.equal(r.taste, expected);
+    assert.equal(r.id, undefined);
+  }
+  for (const invalid of [
+    { hot: 11 },
+    { adult: -1 },
+    { sre: "8" },
+    { slop: 3.1 },
+    { other: 4 },
+  ]) {
+    output.axes = { ...axes, ...invalid };
+    const r = await read();
+    assert.equal(r, null);
+  }
+  output.axes = axes;
+  output.rubric = { ...rubric, tooling: null };
+  assert.equal(await read(), null);
+});
+
+test("Calibration fixture contains anonymous signal vectors only", () => {
+  const fixture = require("./x-signals.fixture.json");
+  assert.equal(Object.keys(fixture).length, 15);
+  for (const [key, row] of Object.entries(fixture)) {
+    assert.match(key, /^sample-\d{2}$/);
+    assert.deepEqual(Object.keys(row), [
+      "version",
+      "counts",
+      "axes",
+      "rubric",
+      "taste",
+    ]);
+    assert.equal(row.version, "x-signals-v1");
+    const { total, originals, replies, threads, quotes } = row.counts;
+    assert.deepEqual(Object.keys(row.counts), [
+      "total",
+      "originals",
+      "replies",
+      "threads",
+      "quotes",
+    ]);
+    assert.ok(
+      Object.values(row.counts).every(
+        (n) => Number.isInteger(n) && n >= 0 && n <= 25,
+      ),
+    );
+    assert.equal(total, originals + replies + threads + quotes);
+    assert.deepEqual(Object.keys(row.axes), ["hot", "slop", "sre", "adult"]);
+    assert.deepEqual(Object.keys(row.rubric), [
+      "shipping",
+      "explaining",
+      "community",
+      "judgment",
+      "tooling",
+    ]);
+    assert.ok(
+      [...Object.values(row.axes), ...Object.values(row.rubric)].every(
+        (n) => Number.isInteger(n) && n >= 0 && n <= 10,
+      ),
+    );
+    assert.ok([0, 1, 2, 3].includes(row.taste));
+  }
+});

@@ -53,3 +53,28 @@ One order alone produced two examples for one profile newest first and zero olde
 **Controls** — `node stats/calibrate-taste.cjs` exercises seven synthetic cases in both directions. The first pass failed the invention and repeated-event cases. Adding an independent audit of the nominated texts passed all seven pairs. A repeated event can still yield different citations in each order. It must never earn two examples.
 
 **Evaluation budget** — 15 operator lookups, zero player reservations. Using the previous experiment's rate assumptions, 15 user reads and 367 returned posts would be $1.985 before repeat-read discounts. The gateway reported $0.29165 for the profile assessments. Excludes synthetic cases, hosting and taxes. No profile labels, handles, examples or post IDs in this log.
+
+## Graded taste
+
+**16 December 2026 · Decision** — Use a small, independent curation signal in the integration experiments. Leave the existing X card reader alone. Putting both jobs in the same prompt changed the card on 4 of 15 profiles, including two where the model found zero editorial evidence. Treat the strength as a clue for the combined prompt. Never turn it into a fixed adjustment, a required threshold or a fifth role.
+
+**Synthetic development loop** — GPT-4.1, temperature zero, 36 timelines in both directions. Each includes an answer key for editorial selections. A pass requires valid source positions, no unrelated citations and the correct tier (none, one example, or recurring with a reason). The first four prompts also attempted the standalone card. Grounded means the named job and supporting examples match, or the reader intentionally abstains on a divided or sparse case. A copy rejection on an expected abstention does not pass grounding.
+
+| Prompt change | Instruction hash | Job matches | Grounded | Taste | Errors |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Ask for selections beside the card evidence | 52e87fffdcf3 | 63 | 62 | 25 | 0 |
+| Distinguish choosing a find from choosing an action | ab970dbb6d3c | 66 | 63 | 69 | 0 |
+| Separate finding, inventing and aesthetic interpretation | aae7b98be972 | 69 | 62 | 71 | 0 |
+| Force two citations and explicit abstention rules | 2d7706dc918b | 65 | 63 | 71 | 1 |
+| Drop the card, ask for numbers and selections only | e706d50808df | — | — | 14 | 1 |
+| Name the field editorialPicks and give positive and negative examples | 3256361d4c46 | — | — | 72 | 0 |
+
+Hashes are the first 12 hexadecimal characters of SHA-256 over each added instruction block, before template interpolation. The denominator is 72 per row, including timeouts. Separate reviewer calls suggested edits. We checked them against actual misses because the reviewer sometimes confused false positives and false negatives. The six runs used the same development cases. No held-out accuracy or combined-score improvement is claimed. Run `node stats/calibrate-signals.cjs` to repeat the final prompt. See [the contract](../docs/x-integration.md#numeric-x-contract-for-the-integration-agent) and [extractor](x-signals.cjs).
+
+**Public-account diagnostics** — Two bounded batches of the same 15 accounts. Each batch reused its own sample across variants. Timelines refreshed between batches, so compare versions within a batch. No raw posts, identities or feedback labels appear in the fixtures.
+
+- **Joint prompt.** The third row above tested best on job matches. On 352 usable posts, it changed 4 of 15 primary results relative to the existing reader. Its newest-first and oldest-first job calls differed on 6 accounts. We rejected this design.
+- **Isolated prompt.** The last row returned a vector on all 15 forward reads, covering 357 usable posts. Ten had no editorial evidence, three had a hint and two had a clear selection or several hints. No profile reached tier 3. Exact tiers matched on 7 of 14 completed reverse pairs. One reverse pass timed out. Ratings capture a sample, not a stable assessment. The [fixture](x-signals.fixture.json) contains only the shuffled forward vectors. Use it for integration tests, never as a labeled benchmark.
+- **Quoted context.** For each batch, up to four public quoted originals per account were fetched separately. The model saw them only as context, clearly attributed to other authors. In the isolated test, 13 pairs completed. Five showed some editorial evidence from commentary alone and ten with the original included. One account lacked usable context and one context pass timed out. More positive signals do not establish correctness. Keep extra reads out of the live path.
+
+**Budget** — Zero player reservations. Two batches of 15 operator lookups returned 362 and 367 timeline resources plus 45 quoted resources per batch. At the [published rates](https://docs.x.com/x-api/getting-started/pricing), these sum to $4.395 before repeat-read discounts. Reported gateway amounts were $0.282326 and $0.183991 for the profile experiments, excluding synthetic runs, reviewer calls and any unreported usage on timeouts. The selected forward extractor averaged about $0.00325 per profile. These are estimates, not billed amounts.
