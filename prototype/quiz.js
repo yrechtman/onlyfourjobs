@@ -638,7 +638,7 @@
     if (profile) {
       const box = add(form, "div", "intro-github");
       const title = add(box, "div", "bonus-title",
-        (xEnabled ? "Add your GitHub and X" : "Add your GitHub") +
+        (xEnabled ? "Add both" : "Add your GitHub") +
           " for best results on your truest self ");
       add(title, "span", "", "optional");
       const fields = add(box, "div", xEnabled ? "profile-fields" : "");
@@ -654,10 +654,31 @@
         input.maxLength = 120;
         return input;
       }
-      field = account("intro-github", "GitHub", "username");
+      // X first: more players have one, and the nudge then asks for GitHub.
       if (xEnabled) xField = account("intro-x", "X", "@handle");
+      field = account("intro-github", "GitHub", "username");
       error = add(box, "p", "gh-error");
       error.setAttribute("role", "alert");
+      // One filled in reads as done. Point at the other, without blocking Start.
+      if (xEnabled) {
+        const nudge = add(box, "p", "profile-nudge");
+        nudge.setAttribute("aria-live", "polite");
+        const pair = [
+          [xField, "X"],
+          [field, "GitHub"],
+        ];
+        const check = () => {
+          const empty = pair.filter(([input]) => !input.value.trim());
+          for (const [input] of pair)
+            input.parentElement.classList.toggle(
+              "nudge",
+              empty.length === 1 && empty[0][0] === input,
+            );
+          nudge.textContent =
+            empty.length === 1 ? "nice. now your " + empty[0][1] + " →" : "";
+        };
+        for (const [input] of pair) input.addEventListener("input", check);
+      }
     }
     const go = add(form, "button", "action dark", "Start →");
     go.type = "submit";
