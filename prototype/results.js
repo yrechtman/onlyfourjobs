@@ -267,7 +267,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     c.fillStyle = color;
     c.fillRect(x, y, w, h);
   }
-  function frame(bg, fg, i, label) {
+  function frame(bg, fg, i, label, labelWidth = 984) {
     ink = fg;
     rect(0, 0, 1080, 1350, bg);
     text("ONLY FOUR JOBS", 48, 80, 43);
@@ -288,11 +288,11 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     // Shrink a long label rather than squeeze it.
     let size = 38;
     c.font = "800 " + size + "px Inter";
-    while (size > 26 && c.measureText(label.toUpperCase()).width > 984) {
+    while (size > 26 && c.measureText(label.toUpperCase()).width > labelWidth) {
       size -= 2;
       c.font = "800 " + size + "px Inter";
     }
-    text(label.toUpperCase(), 48, 184, size);
+    text(label.toUpperCase(), 48, 184, size, "800 Inter", ink, labelWidth);
     rect(48, 1259, 984, 6);
     // Cards travel without links, so the credit rides on every one.
     text("onlyfourjobs.com  ·  @yrechtman", 48, 1320, 39);
@@ -307,8 +307,8 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
       "right",
     );
   }
-  function block(value, y, height, maxSize, display = false, x = 48, w = 974) {
-    const family = display ? "400 Anton" : "800 Inter";
+  function block(value, y, height, maxSize, display = false, x = 48, w = 974, weight = 800) {
+    const family = display ? "400 Anton" : weight + " Inter";
     const words = value.split(" ");
     let lines, step, size;
     for (size = maxSize; size >= 28; size -= 2) {
@@ -326,7 +326,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     }
     const top =
       y + (height - lines.length * step) / 2 + size * (display ? 0.92 : 0.85);
-    lines.forEach((s, i) => text(s, x, top + step * i, size, family));
+    lines.forEach((s, i) => text(s, x, top + step * i, size, family, ink, w));
   }
   function capture(alt) {
     return {
@@ -420,21 +420,26 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
   if (timeline && bonus.id && !bonus.points) {
     const peer = game.roles[bonus.id];
     const proof = bonus.examples.slice(0, 2);
-    frame("#141412", "#f8f7ef", xPage, "Your X read  /  " + bonus.total + " posts");
-    rect(48, 222, 984, 250, peer.color);
-    text(peer.title.toUpperCase(), 76, 430, 196, "400 Anton", peer.ink, 928);
-    block(bonus.line, 495, 282, 76);
-    proof.forEach(({ post, observation }, i) => {
-      const y = 807 + i * 185;
-      rect(48, y, 984, 3, "#686865");
-      text("POST " + post, 48, y + 61, 34, "800 Inter", "#52e3ff", 170);
-      block(observation, y + 14, 155, 46, false, 234, 798);
+    const accent = "#52e3ff";
+    frame("#141412", "#f8f7ef", xPage, "Your X read");
+    text(bonus.total + " POSTS", 1032, 184, 38, "800 Inter", "#bdbdb8", 300, "right");
+    rect(48, 222, 984, 232, peer.color);
+    text(peer.title.toUpperCase(), 76, 415, 182, "400 Anton", peer.ink, 928);
+    // Older saved reads can be much longer than the current copy brief.
+    block(bonus.line, 476, 270, 76);
+    text("WHAT GAVE YOU AWAY", 48, 810, 36, "800 Inter", accent);
+    rect(482, 795, 550, 3, "#555551");
+    proof.forEach(({ observation }, i) => {
+      const y = 835 + i * 157;
+      rect(48, y + 14, 7, 127, accent);
+      block(observation, y + 7, 143, 46, false, 84, 948, 600);
     });
-    text("QUIZ  /  " + role.title.toUpperCase(), 48, 1220, 37);
-    text(bonus.id === id ? "SAME JOB" : "DIFFERENT JOB", 1032, 1220, 35,
-      "800 Inter", "#52e3ff", 460, "right");
-    return capture("Quiz: " + role.title + ". X says " + peer.title + ". " +
-      bonus.line + " " + proof.map((e) => e.observation).join(" "));
+    rect(48, 1160, 984, 3, "#686865");
+    text(bonus.id === id ? "THE QUIZ AGREES" : "THE QUIZ SAID", 48, 1227, 37);
+    text(role.title.toUpperCase(), 1032, 1229, 49, "400 Anton", ink, 540, "right");
+    return capture("Quiz: " + role.title + ". X says " + peer.title + " across " +
+      bonus.total + " posts. " + bonus.line + " What gave you away: " +
+      proof.map((e) => e.observation).join(" "));
   }
   if (timeline && !bonus.id) {
     const { total, replies, threads, quotes } = bonus;
@@ -445,13 +450,12 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
       block(label.toUpperCase(), 212, 170, 140, true);
       const step = Math.floor(700 / entries.length);
       const tags = [];
-      entries.forEach(({ role, observation, post }, i) => {
+      entries.forEach(({ role, observation }, i) => {
         const y = 414 + i * step;
         const style = game.roles[role];
         rect(48, y, 984, step - 16, style.color);
         ink = style.ink;
         text(style.title.toUpperCase(), 80, y + 56, 42);
-        text("POST " + post, 999, y + 55, 34, "800 Inter", ink, 240, "right");
         block(observation, y + 67, step - 103, 68, false, 80, 918);
         tags.push(style.title + ". " + observation);
       });
@@ -624,8 +628,9 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
           : id === "smooth"
             ? "All four"
             : role.title + " × " + game.roles[report.runner].title,
+        bonus?.unified ? 630 : 984,
       );
-      text(bonus?.unified ? bonus.stamp : "YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", bonus?.unified ? 640 : 240, "right");
+      text(bonus?.unified ? bonus.stamp : "YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", 330, "right");
     }
     // These positions never rotate, so two people's shapes can be compared.
     const axes = [
@@ -664,7 +669,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     rect(cx - radius, cy - 1, radius * 2, 3, "#767670");
     rect(cx - 1, cy - radius, 3, radius * 2, "#767670");
     // Below-zero scores stop at the center, never on the opposite axis.
-    const max = Math.max(...Object.values(points));
+    const max = bonus?.unified ? 10 : Math.max(...Object.values(points));
     const shape = axes.map((axis) =>
       point(axis, Math.max(0, points[axis[0]]) / max),
     );
@@ -792,7 +797,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     return capture(
       (bonus?.unified ? bonus.verdict + " " + bonus.stamp + ". " : "") +
         subtype +
-        ". Relative to your strongest score. " +
+        (report.combined ? ". Combined scores. " : ". Relative to your strongest score. ") +
         axes
           .map(([key]) => game.roles[key].title + " " + points[key] + (report.combined ? " of 10" : " points"))
           .join(", ") +

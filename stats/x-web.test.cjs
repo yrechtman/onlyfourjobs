@@ -52,6 +52,15 @@ test("The 25-post X control uses two distinct safe sources and separates bad out
   assert.equal(result.examples[1].post, 25);
   assert.equal(result.points, undefined);
   assert.doesNotMatch(JSON.stringify(result), /public thought|\bexample\b/);
+  const saved = structuredClone(output);
+  output.ambiguity = "Compare that with post 3.";
+  assert.equal((await read()).ambiguity, null);
+  output.instinct = "You flag the missing variable in post #12.";
+  assert.equal((await read()).reason, "copy");
+  output.instinct = saved.instinct;
+  output.receipts[1].observation = "Tweet 25 raises the same question.";
+  assert.equal((await read()).reason, "copy");
+  output.receipts = saved.receipts;
   output.receipts[1].post = 1;
   assert.equal((await read()).reason, "copy");
   output.pick = "unclear";

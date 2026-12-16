@@ -570,6 +570,9 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
   let script = document.querySelector("script").textContent;
   if (xPilot && !script.includes("const xCompare ="))
     script = fs.readFileSync("prototype/x.js", "utf8") + "\n" + script;
+  // Exercise both modes against either hosted build. Unspecified uses the built bundle.
+  if (unified === false && script.includes("const receiptsProfile ="))
+    script = script.replace(fs.readFileSync("prototype/profile.js", "utf8"), "");
   if (unified && !script.includes("const receiptsProfile ="))
     script = fs.readFileSync("prototype/profile.js", "utf8") + "\n" + script;
   vm.runInNewContext(script, {
@@ -1484,6 +1487,7 @@ async function githubFetch(url) {
 
 test("The intro explains the premise, credits the post and offers GitHub", async () => {
   const { $, $$, start, answerWork } = quiz(true, "dist/web/index.html", {
+    unified: false,
     fetch: githubFetch,
     keepIntro: true,
   });
@@ -1495,8 +1499,8 @@ test("The intro explains the premise, credits the post and offers GitHub", async
   assert.equal(
     $(".intro-github .bonus-title").textContent,
     $("#intro-x")
-      ? "Add both for best results on your truest self optional"
-      : "Add your GitHub for best results on your truest self optional",
+      ? "Add X and GitHub optional"
+      : "Add your GitHub optional",
   );
   assert.equal($(".agent-link").getAttribute("href"), "/agent");
   // No disclaimer fine print on the intro.
@@ -1647,6 +1651,7 @@ test("The offline file never asks what you do", () => {
 
 test("Skipping GitHub on the intro starts Monday with the usual link", () => {
   const { $, start, answerWork } = quiz(true, "dist/web/index.html", {
+    unified: false,
     keepIntro: true,
   });
   const link = $("#scene.intro a.action.agent-link");
@@ -1660,6 +1665,7 @@ test("Skipping GitHub on the intro starts Monday with the usual link", () => {
 
 test("Adding, editing and removing GitHub always targets the last card", async () => {
   const { $, $$, click, tick } = quiz(true, "dist/web/index.html", {
+    unified: false,
     fetch: githubFetch,
   });
   for (let i = 0; i < 20; i++) click(0);
@@ -1729,6 +1735,7 @@ test("A repeated X lookup on the same device reuses the saved read", async () =>
     return Response.json(result);
   };
   const { $, click, tick } = quiz(true, "dist/web/index.html", {
+    unified: false,
     xPilot: true,
     fetch,
     localStorage,
@@ -1769,6 +1776,7 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
     });
   };
   const { $, $$, click, tick } = quiz(true, "dist/web/index.html", {
+    unified: false,
     xPilot: true,
     fetch,
   });
@@ -1876,6 +1884,8 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
     if (reason === "copy") assert.match(alt, /Counts only/);
     $("#why").click();
     assert.equal($$(".breakdown .decision").length, examples.length);
+    assert.doesNotMatch($(".breakdown").textContent, /post\s*#?\d/i);
+    if (examples.length) assert.match($(".breakdown").textContent, /What stood out.*Slop Cannon/);
     assert.equal($$(".breakdown .score").length, 0);
     $(".review-head button").click();
   }
@@ -1887,17 +1897,53 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   assert.equal($$(".dots button").length, 7);
 });
 
+test("X cards show concrete examples without internal sample positions", () => {
+  const render = vm.runInNewContext(
+    fs.readFileSync("prototype/results.js", "utf8") +
+      "\n(read, canvas) => renderCard({ id: 'slop' }, null, xPage, read, canvas)",
+    { game },
+  );
+  const examples = [
+    { post: 3, role: "adult", observation: "You ask who owns the deadline." },
+    { post: 11, role: "sre", observation: "You check which clock the graph uses." },
+    { post: 25, role: "hot", observation: "You explain the impact on the support team." },
+  ];
+  for (const read of [
+    { id: "hot", total: 25, line: "You know where the story loses people.", examples },
+    { id: null, total: 25, reason: "mixed", examples: examples.slice(0, 2) },
+    { id: null, total: 25, reason: "single", examples: examples.slice(0, 1) },
+  ]) {
+    const labels = [];
+    const ctx = {
+      fillRect() {},
+      measureText: (s) => ({ width: s.length * 18 }),
+      fillText: (s) => labels.push(s),
+    };
+    const canvas = { getContext: () => ctx };
+    const { alt } = render(read, canvas);
+    assert.deepEqual([canvas.width, canvas.height], [1080, 1350]);
+    for (const copy of [labels.join(" "), alt]) {
+      assert.doesNotMatch(copy, /post\s*#?\d/i);
+      assert.match(copy, /who owns the deadline/);
+      if (read.examples.length > 1) assert.match(copy, /which clock/);
+      assert.doesNotMatch(copy, /support team/);
+      if (read.id) assert.match(copy, /What gave you away/i);
+    }
+  }
+});
+
 test("Intro X opt-in validates both fields and adds a timeline without changing the quiz", async () => {
   const requests = [];
   let reply;
   const { $, $$, start, answerWork, click, tick, window } = quiz(true, "dist/web/index.html", {
+    unified: false,
     keepIntro: true, xPilot: true,
     fetch(url, opts) {
       requests.push([url, JSON.parse(opts.body)]);
       return new Promise((resolve) => { reply = resolve; });
     },
   });
-  assert.match($(".bonus-title").textContent, /^Add both for best results on your truest self/);
+  assert.match($(".bonus-title").textContent, /^Add X and GitHub/);
   // X comes first, and filling one points at the other without blocking Start.
   assert.deepEqual(
     $$(".profile-field input").map((i) => i.id),
@@ -1918,7 +1964,23 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
   type("intro-x", "");
   assert.equal($(".profile-nudge").textContent, "nice. now your X →");
   type("intro-github", "");
-  $("#intro-x").value = "x.com/example/status/12";
+  type("intro-x", "x.com/example/status/12");
+  assert.equal($(".profile-nudge").textContent, "");
+  start();
+  assert.match($(".gh-error").textContent, /X handle/);
+  type("intro-x", "example");
+  assert.equal($(".gh-error").textContent, "");
+  assert.equal($("#intro-x").hasAttribute("aria-invalid"), false);
+  assert.match($(".profile-nudge").textContent, /now your GitHub/);
+  type("intro-x", "");
+  type("intro-github", "bad handle!");
+  start("bad handle!");
+  assert.equal($(".profile-nudge").textContent, "");
+  assert.match($(".gh-error").textContent, /github.com/);
+  type("intro-github", "octocat");
+  assert.equal($(".gh-error").textContent, "");
+  assert.match($(".profile-nudge").textContent, /now your X/);
+  type("intro-x", "x.com/example/status/12");
   start("octocat");
   assert.match($(".gh-error").textContent, /X handle/);
   $("#intro-x").value = "https://x.com/example";
@@ -1952,7 +2014,10 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
   assert.match($(".actions a").download, /-x\.png$/);
   $("#why").click();
   assert.equal($$(".breakdown .score").length, 0);
-  assert.match($(".breakdown").textContent, /POST 25 OF 25/);
+  assert.match($(".breakdown").textContent, /What gave you away/);
+  assert.match($(".breakdown").textContent, /who gets left behind/);
+  assert.match($(".breakdown").textContent, /new shift affects drivers/);
+  assert.doesNotMatch($(".breakdown").textContent, /post\s*#?\d/i);
   assert.match($(".breakdown").textContent, /new possibility/);
   $(".review-head button").click();
   $(".x-link").click();
@@ -1965,6 +2030,7 @@ test("Canceled and replayed X reads cannot add stale cards", async () => {
   for (const replay of [false, true]) {
     let reply, signal;
     const { $, $$, start, answerWork, click, tick } = quiz(true, "dist/web/index.html", {
+      unified: false,
       keepIntro: true,
       xPilot: true,
       fetch(url, opts) {
@@ -2035,24 +2101,28 @@ const profileReply = (top, reasonSource = "github") => ({
   reasons: [{ source: reasonSource, text: "Your reviews tipped a close call." }],
 });
 // Plays a hosted, unified quiz to the results. Replies come from the given handlers.
-function playProfile({ login = "", optOut = false, scorer }) {
+function playProfile({ login = "", optOut = false, scorer, handle = "", timeline, localStorage }) {
   const calls = [];
   const fetch = async (url, options) => {
     calls.push([url, options?.body ? JSON.parse(options.body) : null]);
     if (url === "/api/profile") return scorer(JSON.parse(options.body));
+    if (url === "/api/x") return timeline();
     return githubFetch(url, options);
   };
   // The final's option order is random. Pin it so every run plays the same quiz.
   const fixed = Object.assign(Object.create(Math), { random: () => 0.9 });
-  const q = quiz(true, "dist/web/index.html", { fetch, unified: true, keepIntro: true, Math: fixed });
-  if (optOut) q.$(".optout").click();
+  const q = quiz(true, "dist/web/index.html", {
+    fetch, unified: true, xPilot: !!handle, keepIntro: true, Math: fixed, localStorage,
+  });
+  if (handle) q.$("#intro-x").value = handle;
+  if (optOut) q.$('.profile-optouts [aria-controls="intro-github"]').click();
   q.start(login);
   q.answerWork();
   return { ...q, calls };
 }
-async function toResults(q) {
+async function toResults(q, secondChoiceAt = -1) {
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
-  for (let i = 0; i < 20; i++) q.click(0);
+  for (let i = 0; i < 20; i++) q.click(i === secondChoiceAt ? 1 : 0);
   q.tick(25000);
   q.click(0);
   q.click(0);
@@ -2098,8 +2168,11 @@ test("GitHub receipts can move the result, add no source cards and never send th
   q.$('[aria-label="Next card"]').click();
   assert.match(q.$(".card").alt, /Your receipts moved you\. QUIZ \+ GITHUB\./);
   q.$("#why").click();
-  assert.match(q.$(".breakdown").textContent, /GitHub: Read from public activity counts/);
-  assert.match(q.$(".breakdown").textContent, /Your receipts settled it/);
+  assert.match(q.$(".breakdown").textContent, /GitHub: Read from (your public work and activity|public activity) counts/);
+  assert.match(q.$(".breakdown").textContent, /Quiz and receipts scored together/);
+  assert.match(q.$(".breakdown").textContent, /Combined scores · out of 10/);
+  assert.match(q.$(".breakdown").textContent, /Quiz points before receipts/);
+  assert.doesNotMatch(q.$(".breakdown").textContent, /Your points come from the quiz/);
   q.$(".review-head button").click();
   // Removing GitHub goes straight back to the quiz result, with a note.
   q.$("#github-results .github-link").click();
@@ -2138,13 +2211,188 @@ test("Slow receipts wait four seconds, then a late answer updates the result onc
   q.tick(4000);
   assert.equal(q.$("#scene h2").textContent, before);
   assert.equal(q.$(".moved"), null);
+  q.$("#why").click();
+  const dialog = q.$(".breakdown");
+  assert.equal(dialog.querySelector("h2").textContent, before);
   reply(Response.json(profileReply(flip)));
   for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
   assert.equal(q.$("#scene h2").textContent, game.roles[flip].title);
   assert.match(q.$(".moved").textContent, /Your result changed/);
+  assert.equal(q.$(".breakdown"), dialog);
+  assert.equal(dialog.querySelector("h2").textContent, game.roles[flip].title);
+  assert.match(dialog.textContent, /Your reviews tipped a close call/);
+  q.$(".review-head button").click();
   // Replay clears the receipts and the note.
   q.$$("#note button").at(-1).click();
   assert.equal(q.$(".moved"), null);
+});
+
+const sampleTimeline = {
+  version: 2, total: 25, threads: 0, replies: 4, quotes: 4,
+  id: "adult", mode: "ai", line: "You make prototypes.",
+  examples: [
+    { post: 2, observation: "You shared a website." },
+    { post: 5, observation: "You built a product." },
+    { post: 7, observation: "You weighed the long-term costs." },
+  ],
+};
+const flushReads = async () => {
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+};
+
+test("A late X example updates the open explanation without losing the player's place", async () => {
+  let respond;
+  const q = quiz(true, "dist/web/index.html", {
+    keepIntro: true, unified: false, xPilot: true,
+    Math: Object.assign(Object.create(Math), { random: () => 0.9 }),
+    fetch: (url) => url === "/api/x" ? new Promise((r) => (respond = r)) : githubFetch(url),
+  });
+  q.$("#intro-x").value = "@synthetic";
+  q.start();
+  q.answerWork(null);
+  for (let i = 0; i < 20; i++) q.click(i === 3 ? 1 : 0);
+  q.tick(25000);
+  q.click(0);
+  q.click(0);
+  q.$('[aria-label="Next card"]').click();
+  q.$("#why").click();
+  const dialog = q.$(".breakdown");
+  const done = dialog.querySelector("button");
+  dialog.scrollTop = 52;
+  assert.match(dialog.textContent, /demo counts as documentation/);
+  respond(Response.json(sampleTimeline));
+  await flushReads();
+  assert.match(q.$(".card").alt, /Two days early/);
+  assert.equal(q.$("dialog.breakdown[open]"), dialog);
+  assert.equal(dialog.querySelector("button"), done);
+  assert.equal(dialog.scrollTop, 52);
+  assert.match(dialog.textContent, /Two days early/);
+  assert.doesNotMatch(dialog.textContent, /demo counts as documentation/);
+});
+
+test("An X analysis outage leaves standalone cards signed by GitHub or anonymous", async () => {
+  for (const login of ["octocat", ""]) {
+    const q = quiz(true, "dist/web/index.html", {
+      keepIntro: true, unified: false, xPilot: true,
+      fetch: async (url) => url === "/api/x"
+        ? Response.json({ version: 2, total: 25, mode: "unavailable", replies: 4, threads: 0, quotes: 4 })
+        : githubFetch(url),
+    });
+    q.$("#intro-x").value = "@synthetic";
+    q.start(login);
+    q.answerWork(null);
+    await toResults(q);
+    q.$('[aria-label="Next card"]').click();
+    assert.doesNotMatch(q.$(".card").alt, /@synthetic/);
+    assert.equal(q.$(".card").alt.includes("@octocat"), !!login);
+  }
+});
+
+test("Removing a receipt drops its cache and immediately withdraws stale scores and reasons", async () => {
+  const localStorage = new FakeStorage();
+  const before = await quizTitle();
+  const flip = game.ids.find((k) => game.roles[k].title !== before);
+  const both = profileReply(flip, "x");
+  both.bySource.x = both.combined;
+  both.reasons[0].text = "You weighed the tradeoffs.";
+  let reply;
+  const q = playProfile({
+    localStorage, login: "octocat", handle: "synthetic",
+    timeline: () => Response.json(sampleTimeline),
+    scorer: (body) => body.x.state === "read"
+      ? Response.json(both)
+      : new Promise((r) => (reply = r)),
+  });
+  await toResults(q);
+  assert.equal(q.$("#scene h2").textContent, game.roles[flip].title);
+  const cached = (kind) => [...localStorage.map.keys()].some((k) => k.startsWith("ofj:" + kind + ":"));
+  assert.ok(cached("x2p") && cached("gh1"));
+  const remove = (source) => {
+    q.$("#github-results .github-link").click();
+    const row = q.$(".receipt-state-" + source).parentElement;
+    row.querySelector(".github-edit:not(.optout)").click();
+  };
+  q.$('[aria-label="Next card"]').click();
+  q.$('[aria-label="Next card"]').click();
+  assert.match(q.$(".card").alt, /QUIZ \+ GITHUB \+ X/);
+  remove("x");
+  assert.ok(!cached("x2p") && cached("gh1"));
+  assert.equal(q.$("#scene h2").textContent, before);
+  assert.doesNotMatch(q.$(".card").alt, /QUIZ \+|@synthetic|@octocat/);
+  q.$("#why").click();
+  const dialog = q.$(".breakdown");
+  assert.match(dialog.textContent, /still checking/);
+  assert.doesNotMatch(dialog.textContent, /You weighed the tradeoffs/);
+  reply(new Response(null, { status: 503 }));
+  await flushReads();
+  assert.match(dialog.textContent, /scorer didn't answer/);
+  assert.doesNotMatch(dialog.textContent, /still checking|You weighed the tradeoffs|Combined scores/);
+  assert.doesNotMatch(q.$(".card").alt, /QUIZ \+|@synthetic|@octocat/);
+  q.$(".review-head button").click();
+  remove("github");
+  assert.ok(!cached("gh1"));
+  assert.equal(q.calls.filter(([url]) => url === "/api/profile").length, 2);
+});
+
+test("A source finishing during the hold wakes the scorer and rejected output stays quiz-only", async () => {
+  let respond;
+  const q = playProfile({
+    handle: "synthetic", timeline: () => new Promise((r) => (respond = r)),
+    // An X-only read must never accept GitHub attribution.
+    scorer: () => Response.json(profileReply("adult")),
+  });
+  await toResults(q);
+  assert.match(q.$("#scene").textContent, /Checking your receipts/);
+  assert.ok(!q.calls.some(([url]) => url === "/api/profile"));
+  respond(Response.json(sampleTimeline));
+  await flushReads();
+  const [, body] = q.calls.find(([url]) => url === "/api/profile");
+  assert.equal(body.x.state, "read");
+  assert.doesNotMatch(JSON.stringify(body), /synthetic|prototypes|website/);
+  assert.equal(q.$("#scene h2").textContent, await quizTitle());
+  q.$("#why").click();
+  assert.match(q.$(".breakdown").textContent, /scorer didn't answer/);
+  assert.doesNotMatch(q.$(".breakdown").textContent, /Your reviews tipped/);
+});
+
+test("Even a successful response cannot reverse a four-point lead or leave its explanation", async () => {
+  const q = playProfile({ login: "octocat", scorer: () => Response.json(profileReply("adult")) });
+  await toResults(q, 3);
+  const [, { quiz: raw }] = q.calls.find(([url]) => url === "/api/profile");
+  assert.equal(raw.slop - Math.max(raw.hot, raw.sre, raw.adult), 4);
+  assert.equal(q.$("#scene h2").textContent, game.roles.slop.title);
+  q.$("#why").click();
+  assert.doesNotMatch(q.$(".breakdown").textContent, /Combined scores|Your reviews tipped/);
+});
+
+test("Late receipts that confirm the result still acknowledge the new evidence", async () => {
+  const before = await quizTitle();
+  const top = game.ids.find((k) => game.roles[k].title === before);
+  let reply;
+  const q = playProfile({ login: "octocat", scorer: () => new Promise((r) => (reply = r)) });
+  await toResults(q);
+  q.tick(4000);
+  reply(Response.json(profileReply(top)));
+  await flushReads();
+  assert.equal(q.$("#scene h2").textContent, before);
+  assert.equal(q.$(".moved").textContent, "GitHub counted. Your result held up.");
+  assert.equal(q.$(".moved").getAttribute("role"), "status");
+});
+
+test("A timed-out scorer cannot change the result after the quiz fallback", async () => {
+  let reply;
+  const q = playProfile({ login: "octocat", scorer: () => new Promise((r) => (reply = r)) });
+  await toResults(q);
+  q.tick(4000);
+  q.$("#why").click();
+  assert.match(q.$(".breakdown").textContent, /still checking/);
+  q.tick(12000);
+  const before = await quizTitle();
+  reply(Response.json(profileReply(game.ids.find((k) => game.roles[k].title !== before))));
+  await flushReads();
+  assert.equal(q.$("#scene h2").textContent, before);
+  assert.match(q.$(".breakdown").textContent, /scorer didn't answer/);
+  assert.doesNotMatch(q.$(".breakdown").textContent, /Your reviews tipped/);
 });
 
 test("X never saves an unavailable, rejected or canceled read", async () => {
@@ -2382,4 +2630,94 @@ test("Every branch has two traceable observations even when every timer runs out
     }
   }
   assert.equal(branches.size, 8);
+});
+
+test("An incomplete GitHub search never makes a player quiet or erases usable counts", async (t) => {
+  const profile = require("../prototype/profile.js");
+  let events = [], search = () => Response.json({}, { status: 429 });
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.includes("/events/public")) return Response.json(events);
+    if (url.includes("/search/")) return search();
+    throw Error("Unexpected request");
+  });
+  const session = github.create(() => {}, github.compare, null);
+  const read = async () => {
+    await session.start("example");
+    return profile.github(session.state, session.receipt, false);
+  };
+  assert.deepEqual(await read(), { state: "failed" });
+  assert.equal(session.receipt, null);
+  events = activity("PushEvent");
+  assert.equal((await read()).features.signals.pushes, 3);
+  events = [];
+  search = () => Response.json({ items: [], incomplete_results: true });
+  assert.deepEqual(await read(), { state: "failed" });
+  search = () => Response.json({ items: [] });
+  assert.deepEqual(await read(), { state: "quiet" });
+});
+
+test("Malformed GitHub counts cannot invalidate a valid X contribution", () => {
+  const profile = require("../prototype/profile.js");
+  const { input } = require("../stats/profile-model.cjs");
+  const quiz = { hot: 11, slop: 4, sre: 10, adult: -2 };
+  const x = { state: "read", features: {
+    counts: { total: 9, originals: 3, replies: 4, threads: 1, quotes: 1 },
+    axes: { hot: 8, slop: 7, sre: 2, adult: 1 },
+  } };
+  const { signals } = github.read(activity("PushEvent"));
+  const map = (s) => profile.github("counts", { features: { signals: s, subject: null } }, false);
+  for (const bad of [{ actions: 3 }, { ...signals, focus: 101 }, { ...signals, stay: 1.5 }]) {
+    const mapped = map(bad);
+    assert.deepEqual(mapped, { state: "failed" });
+    assert.deepEqual(input({ version: profile.version, quiz, github: mapped, x }), { quiz, x });
+  }
+  assert.deepEqual(map({ ...signals, handle: "ignored" }).features.signals, signals);
+});
+
+test("The profile keeps the X scores even if the separate timeline copy fails", () => {
+  const profile = require("../prototype/profile.js");
+  const axes = { slop: 2, sre: 4, adult: 5, hot: 10 };
+  const counts = { total: 25, originals: 17, replies: 4, threads: 0, quotes: 4 };
+  const data = { version: 2, mode: "unavailable", total: 25,
+    signals: { version: "x-signals-v1", axes, counts } };
+  assert.deepEqual(profile.x(data), { state: "read", features: { counts, axes } });
+  assert.equal(profile.x({ ...data, total: 21 }).state, "failed");
+  assert.equal(profile.x({ ...data, signals: undefined }).state, "failed");
+});
+
+test("Both account scores and the adjusted quiz reach one result, including after a scorer retry", async () => {
+  const axes = { hot: 9, adult: 4, slop: 3, sre: 1 };
+  const counts = { total: 25, originals: 17, replies: 4, threads: 0, quotes: 4 };
+  const both = profileReply("adult");
+  both.bySource.x = { slop: 8, adult: 0, hot: 1, sre: 2 }; // A bad restatement must not replace X.
+  let attempts = 0;
+  const q = playProfile({
+    login: "octocat", handle: "synthetic",
+    timeline: () => Response.json({ ...sampleTimeline, signals: { version: "x-signals-v1", counts, axes } }),
+    scorer(body) {
+      assert.deepEqual(body.x.features.axes, axes);
+      assert.equal(body.github.state, "read");
+      assert.deepEqual(Object.keys(body.quiz).sort(), [...game.ids].sort());
+      return ++attempts === 1 ? new Response(null, { status: 503 }) : Response.json(both);
+    },
+  });
+  await toResults(q);
+  q.$("#why").click();
+  assert.equal(q.$(".source-scores"), null);
+  assert.equal(attempts, 1);
+  q.$(".retry-score").click();
+  await flushReads();
+  assert.equal(attempts, 2);
+  assert.equal(q.calls.filter(([url]) => url === "/api/x").length, 1);
+  assert.equal(q.calls.filter(([url]) => url.includes("/events/public")).length, 1);
+  assert.deepEqual(q.$$(".source-scores thead th").map((e) => e.textContent), ["Job", "Quiz", "GitHub", "X", "Final"]);
+  const rows = q.$$(".source-scores tbody tr");
+  assert.equal(rows.length, 4);
+  for (const row of rows) {
+    const id = game.ids.find((k) => game.roles[k].title === row.firstElementChild.textContent);
+    const cells = [...row.querySelectorAll("td")].map((e) => Number(e.textContent));
+    assert.equal(cells[2], axes[id]);
+    assert.equal(cells[3], both.combined[id]);
+  }
+  assert.doesNotMatch(q.$(".breakdown").textContent, /post\s*#?\d+/i);
 });

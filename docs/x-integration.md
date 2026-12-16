@@ -1,6 +1,6 @@
 # Integrating X into the five result cards
 
-**Handoff for the integration agent · 16 December 2026.** This is a map of the live interfaces and a proposed adapter for the [profile plan](receipts-profile.md). Follow the [owner update on #23](https://github.com/yrechtman/onlyfourjobs/issues/23#issuecomment-7779077196) over the original classifier proposal. The draft defers the combined rollout until both reads are stable. Today players still get the quiz result and independent bonus cards. See [live X operations](x-comparison.md) and the [prompt log](../stats/x-prompt-log.md).
+**Private playtest.** The [profile brief](receipts-profile.md) and [rollout guide](receipts-rollout.md) cover the combined result. The game can be tested without labeling accounts or running a model study. See [X operations](x-comparison.md) and the [prompt log](../stats/x-prompt-log.md) for the separate X reader.
 
 **Start here.** Preserve an immutable quiz-only result. Extract features independently of generated copy. Version the consent and response before changing when paid reads start. Only then wire one validated score into all five cards. Keep the experimental whole-timeline verdict out of the blend.
 
@@ -18,20 +18,20 @@ The live X response has top-level `total`, `threads` (self-replies), `replies` (
 
 ## Numeric X contract for the integration agent
 
-The current public endpoint still returns the independent card. It does **not** return the numeric features or incur the extra model cost. To build the combined profile, call the server-only [extractor](../stats/x-signals.cjs) on the same scrubbed `items` inside the existing `readX` callback. Preserve the consent, request limit and reservation. Do not fetch X twice. This is a separate prompt because adding the fields to the card request changed four of 15 verdicts in testing.
+With combined scoring disabled, the endpoint returns the independent card. In combined mode the server-only [extractor](../stats/x-signals.cjs) uses the same scrubbed `items` inside the existing `readX` callback. Preserve the consent, request limit and reservation. Do not fetch X twice. This is a separate prompt because adding the fields to the card request changed four of 15 verdicts in testing.
 
 ```js
 const { extractSignals } = require("../stats/x-signals.cjs");
 // Inside the combined reader, after consent and the existing X reservation.
 const signals = await extractSignals(items, token).catch(() => null);
 const source = signals
-  ? { state: "read", features: signals }
-  : { state: "failed", features: null };
+  ? { state: "read", features: { counts: signals.counts, axes: signals.axes } }
+  : { state: "failed" };
 ```
 
 Use the AI Gateway OIDC token here. The X bearer token stays in the sampler. The extractor expects 5–25 scrubbed items from `samplePosts`, including each item's format. Handle sparse accounts upstream. The independent request has a 15-second deadline. A failed extraction must never erase a valid display card. When converting the endpoint to features only, replace the old `read.id` success check in `readX` with a validated feature check. The extractor deliberately returns no verdict or copy.
 
-Start offline with [15 shuffled numeric samples](../stats/x-signals.fixture.json). These are unlabelled integration fixtures from the forward, commentary-only pass. Pair them with simulated quiz data to exercise the interface. They are ineligible for the blind test. The following example is synthetic. The card still uses `id`, `line`, `examples` and `ambiguity`. It can abstain even when an individual feature has evidence. The four independent ratings measure support. Their sum is arbitrary. The separate card read can differ from the largest rating. Never convert a winner to 10/0/0/0 or break a tie with taste points.
+Start offline with [15 shuffled numeric samples](../stats/x-signals.fixture.json). These are unlabelled integration fixtures from the forward, commentary-only pass. Pair them with simulated quiz data to exercise the interface. Use them only for integration checks. The following example is synthetic. The card still uses `id`, `line`, `examples` and `ambiguity`. It can abstain even when an individual feature has evidence. The four independent ratings measure support. Their sum is arbitrary. The separate card read can differ from the largest rating. Never convert a winner to 10/0/0/0 or break a tie with taste points.
 
 ```json
 {
@@ -80,7 +80,7 @@ No automatic credit for links, favorites, jokes, quote frequency, titles, popula
 1. Keep the quiz path unchanged. Save raw four-axis scores, play signals and Review choice (currently `answers[10]`). `standings()` already includes speed, nudges and undo adjustments. Identify those as context so they do not earn a second bonus. Exclude Monday's work answer, bio, job title and free text from scoring. Its closed field can be used for evaluation.
 2. If both sources are skipped or failed, bypass the model and return the existing quiz result exactly. Otherwise send only the quiz features, source states and validated numeric features to a versioned server prompt following [api/work.js](../api/work.js) and [work-model.cjs](../stats/work-model.cjs). Use one temperature-zero scoring call per distinct input snapshot. A clear quiz should be hard to overturn. Close results can move. No fixed percentages.
 3. Require strict output with `combined`, `bySource` (quiz and each contributing source) and short reasons keyed to inputs that moved the result. Each score vector uses the same four axes and range. Reject missing or extra keys, wrong source attribution, nonfinite or out-of-range values and unsafe copy. On error return the unchanged quiz and show an explanation. Never persist a partial blend.
-4. In `game.js`, rank combined scores using the existing recency tie-break. Recompute the leader, runner, subtype, receipts and `comp(points, type)` together. Current Smooth thresholds (floor 4, spread 7) use raw quiz units. Calibrate the new scale independently to 3–5% Smooth for each presence combination. Leave quiz-only thresholds alone.
+4. In `game.js`, rank combined scores using the existing recency tie-break. Recompute the leader, runner, subtype, receipts and `comp(points, type)` together. Current Smooth thresholds (floor 4, spread 7) use raw quiz units. Combined Smooth requires a floor of 5 and a spread of at most 1. Leave quiz-only thresholds alone.
 5. Keep one versioned result snapshot for the visible deck, evidence, PNGs and analytics. Invalidate prior renders and reject stale responses after an edit, removal or replay. Recompute from the original quiz every time.
 
 ## Flow and card acceptance tests
@@ -97,10 +97,11 @@ The [draft](https://github.com/yrechtman/onlyfourjobs/pull/24) asks for optional
 
 Replace `githubPage` and `xPage` with one “See receipts” breakdown. Explain what counted, what failed and why. Show validated paraphrases and existing permitted links there. X currently has no returned links. Keep raw text, IDs, handles and URLs off PNGs and out of scoring, logs and fixtures. Test screen and exported images on mobile and desktop.
 
-**Launch gates**
+## Private playtest
 
-- Enumerate quiz-only paths for parity. Exercise both skipped, both opt-outs, each single source, read plus opt-out, quiet, failure, both read, late changes and removal. Include malformed scores, missing reasons, stale responses, ties and total scorer failure.
-- Build anonymized derived fixtures. Split by profile before simulating quiz runs. Keep the reviewer's dev cases separate from a fresh hand-labeled holdout. Never use the quiz verdict as ground truth. The 13 explored here influenced the hypothesis and cannot be the blind test.
-- Compare quiz alone, quiz + GitHub, quiz + X and all three on the same holdout. Report confusion matrices, per-role accuracy, abstentions, flip rate (draft expectation 10–25%) and Smooth by presence. Check that extra reviews never lower Adult, opt-out alone never forces a type and one contrary source cannot swamp a clear quiz. Leave an unhelpful source out of scoring.
-- Have an offline reviewer propose one prompt change per round. Log versions and scores in `stats/`. Keep gains only when no role loses more than a couple of points. Stop after three misses and run the held-out evaluation once. No combined accuracy has been measured yet.
-- Only at rollout, update the analytics schema for quiz-only result, final result, source states and prompt version. No disclosure copy. Require separate opt-in for derived features. Keep the current pilot out of quiz analytics until then.
+- Run `npm run check:profile` from the repository root. It uses deterministic quizzes, numeric fixtures and fixed model replies. No API key, account collection or labels are needed.
+- Verify that failed sources drop out, explicit opt-outs stay distinct from skips and a score rejected by the server leaves the original quiz intact. The [offline checks](../stats/github-tune/profile-check.cjs) cover close calls, a clear lead, ties and Smooth.
+- Check late arrivals, removal, replay, the open explanation and exported cards on mobile and desktop. Follow the [rollout guide](receipts-rollout.md) for production setup.
+- Keep derived features out of analytics without a separate opt-in. No disclosure copy.
+
+For optional research, the [paired comparison](../stats/github-prompt-log.md) can measure how often each source changes the result on independent examples. The historical run did not establish a gain. This research is separate from playtesting.

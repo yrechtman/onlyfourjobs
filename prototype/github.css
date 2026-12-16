@@ -167,14 +167,14 @@ footer .github-link {
 /* One profile (PROFILE flag): opt-outs, the wait, the update note and the receipts dialog. */
 .profile-optouts {
   display: grid;
-  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  grid-template-columns: var(--account-columns);
   gap: 10px;
 }
 .profile-optouts .optout {
   justify-self: start;
-  min-height: 32px;
+  min-height: 40px;
   color: var(--gray);
-  font: 500 12px/1.2 Inter, sans-serif;
+  font: 500 13px/1.25 Inter, sans-serif;
   text-decoration: underline;
 }
 .profile-optouts .optout[aria-pressed="true"] {
@@ -213,4 +213,43 @@ footer .github-link {
 .receipts-dialog .gh-top {
   margin: 0 -22px 20px;
   padding: 0 0 0 22px;
+}
+
+/* Numeric equivalents of the source outlines on the shape card. */
+.source-scores {
+  width: 100%;
+  margin: 16px 0;
+  border-collapse: collapse;
+  font: 500 15px/1.25 Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.source-scores caption {
+  text-align: left;
+  margin-bottom: 8px;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -.04em;
+}
+.source-scores th, .source-scores td {
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--rule);
+}
+.source-scores th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.source-scores tr > :last-child {
+  background: var(--ink);
+  color: var(--paper);
+  padding-inline: 8px;
+  font-weight: 800;
+}
+@media (max-width: 370px) {
+  .breakdown:has(.source-scores) {
+    padding-inline: 14px;
+  }
+  .source-scores {
+    font-size: 14px;
+  }
 }

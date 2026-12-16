@@ -1,14 +1,22 @@
 // One profile from the quiz plus GitHub and X. Built only when the PROFILE flag is on.
 // Everything for the combined result lives here so the shared quiz and card files
 // carry only small hooks. Maps each source's live state onto the scoring contract
-// in docs/x-integration.md and asks /api/profile for combined scores. Handles,
-// titles and posts never leave the browser.
+// in docs/x-integration.md. Only numeric features and source states go to /api/profile.
+// A stale GitHub cache entry must not invalidate the other source's score.
+function profileGitHubSignals(signals) {
+  if (!signals || typeof signals !== "object" || Array.isArray(signals)) return null;
+  const { signalKeys } = typeof module === "undefined" ? github : require("./github.js");
+  if (!signalKeys.every((k) => Object.hasOwn(signals, k) &&
+      Number.isInteger(signals[k]) && signals[k] >= 0 && signals[k] <= 100)) return null;
+  return Object.fromEntries(signalKeys.map((k) => [k, signals[k]]));
+}
 const receiptsProfile = (() => {
   const version = "profile-v1";
   const jobs = ["slop", "sre", "adult", "hot"];
   const sourceName = { github: "GitHub", x: "X" };
+  const providers = Object.keys(sourceName);
   const vector = (v) =>
-    v &&
+    v && Object.keys(v).length === jobs.length &&
     jobs.every((k) => Number.isInteger(v[k]) && v[k] >= 0 && v[k] <= 10)
       ? Object.fromEntries(jobs.map((k) => [k, v[k]]))
       : null;
@@ -18,12 +26,20 @@ const receiptsProfile = (() => {
     if (optOut) return { state: "opt_out" };
     if (!state) return { state: "skipped" };
     if (state === "stealth") return { state: "quiet" };
-    if ((state === "read" || state === "counts") && receipt?.features?.signals)
+    const signals = profileGitHubSignals(receipt?.features?.signals);
+    // GitHub combines work and habits locally to one decimal place. Older
+    // receipts can still contribute their numeric features without this vector.
+    const points = receipt?.points;
+    const scored = state === "read" && points && jobs.every((k) =>
+      typeof points[k] === "number" && Number.isInteger(points[k] * 10) &&
+      points[k] >= 0 && points[k] <= 10);
+    if ((state === "read" || state === "counts") && signals)
       return {
         state: "read",
         features: {
-          signals: { ...receipt.features.signals },
+          signals,
           subject: vector(receipt.features.subject),
+          ...(scored ? { points: Object.fromEntries(jobs.map((k) => [k, points[k]])) } : {}),
         },
       };
     return { state: "failed" };
@@ -33,7 +49,11 @@ const receiptsProfile = (() => {
     if (optOut) return { state: "opt_out" };
     if (problem) return { state: "failed" };
     if (!data) return { state: "skipped" };
-    if (data.mode === "sparse") return { state: "quiet" };
+    if (data.version != null && data.version !== 2) return { state: "failed" };
+    if (data.mode === "sparse" && Number.isInteger(data.total) && data.total >= 0 && data.total < 5)
+      return { state: "quiet" };
+    if (!["ai", "unclear", "unavailable"].includes(data.mode) || !Number.isInteger(data.total) ||
+        data.total < 5 || data.total > 25) return { state: "failed" };
     // Numeric features from the separate extractor, when the server ran it.
     const sig = data.signals;
     if (sig?.version === "x-signals-v1" && vector(sig.axes) && sig.counts) {
@@ -41,7 +61,7 @@ const receiptsProfile = (() => {
       const ok = ["total", "originals", "replies", "threads", "quotes"].every(
         (k) => Number.isInteger(c[k]) && c[k] >= 0 && c[k] <= 100,
       );
-      if (ok && c.originals + c.replies + c.threads + c.quotes === c.total)
+      if (ok && c.total === data.total && c.originals + c.replies + c.threads + c.quotes === c.total)
         return {
           state: "read",
           features: {
@@ -56,20 +76,19 @@ const receiptsProfile = (() => {
           },
         };
     }
+    // The text reader and the numeric extractor run independently. An
+    // unavailable card contributes only when its separate scores validated.
     if (data.mode === "unavailable") return { state: "failed" };
-    const n = (k) => (Number.isInteger(data[k]) && data[k] >= 0 ? data[k] : 0);
-    const total = Math.min(n("total"), 100),
-      replies = n("replies"),
-      threads = n("threads"),
-      quotes = n("quotes");
+    const { total, replies, threads, quotes } = data;
+    if (![replies, threads, quotes].every((n) => Number.isInteger(n) && n >= 0))
+      return { state: "failed" };
     const originals = total - replies - threads - quotes;
-    if (!total || originals < 0) return { state: "failed" };
+    if (originals < 0) return { state: "failed" };
     return {
       state: "read",
       features: {
         counts: { total, originals, replies, threads, quotes },
-        // The whole-timeline verdict has no vector. Never invent one from a winner.
-        axes: vector(data.points),
+        axes: null,
       },
     };
   }
@@ -94,40 +113,62 @@ const receiptsProfile = (() => {
       });
       if (!res.ok) return null;
       const out = await res.json();
-      if (!vector(out?.combined) || !vector(out?.bySource?.quiz)) return null;
+      const expected = ["quiz", ...providers.filter((k) => contributes(sources[k]))];
+      if (
+        out?.version !== version || !game.acceptsProfile(quiz, out.combined) ||
+        Object.keys(out.bySource || {}).length !== expected.length ||
+        !expected.every((k) => vector(out.bySource[k])) ||
+        !Array.isArray(out.reasons) || !out.reasons.length || out.reasons.length > 3 ||
+        new Set(out.reasons.map((r) => r?.source)).size !== out.reasons.length ||
+        !out.reasons.every((r) => expected.includes(r?.source) &&
+          typeof r.text === "string" && r.text.trim() && r.text.length <= 100)
+      ) return null;
+      // The model decides the blend. Preserve measured source scores on the
+      // chart and in the breakdown, even if the model restates them differently.
+      const scale = Math.max(10, ...jobs.map((k) => quiz[k]));
+      out.bySource.quiz = Object.fromEntries(jobs.map((k) => [
+        k, Math.max(0, Math.round(100 * quiz[k] / scale) / 10),
+      ]));
+      if (sources.github.features?.points)
+        out.bySource.github = sources.github.features.points;
+      if (sources.x.features?.axes) out.bySource.x = sources.x.features.axes;
       return out;
     } catch {
       return null;
     }
   }
-  // A stable key per input snapshot, so a late reply for old inputs is ignored.
-  const key = (quiz, sources) => JSON.stringify([quiz, sources]);
+  // Failed and skipped are distinct on screen, but neither reaches the model.
+  const key = (quiz, sources) => JSON.stringify([
+    quiz, ...providers.map((k) => contributes(sources[k]) ? sources[k] : null),
+  ]);
 
-  const topOf = (v) => jobs.reduce((a, k) => (v[k] > v[a] ? k : a), "slop");
+  function topOf(v) {
+    const top = Math.max(...Object.values(v));
+    const winners = jobs.filter((k) => v[k] === top);
+    return winners.length === 1 ? winners[0] : null;
+  }
   // The copy cards 2, 3 and 5 need when receipts shaped the result.
   function view(report, sources, scored) {
-    const read = ["github", "x"].filter(
-      (k) => sources[k]?.state === "read" && scored?.bySource?.[k],
-    );
-    const used = ["github", "x"].filter((k) =>
-      ["read", "quiet"].includes(sources[k]?.state),
-    );
-    const optOut = ["github", "x"].filter((k) => sources[k]?.state === "opt_out");
+    if (!scored || !report.combined) return null;
+    const used = providers.filter((k) => contributes(sources[k]) && scored.bySource[k]);
+    const read = used.filter((k) => sources[k].state === "read");
+    const optOut = used.filter((k) => sources[k].state === "opt_out");
     const final = report.id;
-    const quizTop = report.quiz.id === "smooth" ? report.quiz.order[0] : report.quiz.id;
+    const quizTop = report.quiz.id;
     const tops = Object.fromEntries(read.map((k) => [k, topOf(scored.bySource[k])]));
+    const clear = read.filter((k) => tops[k]);
     const title = (k) => game.roles[k].title;
     const moved = report.combined && final !== report.quiz.id;
     let verdict;
-    if (moved && !read.length && optOut.length)
+    if (moved && used.length === 1 && optOut.length)
       verdict = "No " + sourceName[optOut[0]] + ". Checks out.";
     else if (moved) verdict = "Your receipts moved you.";
-    else if (!read.length) verdict = "Your quiz says it all.";
+    else if (!clear.length || quizTop === "smooth") verdict = "Your quiz result held up.";
     else {
-      const off = read.filter((k) => tops[k] !== quizTop);
+      const off = clear.filter((k) => tops[k] !== quizTop);
       if (!off.length)
         verdict =
-          (read.length === 2 ? "GitHub and X agree." : "Your " + sourceName[read[0]] + " agrees.") +
+          (clear.length === 2 ? "GitHub and X agree." : "Your " + sourceName[clear[0]] + " agrees.") +
           " No notes.";
       else if (off.length === 1)
         verdict = "You say " + title(quizTop) + ". " + sourceName[off[0]] + " says " + title(tops[off[0]]) + ".";
@@ -135,26 +176,26 @@ const receiptsProfile = (() => {
         verdict = "You say " + title(quizTop) + ". The internet disagrees.";
       else verdict = "Quiz, GitHub and X all disagree. Classic.";
     }
-    const reason = (k) => scored?.reasons?.find((r) => r.source === k)?.text || null;
-    const dissent = read.find((k) => tops[k] !== final);
-    const bySource = scored?.bySource || null;
+    const reason = (k) => scored.reasons.find((r) => r.source === k)?.text || null;
+    const dissent = clear.find((k) => tops[k] !== final);
+    const { bySource } = scored;
     return {
       unified: true,
       verdict,
-      stamp: ["QUIZ", ...used.map((k) => sourceName[k].toUpperCase())].join(" + "),
+      stamp: ["QUIZ", ...used.map((k) =>
+        (optOut.includes(k) ? "NO " : "") + sourceName[k].toUpperCase(),
+      )].join(" + "),
       bySource,
       outlines: read,
       dissent: dissent
         ? sourceName[dissent] + " says " + title(tops[dissent]) + "." +
           (reason(dissent) ? " " + reason(dissent) : "")
         : null,
-      // Card 3: the quiz alone solid, GitHub dashed, X dotted, all from the same call.
+      // Card 3 and the explanation share the same four axes and source scores.
       draw({ poly, point, axes, text, c }) {
-        if (!bySource) return;
         const outline = (v, dash, color, width) => {
-          const top = Math.max(...Object.values(v), 1);
           c.setLineDash(dash);
-          poly(axes.map((axis) => point(axis, v[axis[0]] / top)), null, color, width);
+          poly(axes.map((axis) => point(axis, v[axis[0]] / 10)), null, color, width);
           c.setLineDash([]);
         };
         outline(bySource.quiz, [], "#ffd9a0", 4);
@@ -175,12 +216,12 @@ const receiptsProfile = (() => {
   // ctx: { github, x(), editX(), clearX(), render, add, button }
   function session(ctx) {
     const optOut = { github: false, x: false };
-    let scored = null,
-      scoring = null,
+    const scores = new Map();
+    let scoring = null,
       held = false,
       holdTimer = null,
       shownType = null,
-      moved = null,
+      shownScore = null,
       last = null;
     const onResults = () => document.body.classList.contains("result");
     const pending = () => ctx.github.pending || ctx.x().pending;
@@ -188,80 +229,85 @@ const receiptsProfile = (() => {
       const xs = ctx.x();
       return {
         github: github(ctx.github.pending ? null : ctx.github.state, ctx.github.receipt, optOut.github),
-        x: x(xs.data, xs.problem, optOut.x),
+        x: xs.enabled && !xs.pending ? x(xs.data, xs.problem, optOut.x) : { state: "skipped" },
       };
     }
+    function cancelScore() {
+      if (!scoring) return;
+      window.clearTimeout(scoring.timer);
+      scoring.controller.abort();
+      scoring = null;
+    }
     function reset() {
-      scoring?.abort();
-      scoring = scored = moved = shownType = last = null;
+      cancelScore();
+      scores.clear();
+      shownType = shownScore = last = null;
       window.clearTimeout(holdTimer);
       holdTimer = null;
       held = false;
       optOut.github = optOut.x = false;
     }
-    // Scores the current inputs once. A reply for older inputs is ignored.
-    function rescore(points, src) {
-      const k = key(points, src);
-      if (scored?.key === k || scoring?.key === k) return k;
-      scoring?.abort();
-      scoring = null;
-      if (!contributes(src.github) && !contributes(src.x)) {
-        scored = { key: k, data: null };
-        return k;
-      }
-      const request = new AbortController();
-      request.key = k;
+    // Cache only this run's numeric snapshots. An aborted request may still
+    // resolve, even after removing a source and adding the same one back.
+    function rescore(points, src, k) {
+      if (scoring && scoring.key !== k) cancelScore();
+      if (scoring || scores.has(k) || !providers.some((p) => contributes(src[p]))) return;
+      // Wait for the pair instead of spending a call on a half-finished edit.
+      // At the initial deadline, use whatever has arrived.
+      if (pending() && (!held || shownType)) return;
+      const request = { key: k, controller: new AbortController() };
       scoring = request;
-      score(points, src, request.signal).then((data) => {
+      function finish(data) {
         if (scoring !== request) return;
+        window.clearTimeout(request.timer);
         scoring = null;
-        scored = { key: k, data };
+        scores.set(k, data);
         if (onResults()) ctx.render();
-      });
-      return k;
+      }
+      request.timer = window.setTimeout(() => {
+        request.controller.abort();
+        finish(null);
+      }, 12000);
+      score(points, src, request.controller.signal).then(finish);
     }
-    // Before the reveal: returns false while holding, else the combined scores (or null).
+    // Returns false only during the initial hold. Source completion and the
+    // scorer both trigger render, so a single deadline covers the whole wait.
     function prepare(scene, points) {
       const src = sources();
-      const k = rescore(points, src);
-      const busy = pending() || scoring?.key === k;
-      // Give pending receipts up to four seconds before the first reveal.
-      if (busy && !held && !shownType) {
+      const k = key(points, src);
+      rescore(points, src, k);
+      if (!held && (pending() || scoring)) {
         ctx.add(scene, "p", "holding", "Checking your receipts…");
-        // One deadline for the whole wait, so arrivals can't stretch it.
         holdTimer ??= window.setTimeout(() => {
           holdTimer = null;
           held = true;
           if (onResults()) ctx.render();
         }, 4000);
-        // Arrivals during the wait redraw as soon as they land.
-        const watch = () =>
-          window.setTimeout(() => {
-            if (!onResults() || !document.querySelector(".holding")) return;
-            if (pending()) watch();
-            else ctx.render();
-          }, 300);
-        watch();
         return false;
       }
-      // Nothing left to wait for: drop the deadline so it can't redraw for nothing.
       window.clearTimeout(holdTimer);
       holdTimer = null;
       held = true;
-      last = { src, data: scored?.data || null };
+      last = { key: k, src, data: scores.get(k) || null, checking: !!scoring || pending() };
       return last.data;
     }
-    // After the result is computed: the view for the cards, and a note if the type changed.
+    // Report a change once, without announcing the interim quiz-only fallback
+    // as a new verdict each time a source is edited.
     function reveal(scene, report) {
-      const v = view(report, last.src, last.data);
-      if (shownType && report.id !== shownType) moved = { from: shownType, to: report.id };
-      shownType = report.id;
-      if (moved)
+      if (shownType && !last.checking && report.id !== shownType)
         ctx
-          .add(scene, "p", "moved", "Your result changed. " + game.roles[moved.from].title + " → " + game.roles[moved.to].title)
+          .add(scene, "p", "moved", "Your result changed. " + game.roles[shownType].title + " → " + game.roles[report.id].title)
           .setAttribute("role", "status");
-      // Card 2's supporting source example comes from report.evidence (evidence.js).
-      return v;
+      else if (shownType && !last.checking && last.data && last.data !== shownScore) {
+        const used = providers.filter((k) => last.data.bySource[k]).map((k) => sourceName[k]);
+        ctx.add(scene, "p", "moved", used.join(" and ") + " counted. Your result held up.")
+          .setAttribute("role", "status");
+      }
+      if (!shownType || !last.checking) {
+        shownType = report.id;
+        shownScore = last.data;
+      }
+      return view(report, last.src, last.data);
     }
     function label() {
       const xs = ctx.x();
@@ -273,20 +319,34 @@ const receiptsProfile = (() => {
           return last?.src.github.state === "failed" ? "GitHub failed" : ctx.github.label;
         }
         if (xs.pending) return "X…";
-        if (xs.problem) return "X failed";
-        return xs.data ? "X ✓" : null;
+        if (last.src.x.state === "failed") return "X failed";
+        return xs.data ? (xs.handle ? "@" + xs.handle : "X ✓") : null;
       };
       const parts = [part("github", "GitHub"), xs.enabled && part("x", "X")].filter(Boolean);
       return parts.length ? "Receipts: " + parts.join(" · ") : "＋ Add receipts";
+    }
+    function status(k) {
+      if (k === "github" ? ctx.github.pending : ctx.x().pending) return "Checking…";
+      return {
+        skipped: "Not added",
+        opt_out: "You don't have one",
+        quiet: "Found, but little public activity",
+        read: "Read",
+        failed: "Couldn't read it. It doesn't count.",
+      }[last.src[k].state];
     }
     // One button for both sources on results.
     function bar(scene) {
       const el = ctx.add(scene, "div", "github-bar");
       el.id = "github-results";
       ctx.button(el, "github-link", label(), edit);
+      // A lookup can finish while the receipts dialog is still open.
+      for (const k of providers) {
+        const line = document.querySelector(".receipt-state-" + k);
+        if (line) line.textContent = status(k);
+      }
     }
     function edit() {
-      const src = last?.src || sources();
       const xs = ctx.x();
       const dialog = ctx.add(document.body, "dialog", "github-dialog receipts-dialog");
       dialog.setAttribute("aria-labelledby", "receipts-title");
@@ -294,18 +354,10 @@ const receiptsProfile = (() => {
       ctx.add(head, "span", "", "Your receipts");
       ctx.button(head, "gh-close", "×", () => dialog.close()).setAttribute("aria-label", "Close");
       ctx.add(dialog, "h2", "big", "Bring receipts").id = "receipts-title";
-      ctx.add(dialog, "p", "", "GitHub and X can settle a close quiz. A clear quiz lead stays.");
-      const states = {
-        skipped: "Not added",
-        opt_out: "You don't have one",
-        quiet: "Found, but little public activity",
-        read: "Read",
-        failed: "Couldn't read it. It doesn't count.",
-      };
-      const row = (k, name, has, busy, open, remove) => {
+      const row = (k, has, open, remove) => {
         const box = ctx.add(dialog, "div", "receipt-row");
-        ctx.add(box, "strong", "", name);
-        ctx.add(box, "span", "", busy ? "Checking…" : states[src[k].state]);
+        ctx.add(box, "strong", "", sourceName[k]);
+        ctx.add(box, "span", "receipt-state-" + k, status(k));
         if (!optOut[k])
           ctx.button(box, "github-link", has ? "Edit" : "Add", () => {
             dialog.close();
@@ -324,23 +376,29 @@ const receiptsProfile = (() => {
           ctx.render();
         });
       };
-      row("github", "GitHub", ctx.github.hasName, ctx.github.pending, () => ctx.github.edit(true), () => ctx.github.reset());
+      row("github", ctx.github.hasName, () => ctx.github.edit(true), () => ctx.github.remove());
       if (xs.enabled)
-        row("x", "X", !!(xs.data || xs.problem || xs.pending), xs.pending, ctx.editX, ctx.clearX);
+        row("x", !!(xs.data || xs.problem || xs.pending), ctx.editX, () => {
+          xCompare.remove(ctx.x().data);
+          ctx.clearX();
+        });
       dialog.onclose = () => dialog.remove();
       dialog.showModal();
     }
     // The intro: a plainer title and "I don't have one" for each field. A blank field is not evidence.
     function intro(box, title, fields) {
-      title.firstChild.textContent = "Bring receipts ";
+      title.firstChild.textContent = fields.x ? "Include X and GitHub " : "Include GitHub ";
       const outs = ctx.add(box, "div", "profile-optouts");
-      for (const [k, name] of [["github", "GitHub"], ["x", "X"]]) {
+      // Match the visual order of the fields, even when X is disabled.
+      for (const k of ["x", "github"]) {
+        const name = sourceName[k];
         const input = fields[k];
         if (!input) continue;
         const toggle = ctx.button(outs, "optout", "", () => {
           optOut[k] = !optOut[k];
           show();
         });
+        toggle.setAttribute("aria-controls", input.id);
         const show = () => {
           input.disabled = optOut[k];
           if (optOut[k]) input.value = "";
@@ -354,22 +412,70 @@ const receiptsProfile = (() => {
       const error = box.querySelector(".gh-error");
       if (error) box.append(error);
     }
+    // A side-by-side scorecard. Quiet and absent accounts can carry context,
+    // but never get a column suggesting we measured their work or posts.
+    function scorecard(dialog, report, v) {
+      const columns = ["quiz", ...v.outlines];
+      const table = ctx.add(dialog, "table", "source-scores");
+      ctx.add(table, "caption", "", "Combined scores · out of 10");
+      const header = ctx.add(ctx.add(table, "thead"), "tr");
+      for (const name of ["Job", ...columns.map((k) => sourceName[k] || "Quiz"), "Final"])
+        ctx.add(header, "th", "", name).setAttribute("scope", "col");
+      const body = ctx.add(table, "tbody");
+      for (const id of report.order) {
+        const row = ctx.add(body, "tr");
+        ctx.add(row, "th", "", game.roles[id].title).setAttribute("scope", "row");
+        for (const k of columns) ctx.add(row, "td", "", String(v.bySource[k][id]));
+        ctx.add(row, "td", "", String(report.points[id]));
+      }
+    }
     // "Why this result?": what each source did, and the summary on the combined scale.
     function explain(dialog, report, v) {
-      if (!v || !last) return;
-      ctx.add(dialog, "p", "summary", v.verdict);
+      if (!last || (!last.checking && providers.every((k) => last.src[k].state === "skipped"))) return;
+      if (v) {
+        ctx.add(dialog, "p", "summary", v.verdict);
+        scorecard(dialog, report, v);
+      }
       const notes = {
         skipped: "Not added.",
-        opt_out: "You said you don't have one. That counts a little.",
-        quiet: "Account found with little public activity. That counts a little.",
+        opt_out: "You said you don't have one.",
+        quiet: "Account found with little public activity.",
         read: "Read from public activity counts.",
         failed: "Couldn't read it, so it didn't count.",
       };
-      ctx.add(dialog, "p", "summary", "GitHub: " + notes[last.src.github.state]);
-      if (ctx.x().enabled) ctx.add(dialog, "p", "summary", "X: " + notes[last.src.x.state]);
+      const xs = ctx.x();
+      for (const k of providers) {
+        if (k === "x" && !xs.enabled) continue;
+        const busy = k === "github" ? ctx.github.pending : xs.pending;
+        const state = last.src[k].state;
+        if (state === "skipped" && !busy) continue;
+        let note = busy ? "Checking…" : notes[state];
+        if (state === "read") {
+          const features = last.src[k].features;
+          if (features.subject) note = "Read from your public work and activity counts.";
+          if (features.axes) note = "Read from your public posts and activity counts.";
+        }
+        if (state === "failed") {
+          const problem = k === "github" ? ctx.github.problem : xs.problem;
+          if (problem) note = problem + " It didn't count.";
+          else if (k === "x" && xs.data?.mode === "unavailable")
+            note = "Post analysis was unavailable, so it didn't count.";
+        }
+        if (last.data?.bySource[k] && ["opt_out", "quiet"].includes(state))
+          note += " That counts a little.";
+        ctx.add(dialog, "p", "summary", sourceName[k] + ": " + note);
+      }
       for (const r of last.data?.reasons || []) ctx.add(dialog, "p", "summary", "· " + r.text);
-      if (!last.data && (contributes(last.src.github) || contributes(last.src.x)))
+      if (!last.data && last.checking)
+        ctx.add(dialog, "p", "summary", "We're still checking your receipts. This is your quiz result for now.");
+      else if (!last.data && providers.some((k) => contributes(last.src[k]))) {
         ctx.add(dialog, "p", "summary", "The receipts scorer didn't answer, so this is your quiz result.");
+        ctx.button(dialog, "retry-score action", "Try combining again", () => {
+          // Reuse the reads. Only a deliberate retry can repeat a failed call.
+          scores.delete(last.key);
+          ctx.render();
+        });
+      }
     }
     function summary(report) {
       const { id, order } = report;
@@ -377,7 +483,7 @@ const receiptsProfile = (() => {
         return "Quiz and receipts together put all four jobs within a point of each other, out of 10.";
       return (
         report.subtype + " · " + game.roles[order[0]].title + " + " + game.roles[order[1]].title +
-        ". Your receipts settled it. " + report.mix
+        ". Quiz and receipts scored together. " + report.mix
       );
     }
     return { reset, prepare, reveal, bar, intro, explain, summary };

@@ -22,6 +22,7 @@ const xCompare = (() => {
     visit ??= window.crypto.randomUUID();
     // Allow for the X request (7s), inference (32s) and network overhead.
     const timer = setTimeout(() => controller.abort(), 45000);
+    controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
     try {
       const res = await fetch("/api/x", {
         method: "POST",
@@ -73,19 +74,24 @@ const xCompare = (() => {
       clearTimeout(timer);
     }
   }
+  function remove(data) {
+    local()?.remove(data);
+  }
   function edit(existing, onChange, problem = "") {
+    const unified = typeof receiptsProfile !== "undefined";
+    const action = unified ? "Use my posts →" : "Compare my posts →";
     const dialog = document.createElement("dialog");
     dialog.className = "github-dialog x-dialog";
     dialog.setAttribute("aria-labelledby", "x-heading");
     dialog.innerHTML = `<form>
-      <div class="gh-top"><span>Bonus card</span><button class="gh-close" type="button" aria-label="Close">×</button></div>
+      <div class="gh-top"><span>${unified ? "Your receipts" : "Bonus card"}</span><button class="gh-close" type="button" aria-label="Close">×</button></div>
       <h2 id="x-heading" class="big">Your timeline, decoded</h2>
       <p>Which job comes through in your posts?</p>
       <label for="x-user">Your X handle</label>
       <input id="x-user" placeholder="@username" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" required>
       <p class="gh-error" role="alert"></p>
-      <button type="submit" class="action dark">Compare my posts →</button>
-      <button type="button" class="gh-clear">Remove X card</button>
+      <button type="submit" class="action dark">${action}</button>
+      <button type="button" class="gh-clear">${unified ? "Remove X" : "Remove X card"}</button>
     </form>`;
     const field = dialog.querySelector("input"),
       error = dialog.querySelector(".gh-error"),
@@ -108,7 +114,7 @@ const xCompare = (() => {
       close();
     };
     clear.onclick = () => {
-      local()?.remove(existing);
+      remove(existing);
       close();
       onChange(null);
     };
@@ -134,12 +140,12 @@ const xCompare = (() => {
       } else {
         error.textContent = result.error;
         submit.disabled = field.disabled = false;
-        submit.textContent = "Compare my posts →";
+        submit.textContent = action;
       }
     };
     document.body.append(dialog);
     dialog.showModal();
     field.focus();
   }
-  return { edit, username, read };
+  return { edit, username, read, remove };
 })();

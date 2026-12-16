@@ -3,6 +3,12 @@ const fs = require("fs");
 const { play } = require("./sim.cjs");
 const { features } = require("./features.cjs");
 const hash = (s) => [...s].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
+// Preserve the true verdict (including Smooth) and local replay context.
+// The model request receives only the raw scores.
+function quizRun(label, bias, seed) {
+  const q = play(label, bias, seed);
+  return { id: q.quiz, scores: q.points, order: q.order, answers: q.answers, signals: q.signals };
+}
 function build() {
   const profiles = fs.readFileSync(__dirname + "/data/profiles.jsonl", "utf8").split("\n").filter(Boolean).map(JSON.parse).filter((p) => p.state === "active");
   const extract = JSON.parse(fs.readFileSync(__dirname + "/data/extract.json"));
@@ -22,5 +28,5 @@ function build() {
   }
   return cases;
 }
-module.exports = { build };
+module.exports = { build, quizRun };
 if (require.main === module) { const c = build(); const n = {}; c.forEach((x) => (n[x.split + ":" + x.label] = (n[x.split + ":" + x.label] || 0) + 1)); console.log(c.length, n); }

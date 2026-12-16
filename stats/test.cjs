@@ -1293,6 +1293,17 @@ test("The profile scorer sends numbers only and falls back on bad output", async
   assert.equal(sent.store, false);
   assert.equal(sent.temperature, 0);
   assert.equal(sent.model, profileModel.model);
+  assert.equal(sent.providerOptions.gateway.zeroDataRetention, true);
+  assert.equal(sent.response_format.json_schema.strict, true);
+  const schema = sent.response_format.json_schema.schema;
+  assert.deepEqual(schema.properties.bySource.required, ["quiz", "github", "x"]);
+  assert.equal(schema.properties.bySource.properties.github.properties.hot.type, "integer");
+  assert.deepEqual(schema.properties.reasons.items.properties.source.enum, ["quiz", "github", "x"]);
+  await profileModel.analyze(profileModel.input({ ...profileBody, x: { state: "failed" } }), "test");
+  assert.deepEqual(sent.response_format.json_schema.schema.properties.bySource.required, ["quiz", "github"]);
+  await profileModel.analyze(input, "test");
+  assert.match(sent.messages[0].content, /quiz is Smooth. There is no single winner to protect/);
+  assert.match(sent.messages[0].content, /non-Smooth quiz with a lead of 4 or more/);
   assert.deepEqual(JSON.parse(sent.messages[1].content), input);
   assert.doesNotMatch(sent.messages[1].content, /octocat|title|http/);
   reply = JSON.stringify([profileOutput]);
@@ -1393,6 +1404,36 @@ test("Profile rollout gates identity, quota and inference, and invalid scores re
     assert.deepEqual(calls, ["identity", "reserve", "model"]);
   }
 });
+test("Profile-only setup preserves quota and grants the writer function access only", async (t) => {
+  const { installProfile } = require("./init-profile.cjs");
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(`
+    CREATE SCHEMA quiz;
+    CREATE ROLE quiz_writer;
+    CREATE ROLE observer;
+    GRANT USAGE ON SCHEMA quiz TO observer;
+  `);
+  // A misconfigured writer must leave no partially installed objects.
+  await assert.rejects(db.exec(installProfile), { code: "42501" });
+  assert.equal((await db.query("SELECT to_regclass('quiz.profile_budget') AS t")).rows[0].t, null);
+
+  await db.exec("GRANT USAGE ON SCHEMA quiz TO quiz_writer");
+  await db.exec(installProfile);
+  const reserve = "SELECT quiz.reserve_profile_read(repeat('a', 32)) AS ok";
+  await db.exec("SET ROLE quiz_writer");
+  assert.equal((await db.query(reserve)).rows[0].ok, true);
+  await assert.rejects(db.query("SELECT * FROM quiz.profile_budget"), { code: "42501" });
+  await assert.rejects(db.query("DELETE FROM quiz.profile_budget"), { code: "42501" });
+  await db.exec("RESET ROLE; SET ROLE observer");
+  await assert.rejects(db.query(reserve), { code: "42501" });
+  await db.exec("RESET ROLE");
+  await db.exec(installProfile);
+  const { rows } = await db.query("SELECT attempts FROM quiz.profile_budget WHERE bucket = 'month'");
+  assert.equal(rows[0].attempts, 1);
+  const tables = await db.query("SELECT tablename FROM pg_tables WHERE schemaname = 'quiz'");
+  assert.deepEqual(tables.rows, [{ tablename: "profile_budget" }]);
+});
 test("Profile limits reserve before use and stop at the network and monthly caps", async (t) => {
   const db = new PGlite();
   t.after(() => db.close());
@@ -1434,4 +1475,22 @@ test("The profile client maps every live source state and never invents an X vec
   assert.ok(profileModel.input({ ...profileBody, x: read }));
   const broken = p.x({ mode: "ai", total: 25, replies: 20, threads: 2, quotes: 1, signals: { ...sig, counts: { ...sig.counts, originals: 9 } } }, "", false);
   assert.equal(broken.features.axes, null);
+});
+
+test("The combined scorer receives actual GitHub tenths and X axes, never private strings or extra fields", () => {
+  const points = { slop: 2.1, sre: 8.7, hot: 1, adult: 0 };
+  const axes = { slop: 9, sre: 4, hot: 8, adult: 2 };
+  const x = { state: "read", features: { axes, counts: {
+    total: 15, originals: 10, replies: 3, threads: 1, quotes: 1,
+  } } };
+  const input = (p) => profileModel.input({ ...profileBody, x, github: {
+    state: "read", features: { ...profileBody.github.features, points: p },
+  } });
+  const sent = input(points);
+  assert.deepEqual(sent.github.features.points, points);
+  assert.deepEqual(sent.x.features.axes, axes);
+  assert.deepEqual(sent.quiz, profileBody.quiz);
+  for (const patch of [{ hot: "4" }, { slop: 1.12 }, { sre: 10.1 }, { adult: -1 }, { handle: "a-name" }])
+    assert.equal(input({ ...points, ...patch }), null);
+  assert.equal(profileModel.check({ ...profileOutput, reasons: [{ source: "x", text: "See post 11 for context." }] }, sent), null);
 });

@@ -302,6 +302,7 @@ const github = (() => {
     const cutoff = new Date(Date.now() - 90 * 86400000)
       .toISOString()
       .slice(0, 10);
+    let incompleteSearch = false;
     async function search(type, field, sort, limit, kind = "") {
       const query = encodeURIComponent(
         "author:" + name + kind + " " + field + ":>=" + cutoff,
@@ -322,10 +323,17 @@ const github = (() => {
           cache: "no-store",
           signal: AbortSignal.any([signal, AbortSignal.timeout(4500)]),
         });
-        if (res.ok) return (await res.json()).items || [];
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data?.items)) {
+            if (data.incomplete_results) incompleteSearch = true;
+            return data.items;
+          }
+        }
       } catch {
         /* Public search has its own, smaller quota. */
       }
+      incompleteSearch = true;
       return [];
     }
     // Search separately so active PR authors still have room for issues.
@@ -347,13 +355,15 @@ const github = (() => {
       );
     });
     const basic = read(events, own);
-    try {
+    let hasTitles = false;
+    async function readTitles() {
       const { items, sources } = collect(
         name,
         own,
         [...issues, ...pulls].slice(0, 6),
       );
-      if (items.length < 3 || signal.aborted) return basic;
+      hasTitles = items.length >= 3;
+      if (!hasTitles || signal.aborted) return null;
       const response = await fetch("/api/github", {
         method: "POST",
         credentials: "omit",
@@ -363,7 +373,7 @@ const github = (() => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items, signals: basic.signals }),
       });
-      if (response.status !== 200) return basic;
+      if (response.status !== 200) return null;
       const result = await response.json();
       const citations = [sources[result.first], sources[result.second]];
       if (
@@ -377,7 +387,7 @@ const github = (() => {
             name.length >= 3 && new RegExp("\\b" + name + "\\b", "i").test(s),
         )
       )
-        return basic;
+        return null;
       const rated =
         result.what &&
         ["slop", "sre", "adult", "hot"].every(
@@ -412,9 +422,14 @@ const github = (() => {
         citations,
         sampled: items.length,
       };
-    } catch {
-      return basic;
     }
+    const detailed = await readTitles().catch(() => null);
+    if (detailed) return detailed;
+    // Keep trustworthy activity counts even if a search or the title read failed.
+    // A partial sample cannot establish that an account is quiet.
+    if (basic.state === "stealth" && (incompleteSearch || hasTitles))
+      return { state: "failed", id: null };
+    return basic;
   }
 
   // An AI read keeps for a day. A counts-only or quiet result may be a passing
@@ -433,11 +448,18 @@ const github = (() => {
       name = problem = "";
       receipt = state = null;
     }
+    // Explicit removal forgets the saved read. Replay only resets this session.
+    function remove() {
+      const store = cache === undefined ? local() : cache;
+      store?.remove(receipt);
+      reset();
+    }
     async function start(login, fromResult) {
       reset();
       name = login;
       const request = (controller = new AbortController());
       const timer = setTimeout(() => request.abort(), 16500);
+      request.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
       onChange(false);
       try {
         const store = cache === undefined ? local() : cache;
@@ -445,6 +467,7 @@ const github = (() => {
         const result = saved || (await load(login, request.signal));
         if (request === controller) {
           if (request.signal.aborted) throw Error("GitHub took too long. Try again.");
+          if (result?.state === "failed") throw fail("GitHub couldn't finish the lookup. Try again later.");
           if (!saved && keep[result?.state])
             store?.set("gh1", login, result, keep[result.state]);
           receipt = result;
@@ -466,17 +489,18 @@ const github = (() => {
       }
     }
     function edit(fromResult, onClose) {
+      const unified = typeof receiptsProfile !== "undefined";
       const dialog = document.createElement("dialog");
       dialog.className = "github-dialog";
       dialog.setAttribute("aria-labelledby", "gh-heading");
       dialog.innerHTML = `<form>
-        <div class="gh-top"><span>Bonus card</span><button class="gh-close" type="button" aria-label="Close">×</button></div>
-        <h2 id="gh-heading" class="big">Does GitHub agree?</h2>
+        <div class="gh-top"><span>${unified ? "Your receipts" : "Bonus card"}</span><button class="gh-close" type="button" aria-label="Close">×</button></div>
+        <h2 id="gh-heading" class="big">${unified ? "Add GitHub" : "Does GitHub agree?"}</h2>
         <p>See what your last 90 days of public work say about you.</p>
         <label for="gh-user">GitHub username or profile URL</label>
         <input id="gh-user" placeholder="@username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="120" required />
         <p class="gh-error" role="alert"></p>
-        <button type="submit" class="action dark">Compare with GitHub →</button>
+        <button type="submit" class="action dark">${unified ? "Use my GitHub →" : "Compare with GitHub →"}</button>
         <button class="gh-clear" type="button">Remove GitHub</button>
       </form>`;
       const field = dialog.querySelector("input"),
@@ -495,9 +519,7 @@ const github = (() => {
         close();
       };
       clear.onclick = () => {
-        const store = cache === undefined ? local() : cache;
-        store?.remove(receipt);
-        reset();
+        remove();
         close();
         onChange(false);
       };
@@ -519,6 +541,7 @@ const github = (() => {
     }
     return {
       reset,
+      remove,
       edit,
       start,
       get hasName() {
@@ -530,6 +553,9 @@ const github = (() => {
       },
       get receipt() {
         return receipt;
+      },
+      get problem() {
+        return problem;
       },
       get pending() {
         return !!controller;

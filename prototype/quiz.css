@@ -1678,103 +1678,161 @@ div.chat {
 #note a {
   color: inherit;
 }
-/* Before Monday: the premise. */
+/* Before Monday. Keep the premise, handles and actions in normal flow.
+   Scale to the actual column width, including narrow tablets and large text. */
+#stage:has(.intro) :is(footer, #track:empty) {
+  display: none;
+}
+#content:has(.intro) {
+  container-type: inline-size;
+}
+#scene.intro {
+  --section-gap: clamp(16px, 2.6svh, 26px);
+  --account-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  padding-top: var(--section-gap);
+  overflow-wrap: anywhere;
+}
 #scene.intro h2.big {
-  font-size: clamp(40px, 11vw, 64px);
-  line-height: 1;
+  font-size: clamp(32px, 13.4cqi, 64px);
+  line-height: 1.04;
 }
 .jobs {
   list-style: none;
   padding: 0;
-  margin: 18px 0 0;
+  margin: var(--section-gap) 0 0;
   display: grid;
-  gap: 7px;
+  gap: 10px;
 }
 .jobs li {
   display: grid;
-  grid-template-columns: 112px 1fr;
+  grid-template-columns: clamp(98px, 31cqi, 116px) 1fr;
   align-items: center;
-  gap: 10px;
+  gap: clamp(9px, 3cqi, 14px);
   font-size: 15px;
-  line-height: 1.25;
+  line-height: 1.3;
+  text-wrap: pretty;
 }
 .jobs b {
-  font: 400 17px/1 var(--display);
+  font: 400 17px/1.1 var(--display);
   text-transform: uppercase;
-  padding: 7px 8px 6px;
+  padding: 7px 5px;
   text-align: center;
 }
 .pitch {
-  margin-top: 16px;
+  margin-top: var(--section-gap);
   font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -.02em;
   line-height: 1.35;
+  text-wrap: pretty;
+}
+.pitch .byline {
+  display: block;
+  margin-top: 4px;
+  color: var(--gray);
+  font-size: 14px;
+  font-weight: 500;
 }
 .pitch a {
-  font-weight: 700;
+  text-underline-offset: 2px;
 }
 #scene.intro form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  padding-top: 18px;
+  margin-top: var(--section-gap);
 }
-/* Optional, so it reads lighter than Start. */
-#stage:has(#scene.intro) footer { display: none; }
 .intro-github {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   border-top: 1px solid var(--rule);
-  padding-top: 14px;
+  padding-top: calc(var(--section-gap) * .8);
 }
 .intro-github .bonus-title {
-  display: block;
+  grid-area: 1 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px 8px;
   font-weight: 700;
-  font-size: 15px;
-  letter-spacing: -0.02em;
-  margin-bottom: 7px;
+  font-size: 16px;
+  letter-spacing: -.02em;
+  margin-bottom: 9px;
 }
 .intro-github .bonus-title span {
-  font: 500 11px var(--mono);
+  font: 500 12px var(--mono);
   text-transform: uppercase;
   color: var(--gray);
-  margin-left: 4px;
 }
 .profile-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+  grid-template-columns: var(--account-columns);
   gap: 10px;
 }
 .profile-field {
-  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding-inline: 10px 5px;
+  background: white;
+  border: 1px solid #86847e;
 }
 .profile-name {
-  position: absolute;
-  top: 50%;
-  left: 10px;
-  transform: translateY(-50%);
   font: 700 14px Inter, sans-serif;
   letter-spacing: -.03em;
 }
-.intro-github .profile-fields input {
-  min-width: 0;
-  padding-left: 28px;
-  padding-right: 5px;
-}
-.intro-github .profile-fields #intro-github {
-  padding-left: 65px;
-}
 .intro-github input {
   width: 100%;
+  min-width: 0;
+  min-height: 44px;
   font: 500 16px Inter, sans-serif;
   color: var(--ink);
   background: white;
-  border: 1px solid #b9b7ae;
+  border: 1px solid #86847e;
   border-radius: 0;
-  padding: 10px 12px;
+  padding: 9px 10px;
 }
-.intro-github small {
-  display: block;
-  margin-top: 7px;
-  font-size: 12px;
-  line-height: 1.35;
+.intro-github input::placeholder {
   color: var(--gray);
+  opacity: 1;
+}
+.intro-github .profile-field input {
+  flex: 1;
+  width: 0;
+  border: none;
+  padding-inline: 0;
+}
+.profile-field:has(:disabled) {
+  background: #e9e8df;
+}
+.profile-field:has(:disabled) input {
+  background: transparent;
+}
+.profile-field:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.profile-field input:focus {
+  outline: none;
+}
+.profile-field.nudge {
+  border-color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.profile-nudge {
+  grid-area: 1 / 1;
+  align-self: start;
+  color: var(--blue);
+  font: 600 14px/1.35 var(--mono);
+  margin-bottom: 9px;
+}
+.profile-nudge:empty {
+  display: none;
+}
+.intro-github:has(.profile-nudge:not(:empty)) .bonus-title {
+  visibility: hidden;
 }
 .intro-github .gh-error {
   margin-top: 6px;
@@ -1793,91 +1851,139 @@ div.chat {
 .agent-link:focus-visible {
   background: var(--lime);
 }
-@media (max-width: 360px) {
-  .jobs li {
-    grid-template-columns: 96px 1fr;
-    gap: 8px;
-    font-size: 14px;
-  }
-  .jobs b {
-    font-size: 15px;
+@media (min-width: 761px) and (max-width: 1050px) {
+  main:has(.intro) {
+    grid-template-columns: 2fr 3fr;
   }
 }
-@media (max-height: 800px) {
-  #scene.intro {
+@media (max-width: 760px) and (min-height: 611px) {
+  #stage:has(.intro) {
     padding-top: 12px;
   }
-  #scene.intro h2.big {
-    font-size: clamp(34px, 9.5vw, 44px);
+  #stage:has(.intro) header {
+    justify-content: space-between;
   }
-  .jobs {
-    margin-top: 12px;
-    gap: 5px;
+  #stage:has(.intro) #count {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
   }
+  #stage:has(.intro) #count::before {
+    content: "Launch week";
+    color: var(--blue);
+    font-weight: 600;
+  }
+}
+@container (max-width: 315px) {
   .jobs li {
-    font-size: 13.5px;
-    line-height: 1.2;
+    font-size: 14px;
   }
   .jobs b {
     font-size: 15px;
-    padding: 5px 6px 4px;
+  }
+  .profile-field {
+    gap: 5px;
+    padding-inline: 6px 3px;
+  }
+  .pitch .byline {
+    font-size: 13px;
+  }
+}
+/* Let labels and usernames reflow together as the text gets larger. */
+@container (max-width: 17em) {
+  .jobs li {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .jobs b {
+    justify-self: start;
+    padding-inline: 10px;
+  }
+  .intro-github .profile-fields,
+  .intro-github .profile-optouts {
+    display: contents;
+  }
+  .profile-field {
+    margin-top: 6px;
+  }
+  .profile-optouts [aria-controls="intro-x"] {
+    grid-row: 3;
+  }
+  .profile-field:has(#intro-x) {
+    grid-row: 2;
+  }
+  .profile-field:has(#intro-github) {
+    grid-row: 4;
+  }
+  .profile-optouts [aria-controls="intro-github"] {
+    grid-row: 5;
+  }
+  .intro-github .gh-error {
+    grid-row: 6;
+  }
+}
+@media (max-height: 810px) {
+  #scene.intro {
+    --section-gap: 15px;
+    padding-bottom: 10px;
+  }
+  #scene.intro h2.big {
+    font-size: clamp(32px, 12cqi, 48px);
+  }
+  .jobs {
+    gap: 7px;
+  }
+  .jobs li {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .jobs b {
+    font-size: 16px;
+    padding-block: 5px;
   }
   .pitch {
-    font-size: 14px;
-    margin-top: 10px;
+    font-size: 15px;
   }
   #scene.intro form {
-    padding-top: 12px;
     gap: 8px;
-  }
-  .intro-github {
-    padding-top: 10px;
-  }
-  .intro-github .bonus-title {
-    font-size: 15px;
-    margin-bottom: 6px;
-  }
-  .intro-github input {
-    padding: 9px 11px;
-  }
-  .intro-github small {
-    margin-top: 5px;
-    font-size: 11.5px;
-    line-height: 1.3;
   }
   #scene.intro .action {
     min-height: 50px;
   }
 }
-@media (max-height: 660px) and (max-width: 760px) {
-  #stage:has(.intro) #track:empty {
-    display: none;
-  }
+@media (max-height: 700px) {
   #scene.intro {
-    padding: 7px 0 5px;
-  }
-  #scene.intro .pitch {
-    font-size: 13px;
-    line-height: 1.2;
-    margin-top: 7px;
-  }
-  #scene.intro .intro-github {
-    padding-top: 7px;
+    --section-gap: 11px;
+    padding-bottom: 6px;
   }
   #scene.intro h2.big {
-    font-size: 30px;
+    font-size: clamp(30px, 11.5cqi, 42px);
   }
-  #scene.intro .jobs {
-    margin-top: 8px;
-    gap: 3px;
-  }
-  #scene.intro form {
-    padding-top: 8px;
-    gap: 6px;
+  .jobs {
+    gap: 5px;
   }
   #scene.intro .action {
     min-height: 46px;
     padding-block: 9px;
+  }
+}
+@media (max-height: 610px) and (max-width: 760px) {
+  #scene.intro {
+    --section-gap: 9px;
+    padding-bottom: 3px;
+  }
+  #scene.intro h2.big {
+    font-size: 30px;
+  }
+  #scene.intro form {
+    gap: 6px;
+  }
+  .intro-github .bonus-title, .profile-nudge {
+    margin-bottom: 6px;
+  }
+  .intro-github .profile-optouts .optout {
+    min-height: 34px;
   }
 }
 /* Monday, 8:58: what you actually do. */
@@ -1930,17 +2036,6 @@ div.chat {
   border-top: 1px solid var(--rule);
   padding-top: 12px;
   font-size: 15px;
-}
-/* After one account, point at the other. */
-.profile-field.nudge input {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 2px #1145f433;
-}
-.profile-nudge {
-  margin-top: 6px;
-  min-height: 1.3em;
-  font: 600 13px/1.3 var(--mono);
-  color: var(--blue);
 }
 /* Replies read as choices until one is sent: outlined chips, no tail.
    The tapped one fills in and gets its tail, like a sent message. */

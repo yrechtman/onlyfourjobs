@@ -32,7 +32,7 @@
     xProblem = result.error || "";
     if (xReceipt) xHandle = handle;
     // Keep the current question, timers and result page intact.
-    if ($("github-results")) render();
+    if (document.body.classList.contains("result")) render();
   }
   const xEnabled =
     typeof xCompare !== "undefined" && !!window.crypto?.randomUUID;
@@ -42,8 +42,8 @@
       : github.create((jump) => {
           const trigger = $("github-start");
           if (trigger) trigger.textContent = profile.label;
-          if (!$("github-results")) return;
-          if (jump) page = githubPage;
+          if (!document.body.classList.contains("result")) return;
+          if (jump && !receipts) page = githubPage;
           if (!profile.receipt && page === githubPage) page = 0;
           render();
         });
@@ -52,7 +52,7 @@
     typeof receiptsProfile !== "undefined" && profile
       ? receiptsProfile.session({
           github: profile,
-          x: () => ({ data: xReceipt, problem: xProblem, pending: !!xPending, enabled: xEnabled }),
+          x: () => ({ data: xReceipt, handle: xHandle, problem: xProblem, pending: !!xPending, enabled: xEnabled }),
           editX: () =>
             xCompare.edit(xReceipt, (result, handle) => {
               resetX();
@@ -643,20 +643,26 @@
       add(row, "span", "", line);
     }
     const pitch = add(scene, "p", "pitch");
-    pitch.append(
-      "Play through launch week to find yours. From ",
-    );
-    credit(pitch, "the world-historic post", links.post);
-    pitch.append(" by ");
-    credit(pitch, "@yrechtman", links.x);
-    pitch.append(".");
+    add(pitch, "span", "", "Play through launch week to find yours.");
+    const byline = add(pitch, "span", "byline", "From ");
+    credit(byline, "the world-historic post", links.post);
+    byline.append(" by ");
+    credit(byline, "@yrechtman", links.x);
+    byline.append(".");
     const form = add(scene, "form", "bottom");
     let field, xField, error;
+    function accounts() {
+      const x = xField?.value.trim();
+      const gh = field?.value.trim();
+      const handle = x && xCompare.username(x);
+      const login = gh && github.username(gh);
+      const invalid = x && !handle ? xField : gh && !login ? field : null;
+      return { handle, login, invalid };
+    }
     if (profile) {
       const box = add(form, "div", "intro-github");
       const title = add(box, "div", "bonus-title",
-        (xEnabled ? "Add both" : "Add your GitHub") +
-          " for best results on your truest self ");
+        xEnabled ? "Add X and GitHub " : "Add your GitHub ");
       add(title, "span", "", "optional");
       const fields = add(box, "div", xEnabled ? "profile-fields" : "");
       function account(id, name, placeholder) {
@@ -676,27 +682,24 @@
       field = account("intro-github", "GitHub", "username");
       error = add(box, "p", "gh-error");
       error.setAttribute("role", "alert");
-      // One filled in reads as done. Point at the other, without blocking Start.
-      if (xEnabled) {
-        const nudge = add(box, "p", "profile-nudge");
-        nudge.setAttribute("aria-live", "polite");
-        const pair = [
-          [xField, "X"],
-          [field, "GitHub"],
-        ];
-        const check = () => {
-          // A field opted out with "I don't have one" counts as answered.
-          const empty = pair.filter(([input]) => !input.value.trim() && !input.disabled);
-          for (const [input] of pair)
-            input.parentElement.classList.toggle(
-              "nudge",
-              empty.length === 1 && empty[0][0] === input,
-            );
-          nudge.textContent =
-            empty.length === 1 ? "nice. now your " + empty[0][1] + " →" : "";
-        };
-        for (const [input] of pair) input.addEventListener("input", check);
+      // A nudge is only useful after a valid entry. Never ask for an opted-out field.
+      const nudge = xEnabled && add(box, "p", "profile-nudge");
+      if (nudge) nudge.setAttribute("aria-live", "polite");
+      function edited() {
+        const { handle, login, invalid } = accounts();
+        if (!invalid || !invalid.hasAttribute("aria-invalid")) error.textContent = "";
+        for (const input of [field, xField])
+          if (input && input !== invalid) input.removeAttribute("aria-invalid");
+        if (!nudge) return;
+        const askX = !invalid && login && !handle && !xField.disabled;
+        const askGitHub = !invalid && handle && !login && !field.disabled;
+        xField.parentElement.classList.toggle("nudge", !!askX);
+        field.parentElement.classList.toggle("nudge", !!askGitHub);
+        const text = askX ? "nice. now your X →" : askGitHub ? "nice. now your GitHub →" : "";
+        if (nudge.textContent !== text) nudge.textContent = text;
       }
+      field.addEventListener("input", edited);
+      xField?.addEventListener("input", edited);
       receipts?.intro(box, title, { github: field, x: xField });
     }
     const go = add(form, "button", "action dark", "Start →");
@@ -709,18 +712,13 @@
     form.onsubmit = (e) => {
       e.preventDefault();
       if (!opening) return;
-      const typed = field?.value?.trim();
-      const xTyped = xField?.value?.trim();
-      const login = typed && github.username(typed);
-      const handle = xTyped && xCompare.username(xTyped);
-      if (typed && !login) {
-        error.textContent = "Use just your handle or github.com/username.";
-        field.focus();
-        return;
-      }
-      if (xTyped && !handle) {
-        error.textContent = "Use your X handle or x.com/username.";
-        xField.focus();
+      const { login, handle, invalid } = accounts();
+      if (invalid) {
+        error.textContent = invalid === xField
+          ? "Use your X handle or x.com/username."
+          : "Use just your handle or github.com/username.";
+        invalid.setAttribute("aria-invalid", "true");
+        invalid.focus();
         return;
       }
       opening = false;
@@ -782,7 +780,7 @@
       if (i === 0) {
         info.textContent = "2 min · ";
         credit(info, "by @yrechtman", links.x);
-        if (profile) {
+        if (profile && !receipts) {
           const trigger = button(
             back.parentElement,
             "github-link",
@@ -849,12 +847,29 @@
       choices(scene, q);
     }
   }
-  function explain(report, view) {
-    const dialog = add(document.body, "dialog", "breakdown");
-    dialog.setAttribute("aria-labelledby", "review-title");
-    const head = add(dialog, "div", "review-head");
-    add(head, "strong", "", "Your answers").id = "review-title";
-    button(head, "", "Done", () => dialog.close());
+  function explain(report, view, openDialog) {
+    // A late read can change the card while the player is reading this dialog.
+    // Reuse its modal and Done button so focus and scroll survive the refresh.
+    const dialog = openDialog || add(document.body, "dialog", "breakdown");
+    const scroll = dialog.scrollTop;
+    let head = dialog.firstElementChild;
+    if (!head) {
+      dialog.setAttribute("aria-labelledby", "review-title");
+      head = add(dialog, "div", "review-head");
+      add(head, "strong").id = "review-title";
+      button(head, "", "Done", () => dialog.close());
+      dialog.onclose = () => {
+        dialog.remove();
+        $("why")?.focus({ preventScroll: true });
+      };
+    }
+    while (dialog.lastElementChild !== head) dialog.lastElementChild.remove();
+    head.firstChild.textContent = "Your answers";
+    fillExplanation(dialog, head, report, view);
+    if (openDialog) dialog.scrollTop = scroll;
+    else dialog.showModal();
+  }
+  function fillExplanation(dialog, head, report, view) {
     const bonus = profile?.receipt;
     if (page === xPage && xReceipt) {
       head.firstChild.textContent = "The X read";
@@ -872,18 +887,10 @@
         ].join(" · "),
       );
       if (id || xReceipt.reason === "mixed" || xReceipt.reason === "single") {
+        add(dialog, "h3", "", id ? "What gave you away" : "What stood out");
         for (const example of xReceipt.examples) {
           const row = add(dialog, "div", "decision");
-          add(
-            row,
-            "small",
-            "",
-            (example.role ? roles[example.role].title + " · " : "") +
-              "POST " +
-              example.post +
-              " OF " +
-              total,
-          );
+          if (example.role) add(row, "small", "", roles[example.role].title);
           add(row, "p", "", example.observation);
         }
       }
@@ -901,18 +908,12 @@
           add(score, "span", "", roles[key].trait);
         }
       }
-      add(
-        dialog,
-        "p",
-        "guide",
-        id && !points
-          ? xReceipt.ambiguity || "AI looked for a pattern across at least two of your posts. Your quiz score stays separate."
-          : id
-          ? "AI looks for the same move in two different posts. A third can boost the score. Replies count the same as original posts. Newest first."
-          : xExplanation(xReceipt),
-      );
-      dialog.onclose = () => dialog.remove();
-      dialog.showModal();
+      const detail = id && !points
+        ? xReceipt.ambiguity
+        : id
+          ? "Two different posts need to show the same habit. A third can boost the score."
+          : xExplanation(xReceipt);
+      if (detail) add(dialog, "p", "guide", detail);
       return;
     }
     if (page === githubPage && bonus?.citations) {
@@ -973,8 +974,6 @@
         add(row, "small", "", item.kind.toUpperCase() + "  /  GITHUB");
         credit(row, item.title + " ↗", item.url, "github-source");
       }
-      dialog.onclose = () => dialog.remove();
-      dialog.showModal();
       return;
     }
     const { id, runner, points } = report;
@@ -1009,8 +1008,8 @@
     add(dialog, "p", "summary", evidence.pick.headline);
     for (const line of evidence.lines) add(dialog, "p", "summary", line);
     if (evidence.publicFacts.length && evidence.extra) {
-      const { source, post, text } = evidence.extra;
-      add(dialog, "p", "summary", source + (post ? " · Post " + post : "") + " · " + text);
+      const { source, text } = evidence.extra;
+      add(dialog, "p", "summary", source + " · " + text);
     }
     const { comp } = report;
     add(
@@ -1035,13 +1034,19 @@
     // The roast took the experiment's place on the blind-spot card.
     if (report.work?.roasts?.[report.id] && report.experiment)
       add(dialog, "p", "summary", report.blind + " " + report.experiment);
-    const grid = add(dialog, "div", "scores");
-    report.order.forEach((key) => {
-      const score = add(grid, "div", "score");
-      score.style.borderColor = roles[key].color;
-      add(score, "strong", "", roles[key].title + " · " + points[key]);
-      add(score, "span", "", roles[key].trait);
-    });
+    if (!report.combined) {
+      const grid = add(dialog, "div", "scores");
+      report.order.forEach((key) => {
+        const score = add(grid, "div", "score");
+        score.style.borderColor = roles[key].color;
+        add(score, "strong", "", roles[key].title + " · " + points[key]);
+        add(score, "span", "", roles[key].trait);
+      });
+    } else {
+      add(dialog, "h3", "", "Quiz points before receipts");
+      add(dialog, "p", "summary", report.quiz.order
+        .map((key) => roles[key].title + " " + report.quiz.points[key]).join(" · "));
+    }
     add(
       dialog,
       "p",
@@ -1102,8 +1107,6 @@
           .join("  ·  "),
       );
     }
-    dialog.onclose = () => dialog.remove();
-    dialog.showModal();
   }
   // Hosted cards must be in memory before the tap: iOS only opens the share
   // sheet while the tap is still fresh. Fetch each card when shown, give up
@@ -1168,7 +1171,10 @@
     if (combined === false) return;
     stats?.reveal();
     const report = game.result(answers, signals, combined?.combined);
-    report.evidence = playerEvidence(game, answers, report, profile?.receipt, xReceipt);
+    // While rescoring, or after a failed score, the unified deck is quiz-only.
+    const ghRead = !receipts || combined?.bySource?.github ? profile?.receipt : null;
+    const xRead = !receipts || combined?.bySource?.x ? xReceipt : null;
+    report.evidence = playerEvidence(game, answers, report, ghRead, xRead);
     report.work = work?.read || null;
     const view = receipts?.reveal(scene, report);
     const role = roles[report.id];
@@ -1229,11 +1235,10 @@
         xLink.setAttribute("aria-live", "polite");
         if (xPending) xLink.setAttribute("aria-label", "Reading X posts. Cancel lookup");
       }
-      // Put the player's handle on their cards: X first, else GitHub.
-      // Only after a read worked, so a typo or someone else's 404 never prints.
-      const player = xReceipt && xHandle
+      // Counts-only X outages, quiet accounts and failed reads don't sign the deck.
+      const player = xRead?.mode === "ai" && ids.includes(xRead.id) && xHandle
         ? "@" + xHandle
-        : profile?.receipt && profile.name
+        : ghRead?.id && profile.name
           ? "@" + profile.name
           : "";
       const getCard = (i) =>
@@ -1458,12 +1463,14 @@
     );
     why.id = "why";
     back.after(why);
+    const openDialog = document.querySelector("dialog.breakdown[open]");
+    if (openDialog) explain(report, view, openDialog);
     button(info, "", "Play again ↻", () => {
       stats?.replay();
+      receipts?.reset();
       profile?.reset();
       answers.length = 0;
       resetX();
-      receipts?.reset();
       fetched.clear();
       signals.ms.length = 0;
       signals.undos = signals.nudged = 0;

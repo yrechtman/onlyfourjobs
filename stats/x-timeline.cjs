@@ -1,4 +1,4 @@
-// Production v2 pins the whole-timeline control from 025b62a. Calibration
+// Production v2 keeps the whole-timeline rubric from 025b62a. Calibration
 // experiments can change their rubric without changing player results.
 const { guardrails, object, safeCopy, gateway } = require("./x-model.cjs");
 const definitions = {
@@ -33,7 +33,7 @@ async function timeline(items, handle, token, request = fetch) {
       .map(([k, v]) => k + " = " + v)
       .join("\n") +
     `
-Take the essayist's view of this timeline. Read it as a whole. What question or move does this author keep making even as the topic changes? Choose one of the styles only when a coherent pattern crosses at least two independent posts. Return unclear if thin or divided. State the specific conversational instinct in one memorable sentence addressed to the author. You can use different forms of the same instinct (joke, analogy, prediction, proposal). For evidence pick 2 or 3 sharply different numbered examples and paraphrase each in 18 words or less. Give a sentence on the strongest counterexample or limit to that interpretation. Never import other people's ideas or assume background context. No invented scenarios. Do not mention the role names in the prose. Use fresh language.`;
+Take the essayist's view of this timeline. Read it as a whole. What question or move does this author keep making even as the topic changes? Choose one of the styles only when a coherent pattern crosses at least two independent posts. Return unclear if thin or divided. State the specific conversational instinct in one short sentence starting with You or Your, 14 words or fewer. Write like a coworker who caught them doing it again. You can use different forms of the same instinct (joke, analogy, prediction, proposal). For evidence pick 2 or 3 sharply different posts. Put the source number only in the post field. Never reference post numbers in the prose. Each observation is a standalone second-person sentence of at most 14 words. Name a concrete detail and what the author did with it. Paraphrase in plain language. Keep questions and proposals hypothetical. Give one short sentence on the strongest counterexample or limit to that interpretation. Never import other people's ideas or assume background context. No invented scenarios. Do not mention the role names in the prose. Use fresh language.`;
   const posts = items.map(({ text }, i) => ({ post: i + 1, text }));
   const infer = gateway(request, token, AbortSignal.timeout(32000));
   const result = await infer("whole", prompt, shape, posts, 0, 600);
@@ -41,11 +41,15 @@ Take the essayist's view of this timeline. Read it as a whole. What question or 
   if (!roles.includes(result?.pick) || !Array.isArray(result.receipts))
     return { id: null, reason: "copy" };
   const safe = safeCopy(items, handle);
+  // The model sees positions to ground each example. Those are meaningless
+  // without the original sample and must never leak into the generated copy.
+  const usable = (value, limit) =>
+    safe(value, limit) && !/\b(?:post|tweet)\s*#?\s*\d+\b/i.test(value);
   const seen = new Set();
   const examples = [];
   for (const entry of result.receipts) {
     const { post, observation } = entry || {};
-    if (!Number.isInteger(post) || !items[post - 1] || !safe(observation, 190))
+    if (!Number.isInteger(post) || !items[post - 1] || !usable(observation, 190))
       continue;
     const key = items[post - 1].text
       .normalize("NFKC")
@@ -63,13 +67,13 @@ Take the essayist's view of this timeline. Read it as a whole. What question or 
     seen.add(key);
     examples.push({ post, observation: observation.trim() });
   }
-  if (examples.length < 2 || !safe(result.instinct, 250))
+  if (examples.length < 2 || !usable(result.instinct, 250))
     return { id: null, reason: "copy" };
   return {
     id: result.pick,
     line: result.instinct.trim(),
     examples: examples.slice(0, 3),
-    ambiguity: safe(result.ambiguity, 250) ? result.ambiguity : null,
+    ambiguity: usable(result.ambiguity, 250) ? result.ambiguity : null,
   };
 }
 module.exports = { timeline };
