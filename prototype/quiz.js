@@ -529,6 +529,7 @@
     info.textContent = "Timed";
   }
   function runEmail(scene, q) {
+    const started = Date.now();
     const bar = countdown(scene, q.seconds);
     const status = add(scene, "div", "step", "Max sends in " + q.seconds + "s");
     // Suggestions sit above the draft and Send sits in its header, so nothing
@@ -545,10 +546,12 @@
     sign.textContent = "— The team";
     const handled = {},
       shown = {},
-      taps = [];
+      taps = [],
+      edits = [];
     let first = null,
       done = false;
     function tap(item) {
+      if (item.key) edits.push(item.key);
       handled[item.role] = (handled[item.role] || 0) + 1;
       taps.push(item.role);
       first = first || item.role;
@@ -560,6 +563,8 @@
       commit({
         first,
         taps: taps.slice(),
+        edits: edits.slice(),
+        elapsed: sent ? Math.min(q.seconds, Math.max(0, Date.now() - started) / 1000) : q.seconds,
         handled: { ...handled },
         shown: { ...shown },
         sent,
@@ -1125,8 +1130,13 @@
       const bonus = profile?.receipt;
       // Logical card IDs stay stable when either optional result arrives or is removed.
       const pages = Array.from({ length: githubPage }, (_, i) => i);
+      report.pressure = pressureRead(answers[13]);
+      report.references = referenceCheck(report, bonus, xReceipt);
+      pages.push(pressurePage, cofounderPage);
+      if (report.references) pages.push(referencePage);
       if (bonus) pages.push(githubPage);
       if (xReceipt) pages.push(xPage);
+      if (!pages.includes(page)) page = 0;
       const deck = (cards = []);
       let compare, xLink;
       if (profile) {
@@ -1183,12 +1193,15 @@
           posters,
           i,
           i === xPage ? xReceipt : bonus,
-          player,
-          () => {
-            // A pre-rendered card finished loading: draw it again with the handle.
-            if (cards !== deck) return;
-            delete deck[i];
-            if (page === i) go(0);
+          undefined,
+          {
+            player,
+            onImage: () => {
+              // A pre-rendered card finished loading: draw it again with the handle.
+              if (cards !== deck) return;
+              delete deck[i];
+              if (page === i) go(0);
+            },
           },
         ));
       const img = add(scene, "img", "card");
@@ -1334,7 +1347,7 @@
           ".png",
           page
             ? "-" +
-                ["", "read", "split", "match", "blind-spot", "github", "x"][
+                ["", "read", "split", "match", "blind-spot", "github", "x", "pressure", "cofounder", "references"][
                   page
                 ] +
                 ".png"
@@ -1357,6 +1370,9 @@
             "Your blind spot",
             "GitHub comparison",
             "X comparison",
+            "Under pressure",
+            "Cofounder wanted",
+            "Reference check",
           ][i],
         );
         add(b, "i");

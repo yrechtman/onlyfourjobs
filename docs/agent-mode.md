@@ -6,7 +6,13 @@ Follows `docs/quiz-redesign.md` and `docs/launch-friday.md`. It doesn't change t
 
 ## Idea
 
-Skip the quiz. Your coding or chat agent has seen how you work, so it answers launch week for you through our MCP server. The quiz scores the answers and the agent shows you a card in your chat. It's another way in, not a step in the quiz: nothing is pasted back into the site.
+Skip the quiz. Your coding or chat agent has seen how you work, so it answers launch week for you. The quiz scores the answers and you get a card. It's another way in, not a step in the quiz.
+
+There are three ways in, simplest first:
+
+1. **One paste, any chatbot.** `/agent` has one button that copies the whole week as a prompt. The agent answers and replies with a link (`/a/new?monday=b&confessions=gnng&...`). Opening it scores the answers and redirects to the share page. No setup, no connector. The agent can append a URL-encoded `tell` to put its one-liner on the card. The player can check the line in chat before opening the link.
+2. **One command, Claude Code.** `claude --mcp-config '<inline JSON>' --allowedTools mcp__onlyfourjobs "<ask>"` loads the MCP server for that run only, with its tools pre-approved. Clients with image support can show the card inline.
+3. **A permanent MCP server** for Claude Code, claude.ai, ChatGPT, Cursor and others, collapsed under "Add it as an MCP server instead".
 
 ## Decisions
 
@@ -28,7 +34,8 @@ Skip the quiz. Your coding or chat agent has seen how you work, so it answers la
 | Path | What |
 | --- | --- |
 | `/mcp` | MCP server (Streamable HTTP, stateless JSON, no auth). Tools: `take_quiz`, `submit_answers`. |
-| `/agent` | Setup: the Claude Code one-liner, the connector URL and the ask. The full-width “Let your AI agent take it” button sits below Start. |
+| `/agent` | Setup: the copy-the-prompt button, the Claude Code command, and the MCP setup collapsed. Linked under Start on the intro. |
+| `/a/new?...` | Scores a pasted-prompt link and redirects to `/a/<code>`. Accepts capitals, common separators and explicit yes/no or true/false values. A renamed path under `/a/` works when the query includes Monday. A link it can't score gets a page listing what to fix. |
 | `/a/<code>` | Share page with a link preview. |
 | `/a/<code>/card.png` | 1080 × 1350 card, also returned inline by `submit_answers`. |
 | `/a/<code>/og.png` | 1200 × 630 link preview. |
@@ -42,6 +49,8 @@ The card is drawn by `renderAgentCard` in `prototype/results.js`, on the server 
 - **The official MCP SDK client** connects to the deployed `/mcp`, lists both tools, scores answers in under 200 ms and gets the card inline.
 - **Deployed rendering:** Anton and Inter load in the Vercel function and emoji become words, so no boxes.
 - **Not tested:** claude.ai and ChatGPT custom connectors (no way to drive them from here), and whether they show the inline image.
+
+- **Paste mode** (original PR prompt, before the optional one-liner): 16 runs across Claude Sonnet 4.5, GPT-5, GPT-5 mini and Gemini 2.5 Flash, one persona per job. All 16 links scored and redirected; 13 matched the persona. Replies were 12 to 30 words. An earlier draft also tried Claude Haiku 4.5, which ignored "just the link" and wrote up to 500 words. Agents sometimes name themselves wrong in the link (Gemini said "claude"), so the card can credit the wrong agent.
 
 ## Early read
 

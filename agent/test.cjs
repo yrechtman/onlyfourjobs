@@ -219,7 +219,8 @@ test("MCP over HTTP: JSON replies, 202 for notifications, no GET stream", async 
     method: "tools/call",
     params: { name: "submit_answers", arguments: sample },
   });
-  assert.match(JSON.parse(local.body).result.content[0].text, /http:\/\/localhost:3000\/a\//);
+  const host = process.env.VERCEL_ENV === "production" ? "https://onlyfourjobs.com" : "http://localhost:3000";
+  assert.equal(JSON.parse(local.body).result.structuredContent.share, host + "/a/" + agent.encode(sample));
 });
 
 test("Share page, card and link preview rebuild from the code alone", async () => {
@@ -326,4 +327,117 @@ test("Personal cards validate tell on submission and when rebuilding from an unt
   assert.equal(agent.decode(good + "="), null);
   assert.equal(agent.decode(good + "!"), null);
   assert.equal(agent.decode(code + good.slice(good.indexOf("-"))), null);
+});
+
+// The no-setup path: one pasted prompt, one link back.
+function linkFor(input, extra = "") {
+  return (
+    "https://onlyfourjobs.com/a/new?agent=" + input.agent +
+    "&monday=" + input.monday +
+    "&confessions=" + input.confessions.map((x) => x[0]).join("") +
+    "&hn_react=" + input.hn_react + "&tuesday=" + input.tuesday +
+    "&calendar_drop=" + input.calendar_drop + "&deal=" + input.deal +
+    "&speed=" + input.speed.join("") + "&laptop=" + input.laptop.join("") +
+    "&review=" + input.review + "&finals=" + input.finals.join("") +
+    "&email_edits=" + input.email_edits.join(",") +
+    "&hit_send=" + (input.hit_send ? "yes" : "no") + extra
+  );
+}
+
+test("The paste prompt carries the whole week and the link format", () => {
+  const text = agent.pastePrompt();
+  assert.ok(text.includes(agent.questionnaire("").trim()));
+  assert.match(text, /https:\/\/onlyfourjobs\.com\/a\/new\?agent=AGENT&monday=X/);
+  assert.doesNotMatch(text, /submit_answers/);
+  for (const [k] of agent.agents) assert.ok(text.includes(k), k);
+  // Every field the link needs is named in the template.
+  for (const field of Object.keys(agent.schema.properties))
+    assert.match(text, new RegExp("[?&]" + field + "="), field);
+});
+
+test("Pasted links parse back to the same answers, with the usual slips forgiven", () => {
+  const r = rng(21);
+  for (let n = 0; n < 500; n++) {
+    const input = randomInput(r);
+    assert.deepEqual(agent.fromQuery(new URL(linkFor(input)).searchParams), input);
+  }
+  const slips = new URL(
+    "https://x/a/new?agent=Claude Code&monday=B&confessions=guilty, not_me, n,G&hn_react=a&tuesday=a&calendar_drop=b" +
+      "&deal=b&speed=a,b,a,b,a,b&laptop=B C A D&review=a&finals=AAAAAB&email_edits=7, 9 ,11&hit_send=true",
+  ).searchParams;
+  const parsed = agent.fromQuery(slips);
+  assert.deepEqual(agent.check(parsed), []);
+  assert.equal(parsed.agent, "claude-code");
+  assert.deepEqual(parsed.confessions, ["guilty", "not_me", "not_me", "guilty"]);
+  assert.deepEqual(parsed.email_edits, [7, 9, 11]);
+  assert.equal(parsed.hit_send, true);
+  assert.equal(agent.fromQuery(new URLSearchParams("agent=skynet")).agent, "other");
+  assert.equal(agent.fromQuery(new URLSearchParams("hit_send=")).hit_send, undefined);
+});
+
+test("A pasted link redirects to its card; a broken one says what to fix", async () => {
+  const get = (url) => call(page, { method: "GET", url });
+  const ok = await get("/api/agent?c=new&" + new URL(linkFor(sample)).search.slice(1));
+  assert.equal(ok.status, 302);
+  assert.equal(ok.headers.location, "/a/" + agent.encode(sample));
+  assert.equal(ok.headers["cache-control"], "no-store");
+  // Agents sometimes rename "new". The answers still count.
+  const renamed = await get("/api/agent?c=claude&" + new URL(linkFor(sample)).search.slice(1));
+  assert.equal(renamed.headers.location, "/a/" + agent.encode(sample));
+  const broken = await get(
+    "/api/agent?c=new&" + new URL(linkFor({ ...sample, laptop: ["a", "a", "b", "c"] }, "&x=<script>")).search.slice(1),
+  );
+  assert.equal(broken.status, 400);
+  assert.match(broken.body, /laptop must rank all four letters/);
+  // Only known fields are read, so nothing from the query is echoed back raw.
+  assert.doesNotMatch(broken.body.match(/<ul class="errors">.*?<\/ul>/s)[0], /<script/);
+  // Image requests never take the paste path.
+  assert.equal((await get("/api/agent?c=new&f=card&monday=a")).status, 404);
+});
+
+test("The setup page leads with one copy button, then one command", async () => {
+  const { body } = await call(page, { method: "GET", url: "/api/agent" });
+  const button = body.indexOf(">Copy the prompt</button>");
+  const command = body.indexOf("claude --mcp-config");
+  const more = body.indexOf("<details>");
+  assert.ok(button > 0 && command > button && more > command);
+  // The button copies the whole prompt, escaped into the attribute.
+  const copied = body.match(/data-copy="([^"]+)" data-done=/)[1];
+  const unescaped = copied.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  assert.equal(unescaped, agent.pastePrompt());
+  assert.match(
+    body,
+    /claude --mcp-config &#39;\{&quot;mcpServers&quot;:\{&quot;onlyfourjobs&quot;:\{&quot;type&quot;:&quot;http&quot;,&quot;url&quot;:&quot;https:\/\/onlyfourjobs.com\/mcp&quot;\}\}\}&#39; --allowedTools mcp__onlyfourjobs &quot;Take Only Four Jobs as me/,
+  );
+});
+
+test("Paste keeps a safe personal line and matches MCP scoring, including old cards", async () => {
+  const tell = "You'd shipped the fix before asking if it could be done.";
+  const get = (params) => call(page, { method: "GET", url: "/api/agent?c=new&" + params });
+  const params = new URL(linkFor(sample)).searchParams;
+  params.set("tell", tell);
+  const result = await get(params);
+  assert.equal(result.status, 302);
+  assert.equal(result.headers.location, "/a/" + agent.encode({ ...sample, tell }));
+  assert.equal(result.headers["referrer-policy"], "no-referrer");
+  assert.equal(result.headers["x-robots-tag"], "noindex");
+  assert.deepEqual(agent.report(agent.fromQuery(params)).points, agent.report(sample).points);
+  params.set("tell", "");
+  assert.equal((await get(params)).headers.location, "/a/" + agent.encode(sample));
+  params.set("tell", "You shared a@b.com");
+  assert.equal((await get(params)).status, 400);
+});
+
+test("Incomplete and malformed answers are never silently scored as choices", async () => {
+  for (const [key, value] of [["hit_send", null], ["hit_send", "maybe"], ["monday", null],
+    ["email_edits", "typo"], ["speed", "apple,b,a,b,a,b"], ["confessions", "good,n,g,n"]]) {
+    const params = new URL(linkFor(sample)).searchParams;
+    if (value === null) params.delete(key);
+    else params.set(key, value);
+    const result = await call(page, { method: "GET", url: "/api/agent?c=new&" + params });
+    assert.equal(result.status, 400, key);
+    assert.ok(result.body.includes(key));
+    assert.equal(result.headers["cache-control"], "no-store");
+    assert.equal(result.headers.location, undefined);
+  }
 });

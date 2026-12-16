@@ -357,19 +357,23 @@ button:active,
   text-align: right;
 }
 .dots {
+  flex: 1;
+  min-width: 0;
   display: flex;
   justify-content: center;
   align-items: center;
 }
 .dots button {
-  min-width: 34px;
+  flex: 1;
+  min-width: 0;
+  max-width: 34px;
   height: 44px;
   display: grid;
   place-items: center;
 }
 .dots i {
   height: 5px;
-  width: 26px;
+  width: 78%;
   background: #d6d5ce;
 }
 .dots [aria-current="true"] i {

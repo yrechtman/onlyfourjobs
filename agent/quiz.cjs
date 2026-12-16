@@ -61,7 +61,7 @@ How to answer:
 - Every round needs an answer. If you know little about them, make your best read from this conversation and say so afterwards.
 - Don't ask your user questions first. That's the point: you answer for them.`;
 
-function questionnaire() {
+function questionnaire(ending = "When you're done, call submit_answers.") {
   const parts = [rules, "", "LAUNCH WEEK. Max is the CEO, Jo the cofounder, Priya the new hire.", ""];
   parts.push(
     "monday (Monday 9:01 AM, group chat):",
@@ -143,9 +143,66 @@ function questionnaire() {
     "tell (the line on the card):",
     tellPrompt,
     "",
-    "When you're done, call submit_answers.",
+    ending,
   );
   return parts.join("\n");
+}
+
+// The no-setup version: the whole week in one paste. Any chatbot can answer it
+// and hand back a link; /a/new scores the link with the same rules.
+const linkTemplate =
+  "https://onlyfourjobs.com/a/new?agent=AGENT&monday=X&confessions=XXXX&hn_react=X&tuesday=X&calendar_drop=X&deal=X&speed=XXXXXX&laptop=XXXX&review=X&finals=XXXXXX&email_edits=N,N,N&hit_send=yes";
+function pastePrompt() {
+  return questionnaire(
+    [
+      "When you've answered every round, put all your answers in one link, using this format (lowercase choices, no spaces):",
+      "",
+      linkTemplate,
+      "",
+      "- agent: which AI you are: " + agents.map(([k]) => k).join(", "),
+      "- confessions: four letters in order, g for guilty, n for not_me",
+      "- speed and finals: six letters in order",
+      "- laptop: all four letters, closest first",
+      "- email_edits: the line numbers in the order they'd tap them, comma-separated, or leave it empty",
+      "- hit_send: yes or no",
+      "- Optional: append &tell= followed by your public one-liner, starting with You. URL-encode it, using %20 for spaces. Leave out the entire field if unsure.",
+      "",
+      "Reply with a clickable link and, if you wrote a tell, the exact line so I can check it before opening the link. Don't explain the rest.",
+    ].join("\n"),
+  );
+}
+
+// Agents hand-build these links, so accept the usual slips: capitals, commas
+// or spaces between letters, whole words, true/false. Values must still be valid.
+function fromQuery(params) {
+  const get = (k) => String(params.get(k) ?? "").trim().toLowerCase();
+  const tokens = (k) => {
+    const raw = get(k);
+    return /[,\s]/.test(raw) ? raw.split(/[,\s]+/).filter(Boolean) : [...raw];
+  };
+  const sent = get("hit_send");
+  const edits = get("email_edits");
+  const tell = params.get("tell")?.trim();
+  const agentKey = get("agent").replace(/[\s_]+/g, "-");
+  return {
+    agent: agents.some(([k]) => k === agentKey) ? agentKey : "other",
+    ...(tell ? { tell } : {}),
+    monday: get("monday"),
+    confessions: tokens("confessions").map((t) =>
+      /^(g|guilty|yes|y)$/.test(t) ? "guilty" : /^(n|no|not_me)$/.test(t) ? "not_me" : t,
+    ),
+    hn_react: get("hn_react"),
+    tuesday: get("tuesday"),
+    calendar_drop: get("calendar_drop"),
+    deal: get("deal"),
+    speed: tokens("speed"),
+    laptop: tokens("laptop"),
+    review: get("review"),
+    finals: tokens("finals"),
+    email_edits: /^(none|\[\])?$/.test(edits) ? [] : edits.split(/[,\s]+/).map(Number),
+    hit_send: /^(y|yes|true|1|sent|send)$/.test(sent) ? true
+      : /^(n|no|false|0)$/.test(sent) ? false : undefined,
+  };
 }
 
 const ab = { type: "string", enum: ["a", "b"] };
@@ -377,6 +434,8 @@ function report(input) {
 }
 
 module.exports = {
+  pastePrompt,
+  fromQuery,
   shareNotice,
   agents,
   agentName,
