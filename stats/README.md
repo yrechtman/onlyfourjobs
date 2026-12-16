@@ -34,7 +34,11 @@ A visit is a fresh page load or replay. A start is the first committed choice. A
 
 In versions 1 and 2, card 4 is the blind spot. From version 3 onward, card 4 is the match and card 5 is the blind spot. The GitHub comparison is excluded in every version. Run `npm run db:init` with the owner connection to update the view after upgrading from version 2. The view reads existing snapshots, so previously recorded fifth-card actions appear without a backfill.
 
-## Launch email choices
+## Friday choices
+
+Version 5 stores the live demo ending as a single choice in round 14. In `quiz.choices`, `hot` and `adult` mean the player took the mic and offered lifetime access or a trial, respectively. `slop` and `sre` mean the player shared their screen and ran the new build or played the recording. Only the final choice is recorded. The first speed pair always has an answer. The next five can time out.
+
+### Historical launch email choices
 
 Version 4 records the ordered choice keys for the fictional launch email and whether the player tapped Send. The server checks each key against the available lines and role taps, including Send as the last tap. It stores only the fixed choices. Neither email text nor per-edit timing enters the database. Version 3 tabs still replay under their original weights and adaptive choices. The existing JSON answer column and writer support both versions without a schema migration.
 

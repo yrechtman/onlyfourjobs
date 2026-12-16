@@ -13,7 +13,7 @@ window.startQuizStats = function (answers, signals) {
     started = Date.now();
     finished = last = null;
     state = {
-      v: 4,
+      v: game.version,
       id: crypto.randomUUID(),
       seen: false,
       saved: 0,
@@ -27,19 +27,9 @@ window.startQuizStats = function (answers, signals) {
     clearTimeout(queued);
     try {
       const times = signals.ms.filter((n) => n > 0).sort((a, b) => a - b);
-      const path = answers.map((a) =>
-        a?.taps
-          ? {
-              count: Object.values(a.shown).reduce((n, x) => n + x, 0),
-              taps: a.taps,
-              edits: a.edits,
-              sent: a.sent,
-            }
-          : a,
-      );
       const body = JSON.stringify({
         ...state,
-        path,
+        path: answers,
         undos: Math.min(999, signals.undos),
         nudges: Math.min(999, signals.nudged),
         median: Math.min(86400000, times[Math.floor(times.length / 2)] || 0),

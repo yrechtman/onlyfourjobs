@@ -1,6 +1,7 @@
 // Choice keys name the main instinct. Weights hide it: most replies count toward two jobs.
 // Recreate the original paths only for old share codes and in-progress runs.
-function createGame(legacy = false) {
+function createGame(version = 5) {
+  const legacy = version === 3;
   const guilty = legacy ? 2 : 3;
   const speedPoints = (n) => legacy ? n : Math.min(n, 2);
   const roles = {
@@ -154,6 +155,60 @@ function createGame(legacy = false) {
       : "A working demo you started during the meeting about the demo.",
     adult: "A doc with 40 comments. 38 are yours.",
   };
+  // Each ending identifies both taps. The first move splits a point to
+  // each instinct on that path. The follow-up adds two to the chosen one.
+  const live = {
+    kind: "live",
+    prompt: "The demo froze.",
+    routes: {
+      mic: {
+        text: "Take the mic",
+        prompt: "You’re on the mic.",
+        who: "Dana",
+        message: "wait, is it free forever like max said?",
+        picks: ["hot", "adult"],
+      },
+      screen: {
+        text: "Share my screen",
+        prompt: "Your screen is live.",
+        who: "Priya",
+        message: "fyi nobody’s tested the new version yet",
+        picks: ["slop", "sre"],
+      },
+    },
+    choices: {
+      hot: {
+        text: "“For everyone on this call, yes.”",
+        award: "turning 4,812 witnesses into lifetime members",
+        sub: "All 4,812 viewers got free accounts. Finance has requested the recording.",
+        roast: "You bought the room a round. Every month. Forever.",
+      },
+      adult: {
+        text: "“For the first 14 days, yes.”",
+        award: "negotiating forever down to two weeks",
+        sub: "The company clarified that “forever” lasts exactly two weeks.",
+        roast: "You put an expiration date on Max’s personality.",
+      },
+      slop: {
+        text: "Run the new version live",
+        award: "recruiting 4,812 unpaid beta testers",
+        sub: "The new version passed its first test in front of 4,812 witnesses.",
+        roast: "You just made 4,812 people your QA team.",
+      },
+      sre: {
+        text: "Play yesterday’s recording",
+        award: "saving a live demo with a .mov file",
+        sub: "Thursday’s rehearsal received a standing ovation on Friday.",
+        roast: "You had a backup plan. It even had better lighting.",
+      },
+    },
+  };
+  for (const [route, { picks }] of Object.entries(live.routes))
+    for (const id of picks) {
+      const other = picks.find((k) => k !== id);
+      Object.assign(live.choices[id], { route, weights: { [id]: 3, [other]: 1 } });
+    }
+  const mail = version < 5 ? require("./legacy-email.cjs") : null;
   const questions = [
     chat(
       "Max’s tweet",
@@ -215,7 +270,7 @@ function createGame(legacy = false) {
     }),
     confess("adult", "I’ve killed a project I fought to start."),
     { kind: "final" },
-    { kind: "chaos" },
+    mail?.round || live,
   ];
   const final = (prompt, items) => options("final", prompt, items);
   const finals = [
@@ -235,70 +290,15 @@ function createGame(legacy = false) {
       slop: ["Ship the thing everyone asked for."],
       sre: ["Fix the thing everyone works around."],
     }),
-    final("Launch went fine. Monday you…", {
-      slop: ["Start the next thing."],
-      adult: ["Figure out what actually worked."],
+    final(version < 5 ? "Launch went fine. Monday you…" : "It’s almost launch time. What’s on your mind?", {
+      slop: [version < 5 ? "Start the next thing." : "What we’re building next."],
+      adult: [version < 5 ? "Figure out what actually worked." : "How we’ll know this worked."],
     }),
     final("Which meeting do you take over?", {
       sre: ["The third outage review this month."],
       adult: ["The budget meeting with no numbers."],
     }),
   ];
-  // Friday: the launch email. Every function sends one, so it isn't an eng test.
-  // Fix a mistake (SRE), cut a risky claim (Adult), add a personal line (Hot
-  // Person), or add an extra and hit send (Slop Cannon). Nothing is labeled.
-  const email = [
-    { key: "name", role: "sre", kind: "fix", text: "Hi {first_name},", fixed: "Hi Dana," },
-    {
-      key: "typo", role: "sre",
-      kind: "fix",
-      text: "Were thrilled to finally share this.",
-      fixed: "We’re thrilled to finally share this.",
-    },
-    {
-      key: "tenfold", role: "adult",
-      kind: "cut",
-      text: "It’s guaranteed to 10x your revenue.",
-    },
-    {
-      key: "link", role: "sre",
-      kind: "fix",
-      text: "See it in action: [link]",
-      fixed: "See it in action: onlyfour.app/demo",
-    },
-    {
-      key: "rival", role: "adult",
-      kind: "cut",
-      text: "Honestly? Better than Salesforce in every way.",
-    },
-    { key: "free", role: "adult", kind: "cut", text: "Free forever.*" },
-    {
-      key: "thanks", role: "hot",
-      kind: "add",
-      text: "Huge thanks to our first 50 customers. You made this.",
-    },
-    { key: "next", role: "slop", kind: "add", text: "👀 v2 is already in the works." },
-    {
-      key: "priya", role: "hot",
-      kind: "add",
-      text: "Shoutout to Priya, who built most of this.",
-    },
-    {
-      key: "demo", role: "slop",
-      kind: "add",
-      text: "📎 Attach the demo I recorded this morning",
-    },
-    { key: "reply", role: "hot", kind: "add", text: "P.S. Hit reply. I read every one." },
-    { role: "slop", kind: "send", text: "Send it" },
-  ];
-  const feed = () => email;
-  const chaos = {
-    kind: "chaos",
-    prompt: "The launch email goes to 4,812 customers.",
-    seconds: 25,
-    to: "All customers (4,812)",
-    subject: "We’re live!!",
-  };
   const total = questions.length;
   // Resolve round i from the standings so far. The laptop and the final adapt.
   function resolve(i, answers, order) {
@@ -314,7 +314,6 @@ function createGame(legacy = false) {
     }
     if (q.kind === "final")
       return finals.find((f) => f.choices[order[0]] && f.choices[order[1]]);
-    if (q.kind === "chaos") return { ...chaos, feed: feed() };
     return q;
   }
   function tally(entries) {
@@ -380,6 +379,11 @@ function createGame(legacy = false) {
         round: i + 1, day: day(i), kind: q.kind,
         prompt: q.prompt, points: Object.fromEntries(score(q, a)),
       };
+      if (q.kind === "live") {
+        const pick = q.choices[a];
+        const route = q.routes[pick.route];
+        return { ...entry, choice: a, first: route.text, message: route.message, text: pick.text };
+      }
       if (q.kind === "chaos")
         return { ...entry, edits: a.edits?.slice() || [], sent: a.sent === true };
       if (q.kind === "speed")
@@ -440,48 +444,19 @@ function createGame(legacy = false) {
       sre: "Startup’s “breach” traced to CEO on JetBlue Wi-Fi",
     },
   };
-  const count = (n, word) => n + " " + word + (n === 1 ? "" : "s");
-  function launch(answers) {
-    const c = answers[13] || { handled: {}, shown: {}, taps: [] };
-    const handled = ids.reduce((n, id) => n + (c.handled[id] || 0), 0);
-    // Sending counts toward Slop Cannon but isn't an edit.
-    const sent = !!c.sent;
-    const edits = handled - (sent ? 1 : 0);
-    return { handled, edits, sent, c };
-  }
-  // What each job did to the email, for the award and the receipts.
-  const desks = {
-    hot: ["adding", "added", "personal line"],
-    slop: ["adding", "added", "last-minute extra"],
-    sre: ["fixing", "fixed", "typo"],
-    adult: ["cutting", "cut", "risky claim"],
-  };
-  const did = (c, id) =>
-    (c.handled[id] || 0) - (id === "slop" && c.sent ? 1 : 0);
   // The award reads your week back to you. It only claims what was recorded.
   function award(answers, signals = {}) {
-    const { edits, sent, c } = launch(answers);
     const guilty = [1, 5, 8, 11].every((i) => answers[i] === true);
     const slow = (answers[7] || []).filter((x) => !x).length;
     const habit = habits(answers, signals).map(([, , tag]) => tag);
     if (guilty) return "pleading guilty to literally everything";
-    if (sent && edits === 0) return "hitting send without reading it";
-    if (!sent && edits === 0)
-      return "letting max send the launch email for you";
-    if (edits >= 10) return "touching every line of the launch email";
-    if (!c.handled.adult && c.shown?.adult)
-      return "promising 4,812 customers 10x revenue";
     if (habit.includes("undo")) return "changing your mind on the record";
     if ((signals.nudged || 0) >= 2)
       return "making max say “hello??” " + signals.nudged + " times";
     if (habit.includes("slow")) return "taking your sweet time";
     if (habit.includes("fast")) return "replying before anyone finished typing";
     if (slow >= 3) return "freezing during the speed round";
-    const top = ids.slice().sort((a, b) => did(c, b) - did(c, a))[0];
-    const n = did(c, top),
-      [verb, , noun] = desks[top];
-    const all = n === c.shown?.[top] - (top === "slop" ? 1 : 0) ? "all " : "";
-    return verb + " " + all + count(n, noun) + " to the launch email";
+    return mail ? mail.award(answers) : live.choices[answers[13]].award;
   }
   function epilogue(answers, signals) {
     return {
@@ -496,17 +471,7 @@ function createGame(legacy = false) {
     };
   }
   function headline(answers) {
-    const { edits, sent, c } = launch(answers);
-    const sub = !c.handled.adult
-      ? "The launch email promised 4,812 customers 10x revenue."
-      : !c.handled.sre
-        ? "The launch email opened with “Hi {first_name},”"
-        : (c.handled.hot || 0) >= 2
-          ? "Customers called the launch email “weirdly personal.”"
-          : "The launch email went out with " +
-            count(edits, "last-minute edit") +
-            (sent ? "." : ", on a timer.");
-    return [headlines[answers[0]][answers[3]], sub];
+    return [headlines[answers[0]][answers[3]], mail ? mail.subhead(answers) : live.choices[answers[13]].sub];
   }
   const blends = {
     hot: {
@@ -623,17 +588,11 @@ function createGame(legacy = false) {
             i,
             "Speed round: " + won.slice(0, 2).join(", "),
           ]);
+      } else if (q.kind === "live") {
+        const pick = q.choices[answer];
+        if (pick.weights[id]) found.push([pick.weights[id], i, "Live demo · " + q.routes[pick.route].text + " → " + pick.text]);
       } else if (q.kind === "chaos") {
-        const n = did(answer, id);
-        const [, past, noun] = desks[id];
-        if (n)
-          found.push([
-            Math.min(n, 3) + (answer.first === id ? 1 : 0),
-            i,
-            "Launch email: " + past + " " + count(n, noun),
-          ]);
-        else if (id === "slop" && answer.first === "slop" && answer.sent)
-          found.push([2, i, "Launch email: hit send before anything else"]);
+        mail.receipt(found, answer, id, i);
       } else if (q.kind !== "calendar" && typeof answer === "string") {
         const { text, weights } = q.choices[answer];
         if ((weights[id] || 0) > 0 && said[q.kind])
@@ -1196,12 +1155,13 @@ function createGame(legacy = false) {
     };
   }
   return {
+    version,
     roles,
     ids,
     questions,
     finals,
     laptops,
-    email,
+    live,
     total,
     day,
     current,
@@ -1228,9 +1188,10 @@ function createGame(legacy = false) {
 // question bank on the browser path and on requests for new links.
 const game = createGame();
 if (typeof module !== "undefined") {
-  let previous;
+  let previous, v4;
+  Object.defineProperty(game, "v4", { get: () => v4 ??= createGame(4) });
   Object.defineProperty(game, "legacy", {
-    get: () => previous ??= createGame(true),
+    get: () => previous ??= createGame(3),
   });
 }
 if (typeof module !== "undefined") module.exports = game;

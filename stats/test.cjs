@@ -24,12 +24,12 @@ const payload = () => ({
 });
 function complete(v = 3) {
   const run = [];
-  const engine = v === 3 ? game.legacy : game;
+  const engine = v === 3 ? game.legacy : v === 4 ? game.v4 : game;
   while (run.length < game.total) {
     const q = engine.current(run);
     if (q.kind === "confess") run.push(true);
     else if (q.kind === "speed")
-      run.push(q.pairs.map((pair, i) => (i ? Object.keys(pair)[0] : null)));
+      run.push(q.pairs.map((pair, i) => (i || v === 5 ? Object.keys(pair)[0] : null)));
     else if (q.kind === "chaos")
       run.push({
         count: q.feed.length, taps: ["sre", "hot", "sre"],
@@ -81,7 +81,7 @@ test("v4 preserves ordered edits and validates terminal Send", () => {
   assert.ok(baseline);
   const recorded = JSON.parse(baseline[5]);
   assert.deepEqual(recorded.at(-1).edits, mail.edits);
-  assert.deepEqual(JSON.parse(baseline[10]), game.result(recorded, { ms: [s.median] }).points);
+  assert.deepEqual(JSON.parse(baseline[10]), game.v4.result(recorded, { ms: [s.median] }).points);
   for (const patch of [
     { edits: undefined }, { edits: ["link", "priya", "link"] },
     { edits: ["name", "link", "priya"] }, { edits: ["name", "typo", "link"] },
@@ -95,6 +95,21 @@ test("v4 preserves ordered edits and validates terminal Send", () => {
   for (const sent of [true, false]) {
     const row = write({ sent, taps: sent ? ["slop"] : [], edits: [] });
     assert.equal(JSON.parse(row[5]).at(-1).sent, sent);
+  }
+});
+test("v5 accepts exactly the four demo endings and replays their split points", () => {
+  const run = complete(5);
+  const skipped = structuredClone(run);
+  skipped.path[7][0] = null;
+  assert.equal(snapshot(skipped), null);
+  for (const pick of [...game.ids, "other", {}, null, complete(4).path.at(-1)]) {
+    const path = [...run.path.slice(0, -1), pick];
+    const row = snapshot({ ...run, path });
+    if (!game.ids.includes(pick)) assert.equal(row, null);
+    else {
+      assert.deepEqual(JSON.parse(row[10]), game.result(path).points);
+      assert.equal(snapshot({ ...run, path, v: 4 }), null);
+    }
   }
 });
 test("POST-only endpoint rejects untrusted and malformed traffic before connecting", async () => {
@@ -210,12 +225,12 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
     context,
   );
   const stats = context.startQuizStats(answers, signals);
-  for (const a of complete(4).path) {
-    answers.push(a.taps ? { ...a, shown: { all: a.count }, elapsed: 23.5 } : a);
+  for (const a of complete(5).path) {
+    answers.push(a);
     stats.progress();
   }
   stats.reveal();
-  assert.equal(sent.at(-1).path.at(-1).elapsed, undefined);
+  assert.equal(sent.at(-1).path.at(-1), "hot");
   stats.card("saved", 1);
   stats.card("saved", 5);
   stats.card("shared", 5);
@@ -228,7 +243,7 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
   assert.equal(sent.at(-2).shared, 0);
   assert.ok(sent.at(-2).replay);
   assert.notEqual(sent.at(-1).id, sent[0].id);
-  assert.ok(sent.every((s) => s.v === 4 && snapshot(s)));
+  assert.ok(sent.every((s) => s.v === 5 && snapshot(s)));
 });
 
 const githubModel = require("./github-model.cjs");

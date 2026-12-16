@@ -14,7 +14,7 @@
     locked = false,
     page = 0,
     cards = null,
-    undoSpeed = null;
+    undoStep = null;
   // xHandle is kept in memory only, to print on the player's own cards.
   let xReceipt = null, xPending = null, xProblem = "", xHandle = "";
   function resetX() {
@@ -152,7 +152,7 @@
     const sending = btn?.classList.contains("reply");
     if (sending) btn.parentElement.classList.add("sent");
     const kind = game.current(answers)?.kind;
-    if (kind !== "speed" && kind !== "chaos")
+    if (kind !== "speed" && kind !== "live")
       signals.ms[answers.length] = Date.now() - shownAt;
     const next = () => {
       answers.push(value);
@@ -169,7 +169,7 @@
   function undo() {
     if (locked) return;
     if (!answers.length) return;
-    if (undoSpeed?.()) {
+    if (undoStep?.()) {
       signals.undos++;
       return;
     }
@@ -178,10 +178,10 @@
     signals.undos++;
     outro = 0;
     cards = null;
-    // Reopen the last pair when returning from the round after speed.
-    render(
-      game.current(answers)?.kind === "speed" ? previous.slice(0, -1) : null,
-    );
+    // Back returns to the last decision inside a multi-step round.
+    const q = game.current(answers);
+    render(q.kind === "speed" ? previous.slice(0, -1) :
+      q.kind === "live" ? q.choices[previous].route : null);
   }
   back.onclick = undo;
   function swipe(node, fn, visual) {
@@ -447,36 +447,7 @@
     }
     return bar;
   }
-  // A timed round explains itself first. The clock starts when they're ready.
-  function brief(scene, title, copy, example, run) {
-    const intro = add(scene, "div", "brief");
-    add(intro, "h2", "big", title);
-    add(intro, "p", "", copy);
-    if (example) intro.append(example);
-    const wrap = add(intro, "div", "bottom");
-    button(wrap, "action dark go", "I’m ready →", () => {
-      intro.remove();
-      run();
-    });
-  }
-  // Six gut calls. A pair that times out counts for nobody.
-  function speedRound(scene, q) {
-    const sample = document.createElement("div");
-    sample.className = "sample choices";
-    add(sample, "div", "versus", "Coffee");
-    add(sample, "div", "or", "or");
-    add(sample, "div", "versus", "Tea");
-    brief(
-      scene,
-      "Speed round.",
-      "Six quick pairs, " +
-        q.seconds +
-        " seconds each. Tap whichever is more you. If the bar runs out, it skips.",
-      sample,
-      () => runSpeed(scene, q),
-    );
-    info.textContent = "Timed";
-  }
+  // The first real pair doubles as practice. Nothing times out until a pick.
   function runSpeed(scene, q, picks = []) {
     const cheers = ["Noted.", "Decisive.", "Gut call.", "No notes.", "Easy."];
     const top = add(scene, "div", "speed-top");
@@ -499,7 +470,11 @@
       const pair = Object.entries(q.pairs[n]);
       if (Math.random() < 0.5) pair.reverse();
       arena.replaceChildren();
-      countdown(arena, q.seconds);
+      if (n) countdown(arena, q.seconds);
+      else {
+        step.textContent = "Pick one";
+        add(arena, "div", "speed-hint", "Next five pairs · " + q.seconds + "s each");
+      }
       const duel = add(arena, "div", "duel");
       pair.forEach(([id, text], k) => {
         if (k === 1) add(duel, "div", "vs", "vs");
@@ -512,14 +487,14 @@
           next();
         });
       });
-      later(() => {
+      if (n) later(() => {
         picks.push(null);
         step.className = "step slow";
         step.textContent = "Too slow";
         next();
       }, q.seconds * 1000);
     }
-    undoSpeed = () => {
+    undoStep = () => {
       if (!picks.length) return false;
       picks.pop();
       step.className = "step";
@@ -530,99 +505,56 @@
     next();
     info.textContent = "← → or tap";
   }
-  // Friday: fix, cut, add or send. What you spend 25 seconds on is the read.
-  function chaosRound(scene, q) {
-    const sample = document.createElement("div");
-    sample.className = "sample mail";
-    add(sample, "span", "line fix", "Were thrilled to finally share this.");
-    add(sample, "div", "step", "↑ Tap anything in the draft to change it");
-    brief(
-      scene,
-      "Launch email.",
-      "Max hits send to 4,812 customers in " +
-        q.seconds +
-        " seconds. Fix it, cut it, add to it, or send it yourself.",
-      sample,
-      () => runEmail(scene, q),
-    );
-    info.textContent = "Timed";
-  }
-  function runEmail(scene, q) {
-    const started = Date.now();
-    const bar = countdown(scene, q.seconds);
-    const status = add(scene, "div", "step", "Max sends in " + q.seconds + "s");
-    // Suggestions sit above the draft and Send sits in its header, so nothing
-    // you might tap moves when the email grows.
-    const chips = add(scene, "div", "chips");
-    const mail = add(scene, "div", "mail");
-    const head = add(mail, "div", "mail-head");
-    const meta = add(head, "div", "mail-meta");
-    add(meta, "div", "", "To: " + q.to);
-    add(meta, "strong", "", q.subject);
-    const body = add(mail, "div", "mail-body");
-    const sign = document.createElement("p");
-    sign.className = "sign";
-    sign.textContent = "— The team";
-    const handled = {},
-      shown = {},
-      taps = [],
-      edits = [];
-    let first = null,
-      done = false;
-    function tap(item) {
-      if (item.key) edits.push(item.key);
-      handled[item.role] = (handled[item.role] || 0) + 1;
-      taps.push(item.role);
-      first = first || item.role;
-    }
-    function finish(sent) {
-      if (done) return;
-      done = true;
-      bar.classList.add("over");
-      commit({
-        first,
-        taps: taps.slice(),
-        edits: edits.slice(),
-        elapsed: sent ? Math.min(q.seconds, Math.max(0, Date.now() - started) / 1000) : q.seconds,
-        handled: { ...handled },
-        shown: { ...shown },
-        sent,
-      });
-    }
-    for (const item of q.feed) {
-      shown[item.role] = (shown[item.role] || 0) + 1;
-      if (item.kind === "send") continue;
-      if (item.kind === "add") {
-        const chip = button(chips, "chip", "+ " + item.text, () => {
-          if (locked || done || chip.disabled) return;
-          // Stays in place, faded, so the draft below never shifts.
-          chip.disabled = true;
-          add(body, "p", "added", item.text);
-          body.append(sign);
-          tap(item);
-        });
-        continue;
+  // The second choice uniquely identifies the path. Only commit once.
+  function liveRound(scene, q, route) {
+    const move = q.routes[route];
+    add(scene, "h2", "big", move?.prompt || q.prompt);
+    const stream = add(scene, "div", "stream");
+    const status = add(stream, "div", "broadcast");
+    add(status, "strong", "", "● Live");
+    add(status, "span", "", "4,812 watching");
+    const feed = add(stream, "div", "signal " + (route || "frozen"));
+    feed.setAttribute("aria-hidden", "true");
+    if (route === "mic") {
+      const wave = add(feed, "div", "wave");
+      for (let i = 0; i < 31; i++) {
+        const bar = add(wave, "i");
+        bar.style.height = (14 + Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.3)) * 86) + "%";
+        bar.style.animationDelay = -i * 0.11 + "s";
       }
-      const line = button(body, "line " + item.kind, item.text, () => {
-        if (locked || done || line.classList.contains("done")) return;
-        line.classList.add("done");
-        if (item.kind === "fix") line.textContent = item.fixed;
-        tap(item);
-      });
+    } else if (route === "screen") {
+      const win = add(feed, "div", "demo-window");
+      add(win, "span", "", "● ● ●");
+      add(win, "strong", "", "Demo_final_FINAL");
+      add(feed, "i", "pointer");
+    } else {
+      add(feed, "strong", "", "Please stand by");
     }
-    body.append(sign);
-    const send = q.feed.find((item) => item.kind === "send");
-    button(head, "send", send.text + " ➤", () => {
-      if (locked || done) return;
-      tap(send);
-      finish(true);
-    });
-    for (let k = 1; k < q.seconds; k++)
-      later(() => {
-        status.textContent = "Max sends in " + (q.seconds - k) + "s";
-      }, k * 1000);
-    later(() => finish(false), q.seconds * 1000);
-    info.textContent = "Tap to edit";
+    const chat = add(stream, "div", "on-air");
+    add(chat, "strong", "", move?.who || "Jo");
+    add(chat, "span", "", move?.message || "can you take over??");
+    const actions = add(scene, "div", "live-actions");
+    for (const id of move?.picks || Object.keys(q.routes)) {
+      const item = move ? q.choices[id] : q.routes[id];
+      const b = button(actions, "live-pick", item.text, () => {
+        if (locked) return;
+        if (move) return commit(id, b);
+        if (reduced()) return render(id);
+        // Keep a double tap on the first move from answering the follow-up.
+        locked = true;
+        b.classList.add("chosen");
+        later(() => {
+          locked = false;
+          render(id);
+        }, 200);
+      });
+      add(b, "span", "", "→").setAttribute("aria-hidden", "true");
+    }
+    undoStep = () => {
+      if (!move) return false;
+      render();
+      return true;
+    };
   }
   // Before Monday: what the quiz is, where it comes from, and optional profiles.
   function premise(scene) {
@@ -745,9 +677,9 @@
       render();
     });
   }
-  function render(speedPicks = null) {
+  function render(resume = null) {
     clearTimers();
-    undoSpeed = null;
+    undoStep = null;
     shownAt = Date.now();
     const i = answers.length;
     const q =
@@ -824,7 +756,7 @@
       screen: "Screen check",
       review: "Performance review",
       final: "Launch day",
-      chaos: "Launch email",
+      live: "Live demo",
     };
     add(scene, "div", "label", game.day(i) + "  /  " + labels[q.kind]);
     if (q.kind === "confess") {
@@ -839,9 +771,8 @@
       swipe(copy, (d) => (d > 0 ? yes.click() : no.click()), true);
       info.textContent = "Swipe or tap";
     } else if (q.kind === "speed") {
-      if (speedPicks) runSpeed(scene, q, speedPicks);
-      else speedRound(scene, q);
-    } else if (q.kind === "chaos") chaosRound(scene, q);
+      runSpeed(scene, q, resume || []);
+    } else if (q.kind === "live") liveRound(scene, q, resume);
     else {
       add(scene, "h2", q.kind === "final" ? "big" : "", q.prompt);
       choices(scene, q);
@@ -1051,7 +982,7 @@
       dialog,
       "p",
       "guide",
-      "Guilty adds 3. Not me costs 1. Canceling a meeting costs 2. Your reaction adds 1 to each of two jobs. The laptop adds 1. Speed picks add 1 each, up to 2 per job. The final call adds 3. At launch each job gets up to 3 for actions, plus 1 for the first tap. The plot stops at zero.",
+      "Guilty adds 3. Not me costs 1. Canceling a meeting costs 2. Your reaction adds 1 to each of two jobs. The laptop adds 1. Speed picks add 1 each, up to 2 per job. The final call adds 3. The live demo gives 1 to each of two jobs, then 2 more for the follow-up. The plot stops at zero.",
     );
     answers.forEach((answer, i) => {
       const q = game.current(answers.slice(0, i));
@@ -1063,7 +994,6 @@
         pad(i + 1) + " / " + game.day(i) + " · " + q.prompt,
       );
       const item = q.choices?.[answer];
-      const handled = (n) => Object.values(n).reduce((a, b) => a + b, 0);
       const text =
         q.kind === "confess"
           ? answer
@@ -1073,12 +1003,8 @@
             ? answer
                 .map((id, k) => (id ? q.pairs[k][id] : "too slow"))
                 .join(" · ")
-            : q.kind === "chaos"
-              ? "Handled " +
-                handled(answer.handled) +
-                " of " +
-                handled(answer.shown) +
-                (answer.first ? ". First: " + roles[answer.first].title : "")
+            : q.kind === "live"
+              ? q.routes[item.route].text + " → " + item.text
               : (q.kind === "calendar" ? "Canceled — " : "") + item.text;
       add(row, "p", "", text);
       const earned = Object.entries(evidence.rounds[i].points);
@@ -1184,7 +1110,7 @@
       const bonus = receipts ? null : profile?.receipt;
       // Logical card IDs stay stable when either optional result arrives or is removed.
       const pages = Array.from({ length: githubPage }, (_, i) => i);
-      report.pressure = pressureRead(answers[13]);
+      report.pressure = pressureRead(game, answers[13]);
       report.references = receipts ? null : referenceCheck(report, bonus, xReceipt);
       pages.push(pressurePage, cofounderPage);
       if (report.references) pages.push(referencePage);
@@ -1511,11 +1437,6 @@
       return;
     }
     const q = game.current(answers);
-    if (e.key === "Enter" && body.querySelector(".go")) {
-      e.preventDefault();
-      body.querySelector(".go").click();
-      return;
-    }
     if (!q && outro < 2) {
       if (e.key === "Enter" || e.key === "1") {
         e.preventDefault();

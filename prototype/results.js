@@ -70,51 +70,12 @@ function cofounderAd({ id, runner }) {
   return { wanted: { slop: "adult", adult: "slop", sre: "hot", hot: "sre" }[id], offer, ask };
 }
 
-// IDs refer only to the fixed lines in the fictional launch email. The exact
-// edits stay in the tab. Analytics continues to receive only the role taps.
-function pressureRead(mail) {
-  const edits = mail.edits;
-  const has = (key) => edits.includes(key);
-  const fixes = mail.handled.sre || 0;
-  const cuts = mail.handled.adult || 0;
-  const adds = edits.length - fixes - cuts;
-  const left = !has("name") ? "Hi {first_name}," : !has("link") ? "See it in action: [link]" :
-    !has("tenfold") ? "It’s guaranteed to 10x your revenue." : !has("free") ? "Free forever.*" :
-    !has("rival") ? "Honestly? Better than Salesforce in every way." :
-    !has("typo") ? "Were thrilled to finally share this." : null;
-  const first = {
-    name: "Got the customer’s name right.", typo: "Fixed an apostrophe.", link: "Fixed the demo link.",
-    tenfold: "Cut the 10x revenue guarantee.", rival: "Made peace with Salesforce.", free: "Cut the free forever promise.",
-    thanks: "Thanked the first fifty customers.", next: "Teased v2.", priya: "Gave Priya the credit.",
-    demo: "Attached the demo.", reply: "Invited everyone to reply.",
-  };
-  function headline() {
-    if (!edits.length) return mail.sent ? "You personally sent a mail merge to {first_name}." : "You let Max send it. You’ll be forwarding him the replies.";
-    if (has("priya") && !has("name")) return "You remembered Priya’s name. The customer got a variable.";
-    if (has("reply") && !has("tenfold")) return "You guaranteed 10x revenue and opened your inbox. Brave.";
-    if (has("demo") && !has("link")) return "The link is broken. Fortunately, you attached the demo.";
-    if (has("next") && !has("link")) return "You announced v2 before anyone could open v1.";
-    if (has("typo") && !has("tenfold")) return "You fixed the apostrophe. The 10x guarantee looked fine.";
-    if (has("name") && !has("link")) return "Dana feels seen. She still can’t open the demo.";
-    if (fixes === 3 && !has("free")) return "Flawless copy. A lifetime of free support.";
-    if (cuts === 3 && fixes < 3) return "Legal loves you. Copy desk wants a word.";
-    if (!has("name")) return "A very personal note to all 4,812 first_names.";
-    if (!has("tenfold")) return "Sales just found out what you promised.";
-    if (!has("rival")) return "You picked a fight with Salesforce in the launch email.";
-    if (!has("free")) return "Pricing meeting canceled. It’s free forever.";
-    if (has("reply") && has("priya")) return "Priya gets the credit. You get the replies.";
-    if (has("reply")) return "You just volunteered for 4,812 support tickets.";
-    if (has("next")) return "The launch email doubled as a roadmap.";
-    if (has("demo")) return "You left the demo to do the selling.";
-    if (has("priya")) return "You cut every big claim and kept the part about Priya.";
-    if (has("thanks")) return "You traded three wild promises for a thank-you.";
-    return "You took all the fun out of this for the lawyers.";
-  }
+function pressureRead(game, answer) {
+  const pick = game.live.choices[answer];
+  const route = game.live.routes[pick.route];
   return {
-    headline: headline(), fixes, cuts, adds, elapsed: mail.elapsed,
-    first: first[edits[0]] || (mail.sent ? "Straight to Send." : "Let the clock run out."),
-    last: left ? "“" + left + "”" : "Nothing. You caught all six.",
-    sent: mail.sent,
+    headline: pick.roast, first: route.text, last: pick.text,
+    prompt: route.who + " · " + route.message,
   };
 }
 
@@ -337,32 +298,26 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     };
   }
   if (index === pressurePage) {
-    const { headline, fixes, cuts, adds, first, last, sent, elapsed } = report.pressure;
+    const { headline, first, last, prompt } = report.pressure;
     const dark = "#131311", paper = "#f8f7ef";
-    frame(paper, dark, index, role.title + "    /    Launch email to 4,812");
-    rect(48, 224, 984, 470, dark);
+    frame(paper, dark, index, role.title + "    /    The demo froze");
+    rect(48, 224, 984, 482, dark);
     ink = paper;
-    text(elapsed.toFixed(1) + "s / 25s", 80, 313, 70, "400 Anton", "#ff625b");
-    text(sent ? "SENT BY ME" : "SENT BY MAX", 996, 306, 36, "800 Inter", paper, 620, "right");
-    for (let k = 0; k < 25; k++) rect(82 + k * 37, 344, 28, 9, k < Math.round(elapsed) ? "#ff625b" : "#565650");
-    block(headline, 382, 275, 80, false, 82, 916);
+    rect(82, 262, 156, 60, "#ff4646");
+    text("● LIVE", 100, 307, 42, "800 Inter", dark);
+    text("4,812 WATCHING", 992, 305, 37, "800 Inter", paper, 600, "right");
+    block(headline, 345, 312, 84, false, 82, 916);
+    ["#ffbb18", "#4ae1ed", "#b3fa18", "#e260ec", "#ff3535", "#1145f4"]
+      .forEach((color, k) => rect(48 + 164 * k, 680, 164, 42, color));
     ink = dark;
-    [["FIXED", fixes], ["CUT", cuts], ["ADDED", adds]].forEach(([verb, n], k) => {
-      const x = 48 + 336 * k;
-      rect(x, 724, 312, 140, ["#1145f4", "#ffbb18", "#b3fa18"][k]);
-      const fg = k ? dark : paper;
-      text(n, x + 24, 838, 104, "400 Anton", fg);
-      text(verb, x + 286, 817, 41, "800 Inter", fg, 190, "right");
-    });
-    for (const [k, label, line] of [[0, "FIRST MOVE", first], [1, "MISSED", last]]) {
-      const y = 914 + k * 162;
-      rect(48, y, 984, 3);
-      text(label, 48, y + 84, 32, "800 Inter", "#676660", 221);
-      block(line, y + 10, 138, 51, false, 294, 728);
+    for (const [k, label, line] of [[0, "FIRST MOVE", first], [1, "LIVE CHAT", prompt], [2, "YOUR CALL", last]]) {
+      const y = 761 + k * 161;
+      if (k) rect(48, y, 984, 3);
+      text(label, 48, y + 88, 32, "800 Inter", "#676660", 221);
+      block(line, y + 8, 140, 51, false, 294, 728);
     }
-    return capture(role.title + " under pressure. Launch email to 4,812 people in " + elapsed.toFixed(1) + "s. " + headline +
-      " Fixed " + fixes + ", cut " + cuts + ", added " + adds + ". First move: " + first +
-      " Missed: " + last + (sent ? " Sent by me." : " Sent by Max."));
+    return capture(role.title + " under pressure. The demo froze with 4,812 watching. " +
+      headline + " First move: " + first + ". " + prompt + " Your call: " + last);
   }
   if (index === cofounderPage) {
     const { wanted, offer, ask } = cofounderAd(report);

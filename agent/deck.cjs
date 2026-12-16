@@ -1,5 +1,6 @@
 // The link is the entire state of an agent game. Don't read the visitor's
 // local quiz, social accounts or handles when showing someone else's result.
+const { email } = require("../prototype/legacy-email.cjs");
 const game = require("../prototype/game.js");
 const { deck, imagePath } = require("./card.cjs");
 
@@ -142,8 +143,9 @@ function explanation(r) {
 function roundText(round) {
   if (round.kind === "confess") return (round.guilty ? "Guilty" : "Not me") + " · " + round.prompt;
   if (round.kind === "speed") return round.picks.join(" · ");
+  if (round.kind === "live") return round.first + " → " + round.text;
   if (round.kind === "chaos") {
-    const edits = round.edits.map((key) => game.email.find(e => e.key === key).text);
+    const edits = round.edits.map((key) => email.find(e => e.key === key).text);
     return [...edits, round.sent ? "Hit Send" : "Let Max send it"].join(" · ");
   }
   if (round.kind === "calendar") return "Canceled · " + round.text;

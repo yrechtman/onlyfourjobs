@@ -15,11 +15,8 @@ function play(id, bias, seed) {
     const q = game.current(a), biased = random() < bias;
     if (q.kind === "confess") a.push(biased ? q.role === id : random() < 0.5);
     else if (q.kind === "calendar") a.push(pick(game.ids.filter((x) => !biased || x !== id)));
-    else if (q.kind === "speed") a.push(q.pairs.map((p) => (random() < 0.1 ? null : random() < bias && p[id] ? id : pick(Object.keys(p)))));
-    else if (q.kind === "chaos") {
-      const handled = {}; for (const r of game.ids) handled[r] = Math.floor(random() * 3) + (r === id && random() < bias ? 2 : 0);
-      a.push({ first: biased ? id : pick(game.ids), handled, shown: {} });
-    } else a.push(biased && q.choices[id] ? id : pick(Object.keys(q.choices)));
+    else if (q.kind === "speed") a.push(q.pairs.map((p, k) => (random() < 0.1 && k > 0 ? null : random() < bias && p[id] ? id : pick(Object.keys(p)))));
+    else a.push(biased && q.choices[id] ? id : pick(Object.keys(q.choices)));
   }
   const signals = { ms: Array.from({ length: 10 }, () => 1500 + random() * 6000), undos: random() < 0.2 ? 2 : 0 };
   const r = game.result(a, signals);

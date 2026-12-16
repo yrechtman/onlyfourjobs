@@ -64,24 +64,7 @@ const outcomes = [...game.ids, "smooth"];
 const SPEED = 7,
   LAPTOP = 9,
   REVIEW = 10,
-  CHAOS = 13;
-// Launch-email answers the UI can reproduce: tap everything for one job, or nothing.
-// For Slop Cannon that includes Send, which ends the round.
-function launch(answers, role) {
-  const shown = {},
-    handled = {};
-  for (const item of game.current(answers).feed) {
-    shown[item.role] = (shown[item.role] || 0) + 1;
-    if (item.role === role) handled[role] = (handled[role] || 0) + 1;
-  }
-  return {
-    first: role,
-    taps: Array(handled[role] || 0).fill(role),
-    handled,
-    shown,
-    sent: role === "slop",
-  };
-}
+  LIVE = 13;
 const leaning = (id) => (pair) => (pair[id] ? id : Object.keys(pair)[0]);
 function consistent(id, answers = []) {
   answers = answers.slice();
@@ -91,7 +74,6 @@ function consistent(id, answers = []) {
     if (q.kind === "confess") answers.push(q.role === id);
     else if (q.kind === "calendar") answers.push(keys.find((k) => k !== id));
     else if (q.kind === "speed") answers.push(q.pairs.map(leaning(id)));
-    else if (q.kind === "chaos") answers.push(launch(answers, id));
     else answers.push(q.choices[id] ? id : keys[0]);
   }
   return answers;
@@ -111,7 +93,7 @@ const balanced = [
   true,
   "sre",
 ];
-balanced.push(launch(balanced, "hot"));
+balanced.push("hot");
 test("Monday shapes Tuesday, Wednesday and the launch, and Friday remembers Tuesday", () => {
   const callbacks = new Set(),
     headlines = new Set(),
@@ -139,7 +121,10 @@ test("Four-way rounds are rare, and the emoji hide their split", () => {
   const four = [];
   for (let i = 0; i < game.total; i++) {
     const q = game.current(a.slice(0, i));
-    if (Object.keys(q.choices || {}).length === 4) four.push(q.kind);
+    if (q.kind === "live") {
+      assert.equal(Object.keys(q.routes).length, 2);
+      for (const route of Object.values(q.routes)) assert.equal(route.picks.length, 2);
+    } else if (Object.keys(q.choices || {}).length === 4) four.push(q.kind);
     if (q.kind === "react")
       for (const { weights } of Object.values(q.choices))
         assert.equal(Object.keys(weights).length, 2);
@@ -184,10 +169,10 @@ test("Signed scores, split replies, speed picks, launch taps and ties", () => {
   ]);
   // The changed speed picks can also change the laptop and final.
   const friday = consistent("slop", b.slice(0, SPEED + 1));
-  friday[CHAOS] = { first: "sre", handled: { sre: 7, adult: 2 }, shown: {} };
-  assert.deepEqual(game.credits(friday, CHAOS), [
-    ["sre", 4],
-    ["adult", 2],
+  friday[LIVE] = "sre";
+  assert.deepEqual(game.credits(friday, LIVE), [
+    ["sre", 3],
+    ["slop", 1],
   ]);
 });
 test("Reactions and laptop choices are weak, while confessions outweigh a speed sweep", () => {
@@ -206,7 +191,7 @@ test("Reactions and laptop choices are weak, while confessions outweigh a speed 
   }
   assert.deepEqual(Object.values(exposure), [2, 2, 2, 2]);
 });
-test("Ties after a timed round go to the most recent tap, not the first", () => {
+test("Ties go to the most recent deliberate pick", () => {
   let speedTies = 0,
     launchTies = 0,
     seed = 99;
@@ -237,49 +222,26 @@ test("Ties after a timed round go to the most recent tap, not the first", () => 
       speedTies++;
       assert.ok(last(a) > last(b), "speed tie went to " + a);
     }
-    const friday = week(CHAOS);
-    for (const taps of [
-      ["sre", "hot", "slop", "adult"],
-      ["adult", "slop"],
-      ["slop", "adult", "hot"],
-      ["hot", "sre", "sre", "adult", "slop"],
-    ]) {
-      const handled = {};
-      for (const t of taps) handled[t] = (handled[t] || 0) + 1;
-      const run = [...friday, { first: taps[0], taps, handled, shown: {} }];
-      const { order, points } = game.standings(run);
-      const [a, b] = order;
-      const last = (x) => taps.lastIndexOf(x);
-      if (points[a] !== points[b] || (last(a) < 0 && last(b) < 0)) continue;
+    const friday = week(LIVE);
+    for (const id of game.ids) {
+      const { order, points } = game.standings([...friday, id]);
+      if (points[id] !== points[order[0]] || points[id] !== points[order[1]]) continue;
       launchTies++;
-      assert.ok(last(a) > last(b), "launch tie went to " + a);
+      assert.equal(order[0], id);
     }
   }
   assert.ok(speedTies > 0 && launchTies > 0, speedTies + " / " + launchTies);
 });
 test("Awards and headlines only claim what was recorded", () => {
   const a = consistent("hot");
-  const friday = (taps, sent = false) => {
-    const handled = {};
-    for (const t of taps) handled[t] = (handled[t] || 0) + 1;
-    const shown = { sre: 3, adult: 3, hot: 3, slop: 3 };
-    const email = { first: taps[0] || null, taps, handled, shown, sent };
-    return [...a.slice(0, CHAOS), email];
-  };
   const award = (run, signals = { ms: [4000] }) =>
     game.epilogue(run, signals).messages[3][1];
-  assert.match(award(friday(["slop"], true)), /send without reading it/);
-  assert.match(award(friday([])), /letting max send/);
-  // Nobody cut the 10x line, so the award and headline can say so.
-  assert.match(award(friday(["hot", "sre"])), /10x revenue/);
-  assert.match(game.headline(friday(["hot", "sre"]))[1], /10x revenue/);
-  const careful = friday(["adult", "adult", "sre", "sre", "sre"]);
-  assert.match(award(careful), /fixing all 3 typos/);
-  assert.doesNotMatch(award(friday(["adult", "sre"])), /all /);
-  const edit = game.headline(friday(["adult", "sre", "slop"], true))[1];
-  assert.match(edit, /2 last-minute edits\./);
-  // Slow answers alone never claim Max had to nudge.
-  const plain = friday(["adult", "sre"]);
+  for (const [id, pick] of Object.entries(game.live.choices)) {
+    const run = [...a.slice(0, LIVE), id];
+    assert.equal(award(run), "for " + pick.award + " 🏆");
+    assert.equal(game.headline(run)[1], pick.sub);
+  }
+  const plain = a;
   assert.doesNotMatch(award(plain, { ms: [7100] }), /hello/);
   assert.match(award(plain, { ms: [7100] }), /sweet time/);
   assert.match(award(plain, { ms: [4000], nudged: 3 }), /hello\?\?” 3 times/);
@@ -359,7 +321,6 @@ test("The match card shows the three closest in its type, and Why lists the rest
     assert.deepEqual(peers(c), game.cluster(c).slice(0, 3), c.name);
   const { $, $$, click, tick } = quiz(true, "dist/web/index.html");
   for (let i = 0; i < 20; i++) click(0);
-  tick(game.current(balanced.slice(0, 13)).seconds * 1000);
   click(0);
   click(0);
   for (let i = 0; i < 3; i++) $('[aria-label="Next card"]').click();
@@ -399,7 +360,7 @@ test("Every regular path produces a verdict and no earlier answer forces a resul
   const a = [],
     evidence = [];
   const speeds = [
-    Array(6).fill(null),
+    ["slop", null, null, null, null, null],
     ...game.ids.map((id) => game.questions[SPEED].pairs.map(leaning(id))),
   ];
   let turn = 0;
@@ -420,9 +381,7 @@ test("Every regular path produces a verdict and no earlier answer forces a resul
         ? [true, false]
         : q.kind === "speed"
           ? [speeds[turn++ % speeds.length]]
-          : q.kind === "chaos"
-            ? [null, ...game.ids].map((x) => launch(a, x))
-            : Object.keys(q.choices);
+          : Object.keys(q.choices);
     for (const id of opts) {
       const key = [a.length, q.prompt, JSON.stringify(id)].join("/");
       if (!seen.has(key)) seen.set(key, new Set());
@@ -438,7 +397,7 @@ test("Every regular path produces a verdict and no earlier answer forces a resul
   assert.equal(blends.size, 13);
   assert.equal(
     Object.values(wins).reduce((a, b) => a + b),
-    327680,
+    262144,
   );
   for (const n of Object.values(wins)) assert.ok(n > 0);
   for (const [key, set] of seen) assert.ok(set.size > 1, key);
@@ -464,21 +423,15 @@ test("Biased players favor their own type half the time, otherwise choose random
           a.push(pick(game.ids.filter((x) => !biased || x !== id)));
         else if (q.kind === "speed")
           a.push(
-            q.pairs.map((p) =>
-              random() < 0.1
+            q.pairs.map((p, k) =>
+              random() < 0.1 && k > 0
                 ? null
                 : random() < 0.5 && p[id]
                   ? id
                   : pick(Object.keys(p)),
             ),
           );
-        else if (q.kind === "chaos") {
-          const handled = {};
-          for (const r of game.ids)
-            handled[r] =
-              Math.floor(random() * 3) + (r === id && random() < 0.5 ? 2 : 0);
-          a.push({ first: biased ? id : pick(game.ids), handled, shown: {} });
-        } else
+        else
           a.push(biased && q.choices[id] ? id : pick(Object.keys(q.choices)));
       }
       const signals = {
@@ -499,7 +452,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
   const a = consistent("slop");
   const [line, sub] = game.headline(a);
   assert.equal(game.result(a).line, line);
-  assert.match(sub, /launch email/);
+  assert.match(sub, /first test/);
   const roasts = new Set();
   for (const id of game.ids) {
     a[REVIEW] = id;
@@ -508,8 +461,6 @@ test("The headline reads the week, the roast follows the review and Smooth stays
     assert.ok(r.experiment);
   }
   assert.equal(roasts.size, 4);
-  a[CHAOS] = launch(a.slice(0, CHAOS), null);
-  assert.match(game.headline(a)[1], /promised 4,812 customers 10x revenue/);
   assert.equal(game.result(balanced).id, "smooth");
   assert.equal(game.result(balanced).blind, "Pick one.");
 });
@@ -620,34 +571,34 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
     encodes: () => encodes,
   };
 }
-test("The launch email edits in place, and Send or the timer ends it", () => {
-  const { $, $$, click, tick } = quiz();
-  for (let i = 0; i < 20; i++) click(0);
-  const q = game.current(balanced.slice(0, CHAOS));
-  assert.ok($(".mail"));
-  const lines = () => $$(".mail-body .line");
-  const count = lines().length;
-  // A fix rewrites its own line. A cut strikes it. Neither adds or moves lines.
-  const typo = lines().find((l) => l.classList.contains("fix"));
-  const original = typo.textContent;
-  typo.click();
-  assert.equal(typo.textContent, q.feed.find((x) => x.text === original).fixed);
-  const risky = lines().find((l) => l.classList.contains("cut"));
-  risky.click();
-  assert.ok(risky.classList.contains("done"));
-  assert.equal(lines().length, count);
-  // An added line goes just above the sign-off. Its suggestion stays, disabled.
-  const chip = $(".chip");
-  chip.click();
-  assert.ok(chip.disabled);
-  const adds = q.feed.filter((x) => x.kind === "add").length;
-  assert.equal($$(".chip").length, adds);
-  const body = $$(".mail-body > *");
-  assert.equal(body[body.length - 1].className, "sign");
-  assert.equal(body[body.length - 2].className, "added");
-  // Time runs out: Max sends it.
-  tick(q.seconds * 1000);
-  assert.match($("#scene").textContent, /we’re live/);
+test("Live demo branches in two taps with no briefing, timeout or irreversible first pick", () => {
+  for (const [i, route] of Object.values(game.live.routes).entries()) {
+    for (const [j, id] of route.picks.entries()) {
+      const { $, $$, click, timers } = quiz();
+      for (let k = 0; k < 18; k++) click(0);
+      assert.ok($(".frozen"));
+      assert.equal($$(".live-pick").length, 2);
+      assert.equal(timers.size, 0);
+      click(1 - i);
+      $("#back").click();
+      assert.ok($(".frozen"));
+      click(i);
+      assert.equal($(".on-air span").textContent, route.message);
+      assert.equal(timers.size, 0);
+      assert.equal($$(".live-pick").length, 2);
+      click(j);
+      assert.match($("#scene").textContent, /we’re live/);
+      $("#back").click();
+      assert.ok($(".on-air").textContent.includes(route.message));
+      click(j);
+      click(0);
+      assert.ok($(".paper").textContent.includes(game.live.choices[id].sub));
+      click(0);
+      $("#why").click();
+      const decision = $$(".decision")[LIVE].textContent;
+      assert.ok(decision.includes(route.text) && decision.includes(game.live.choices[id].text));
+    }
+  }
 });
 test("Chat nudges never answer and stop on navigation", () => {
   const { $, click, timers, tick } = quiz(false);
@@ -670,9 +621,8 @@ test("Chat nudges never answer and stop on navigation", () => {
 test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the last pair", () => {
   const { $, $$, click, tick, timers } = quiz();
   for (let i = 0; i < SPEED; i++) click(0);
-  assert.ok($(".brief"));
+  assert.ok($(".speed-hint"));
   assert.equal(timers.size, 0);
-  $(".go").click();
   const q = game.current(balanced.slice(0, SPEED));
   const pick = (n, id) =>
     $$(".duel button").find((b) => b.textContent === q.pairs[n][id]).click();
@@ -683,8 +633,8 @@ test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the las
       Object.values(q.pairs[n]).sort(),
     );
     assert.equal($$(".pips i")[n].className, "now");
-    // Each revisited pair gets one fresh clock, without the old timeout.
-    assert.equal([...timers.values()].filter(([ms]) => ms === 4000).length, 1);
+    // Only the first pair waits indefinitely.
+    assert.equal([...timers.values()].filter(([ms]) => ms === 4000).length, n ? 1 : 0);
   };
   pick(0, "slop");
   tick(4000); // Dinner / Dashboard times out.
@@ -715,9 +665,9 @@ test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the las
   pick(5, "sre");
   assert.equal($("#count").textContent, "09 / 14");
   // Finish and check the stored answer contains only the revised six picks.
-  for (let i = SPEED + 1; i < CHAOS; i++) click(0);
-  $(".go").click();
-  $(".send").click();
+  for (let i = SPEED + 1; i < LIVE; i++) click(0);
+  click(0);
+  click(0);
   click(0);
   click(0);
   $("#why").click();
@@ -728,16 +678,15 @@ test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the las
   $(".breakdown").close();
   $("#note button").click();
   for (let i = 0; i < SPEED; i++) click(0);
-  assert.ok($(".brief"));
+  assert.ok($(".speed-hint"));
   assert.equal(timers.size, 0);
-  $(".go").click();
   pair(0);
   // Before any speed picks, Back still reaches the preceding regular question.
   $("#back").click();
   assert.equal($("#count").textContent, "07 / 14");
   assert.ok(![...timers.values()].some(([ms]) => ms === 4000));
   click(0);
-  assert.ok($(".brief"));
+  assert.ok($(".speed-hint"));
   assert.equal(timers.size, 0);
 });
 test("All five results play through speed, launch, coverage, seven PNGs, back and replay", () => {
@@ -759,28 +708,17 @@ test("All five results play through speed, launch, coverage, seven PNGs, back an
       );
       const answer = run[i];
       if (q.kind === "speed") {
-        // The clock waits for the briefing.
         assert.ok(!waiting(q.seconds * 1000));
-        assert.match($("#scene").textContent, /4 seconds each/);
-        $(".go").click();
+        assert.match($("#scene").textContent, /Next five pairs/);
         answer.forEach((choice, k) =>
           choice ? pick(q.pairs[k][choice]) : tick(q.seconds * 1000),
         );
         continue;
       }
-      if (q.kind === "chaos") {
-        assert.ok(!waiting(q.seconds * 1000));
-        assert.ok($(".sample .line"));
-        $(".go").click();
-        const mine = q.feed.filter((x) => x.role === answer.first);
-        // Edits first, then Send (Slop Cannon) or let the timer run out.
-        for (const item of mine.filter((x) => x.kind !== "send")) {
-          const label = item.kind === "add" ? "+ " + item.text : item.text;
-          const all = $$(".mail button, .chips button");
-          all.find((b) => b.textContent === label).click();
-        }
-        if (answer.sent) $(".send").click();
-        else tick(q.seconds * 1000);
+      if (q.kind === "live") {
+        const item = q.choices[answer];
+        pick(q.routes[item.route].text);
+        pick(item.text);
         continue;
       }
       const choose = () =>
@@ -942,9 +880,8 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
     ["ONLY", "FOUR", "JOBS", "?"],
   );
   assert.equal($$("img").length, 0);
-  // Twelve rounds, a briefing and six speed picks, then the launch briefing.
+  // Twelve regular rounds, six speed picks and two live demo choices.
   for (let i = 0; i < 20; i++) click(0);
-  tick(game.current(balanced.slice(0, 13)).seconds * 1000);
   click(0);
   click(0);
   assert.equal(encodes(), 0);
@@ -992,7 +929,6 @@ test("iPhone export recovers after a failed or stalled card download", async () 
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   };
   for (let i = 0; i < 20; i++) click(0);
-  tick(game.current(balanced.slice(0, 13)).seconds * 1000);
   click(0);
   click(0);
   const [save, share] = [$(".actions a"), $(".actions button")];
@@ -1612,7 +1548,6 @@ async function playWithWork(reply, read) {
   answerWork(reply);
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   for (let i = 0; i < 20; i++) click(0);
-  tick(game.current(balanced.slice(0, 13)).seconds * 1000);
   return { ...game_, sent };
 }
 const salesRead = {
@@ -1700,7 +1635,6 @@ test("Adding, editing and removing GitHub always targets the last card", async (
     fetch: githubFetch,
   });
   for (let i = 0; i < 20; i++) click(0);
-  tick(25000);
   click(0);
   click(0);
   assert.equal($$(".dots button").length, 7);
@@ -1772,7 +1706,6 @@ test("A repeated X lookup on the same device reuses the saved read", async () =>
     localStorage,
   });
   for (let i = 0; i < 20; i++) click(0);
-  tick(25000);
   click(0);
   click(0);
   const lookup = async (handle) => {
@@ -1812,7 +1745,6 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
     fetch,
   });
   for (let i = 0; i < 20; i++) click(0);
-  tick(25000);
   click(0);
   click(0);
   $(".x-link").click();
@@ -1922,7 +1854,6 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   }
   $("#note button").click();
   for (let i = 0; i < 20; i++) click(0);
-  tick(25000);
   click(0);
   click(0);
   assert.equal($$(".dots button").length, 7);
@@ -2024,7 +1955,6 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
   assert.equal(requests[0][1].handle, "example");
   answerWork(null);
   for (let i = 0; i < 20; i++) click(0);
-  tick(25000);
   click(0);
   click(0);
   assert.match($(".x-link").textContent, /Reading X/);
@@ -2075,7 +2005,6 @@ test("Canceled and replayed X reads cannot add stale cards", async () => {
     answerWork(null);
     const finish = () => {
       for (let i = 0; i < 20; i++) click(0);
-      tick(25000);
       click(0);
       click(0);
     };
@@ -2154,7 +2083,6 @@ function playProfile({ login = "", optOut = false, scorer, handle = "", timeline
 async function toResults(q, secondChoiceAt = -1) {
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   for (let i = 0; i < 20; i++) q.click(i === secondChoiceAt ? 1 : 0);
-  q.tick(25000);
   q.click(0);
   q.click(0);
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
@@ -2281,8 +2209,7 @@ test("A late X example updates the open explanation without losing the player's 
   q.$("#intro-x").value = "@synthetic";
   q.start();
   q.answerWork(null);
-  for (let i = 0; i < 20; i++) q.click(i === 3 ? 1 : 0);
-  q.tick(25000);
+  for (let i = 0; i < 20; i++) q.click(i === 3 || i === 18 ? 1 : 0);
   q.click(0);
   q.click(0);
   q.$('[aria-label="Next card"]').click();
@@ -2388,7 +2315,7 @@ test("A source finishing during the hold wakes the scorer and rejected output st
 
 test("Even a successful response cannot reverse a four-point lead or leave its explanation", async () => {
   const q = playProfile({ login: "octocat", scorer: () => Response.json(profileReply("adult")) });
-  await toResults(q, 3);
+  await toResults(q, 15);
   const [, { quiz: raw }] = q.calls.find(([url]) => url === "/api/profile");
   assert.equal(raw.slop - Math.max(raw.hot, raw.sre, raw.adult), 4);
   assert.equal(q.$("#scene h2").textContent, game.roles.slop.title);
@@ -2466,35 +2393,18 @@ test("X never saves an unavailable, rejected or canceled read", async () => {
   assert.equal(calls, 4);
 });
 
-test("Under pressure catches specific contradictions and never counts Send as an edit", () => {
+test("Under pressure shows the two real picks and a distinct payoff for each ending", () => {
   const { pressureRead } = require("../prototype/results.js");
-  const keys = game.email.filter(e => e.kind !== "send").map(e => e.key);
-  assert.equal(new Set(keys).size, 11);
-  assert.ok(keys.every(Boolean));
-  const read = (edits, sent = true) => {
-    const handled = { slop: +sent };
-    for (const key of edits) {
-      const role = game.email.find(e => e.key === key).role;
-      handled[role] = (handled[role] || 0) + 1;
-    }
-    return pressureRead({ edits, sent, handled, elapsed: sent ? 4.25 : 25 });
-  };
-  assert.match(read(["typo"]).headline, /apostrophe.+10x/);
-  assert.match(read(["priya"]).headline, /Priya.+variable/);
-  assert.match(read(["link", "typo"]).first, /link/);
-  assert.match(read(["demo"]).headline, /attached/);
-  assert.match(read([]).first, /Send/);
-  assert.equal(read([], false).elapsed, 25);
-  const lines = new Set();
-  for (let mask = 0; mask < 1 << keys.length; mask++) {
-    const edits = keys.filter((_, i) => mask & (1 << i));
-    const card = read(edits);
-    lines.add(card.headline);
-    assert.equal(card.fixes + card.cuts + card.adds, edits.length);
-    assert.equal(card.last.includes("caught all six"), (mask & 63) === 63);
-    assert.doesNotMatch(card.headline + card.first + card.last, /undefined/);
+  const headlines = new Set();
+  for (const [id, choice] of Object.entries(game.live.choices)) {
+    const read = pressureRead(game, id);
+    const route = game.live.routes[choice.route];
+    assert.equal(read.first, route.text);
+    assert.ok(read.prompt.includes(route.message));
+    assert.equal(read.last, choice.text);
+    headlines.add(read.headline);
   }
-  assert.ok(lines.size >= 17);
+  assert.equal(headlines.size, 4);
 });
 
 test("The cofounder ad is different for every ordered blend and handles Smooth", () => {
@@ -2589,30 +2499,18 @@ function document_optouts($) {
 }
 
 const { playerEvidence } = require("../prototype/evidence.js");
-test("The read follows the actual review and ordered launch edits, including a timeout", () => {
+test("The read pairs a real review with the live demo decision", () => {
   const answers = consistent("slop");
-  const report = game.result(answers);
-  const read = (a) => playerEvidence(game, a, game.result(a));
-  const draft = { ...answers[CHAOS], edits: ["next", "demo"] };
-  answers[CHAOS] = draft;
-  const evidence = read(answers);
-  assert.equal(evidence.pick.key, "sequel");
+  const evidence = playerEvidence(game, answers, game.result(answers));
+  assert.equal(evidence.pick.key, "live-test");
   assert.deepEqual(evidence.pick.refs, [11, 14]);
-  assert.match(evidence.lines.join(" "), /Finish things.*Teased v2/);
-  assert.deepEqual(evidence.rounds[CHAOS].edits, ["next", "demo"]);
-  assert.equal(evidence.candidates.some(c => c.key === "demo-first"), false);
-  draft.edits.reverse();
-  assert.ok(read(answers).candidates.some(c => c.key === "demo-first"));
-  assert.deepEqual(evidence.rounds[CHAOS].edits, ["next", "demo"]);
-  assert.deepEqual(game.result(answers), report);
-  answers[CHAOS] = { ...launch(answers.slice(0, CHAOS), null), edits: [], sent: false };
-  assert.ok(!read(answers).candidates.some(c => c.refs.includes(14)));
-  assert.equal(read(answers).rounds[CHAOS].sent, false);
+  assert.match(evidence.lines.join(" "), /Finish things.*Share my screen.*new version live/);
+  answers[LIVE] = "sre";
+  assert.ok(!playerEvidence(game, answers, game.result(answers)).candidates.some(c => c.key === "live-test"));
 });
 
 test("Only supported, distinct public examples can change evidence rank, never the quiz score", () => {
   const answers = consistent("slop");
-  answers[CHAOS].edits = ["next", "demo"];
   const report = game.result(answers);
   const read = (gh, x) => playerEvidence(game, answers, report, gh, x);
   const base = read();
@@ -2648,8 +2546,7 @@ test("Every branch has two traceable observations even when every timer runs out
   const branches = new Set();
   for (const first of game.ids) {
     for (const reply of Object.keys(game.questions[3].branches[first].choices)) {
-      const a = consistent(first, [first, false, first, reply, "hot", false, "adult", Array(6).fill(null), false]);
-      a[CHAOS] = { ...launch(a.slice(0, CHAOS), null), edits: [], sent: false };
+      const a = consistent(first, [first, false, first, reply, "hot", false, "adult", ["slop", null, null, null, null, null], false]);
       const report = game.result(a);
       const e = playerEvidence(game, a, report);
       const branch = e.candidates.find(c => c.key === first + "/" + reply);

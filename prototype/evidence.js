@@ -3,9 +3,9 @@
 function playerEvidence(game, answers, report, github, x) {
   const rounds = game.trace(answers);
   const [open, link, , crisis, calendar, automate, deal, speed, demo, laptop,
-    review, killed, final, mail] = rounds;
-  const edits = new Set(mail.edits);
-  const first = mail.edits[0];
+    review, killed, final, launch] = rounds;
+  const edits = new Set(launch.edits);
+  const first = launch.edits?.[0];
   const publicFacts = [];
 
   // Only use paraphrases cleared by the existing readers. Keep titles, URLs,
@@ -50,8 +50,20 @@ function playerEvidence(game, answers, report, github, x) {
 
   // Follow one decision through a different part of the week. The conditions
   // cite positive actions, not guesses about why someone missed a timed tap.
+  if (launch.kind === "live") {
+    if (launch.choice === "slop" && review.choice === "slop")
+      add("live-test", "slop", "You finished the demo by starting a second one.", review, launch, 3);
+    if (launch.choice === "sre" && automate.guilty)
+      add("rehearsal", "sre", "Even your spontaneous moments have a backup.", automate, launch, 2);
+    if (launch.choice === "adult" && open.choice === "adult")
+      add("correction", "adult", "You spent Monday and Friday translating Max into something the company could afford.", open, launch, 3);
+    if (launch.choice === "hot" && deal.choice === "adult")
+      add("lifetime", "hot", "You asked what one customer would cost. Then you comped 4,812.", deal, launch, 3);
+    if (launch.choice === "hot" && link.guilty)
+      add("guest-list", "hot", "You turn a mailing list into a guest list.", link, launch, 2);
+  }
   if (calendar.choice === "adult" && edits.has("priya"))
-    add("public-credit", "hot", "You traded Priya’s 1:1 for a shoutout to 4,812 people.", calendar, mail, 3);
+    add("public-credit", "hot", "You traded Priya’s 1:1 for a shoutout to 4,812 people.", calendar, launch, 3);
   if (calendar.choice === "sre" && automate.guilty)
     add("postmortem", "sre", "You’ll spend all day automating a task. The postmortem got bumped.", automate, calendar, 2);
   if (calendar.choice === "slop" && deal.choice === "slop")
@@ -63,23 +75,23 @@ function playerEvidence(game, answers, report, github, x) {
   if (demo.guilty && killed.guilty)
     add("sunk-cost", "adult", "You can win the argument to build it and still pull the plug.", demo, killed, 1);
   if (review.choice === "slop" && edits.has("next"))
-    add("sequel", "slop", "You think announcing v2 counts as finishing v1.", review, mail, 3);
+    add("sequel", "slop", "You think announcing v2 counts as finishing v1.", review, launch, 3);
   if (review.choice === "adult" && edits.has("priya"))
-    add("credit", "adult", "Priya gets the credit. She’s still waiting for the deciding vote.", review, mail, 2);
+    add("credit", "adult", "Priya gets the credit. She’s still waiting for the deciding vote.", review, launch, 2);
   if (review.choice === "hot" && speed.picks[0] === "Demo")
     add("doc", "hot", "You’re hoping a really good demo counts as documentation.", review, speed, 2);
   if (review.choice === "sre" && automate.guilty)
     add("one-off", "sre", "Once is a recurring problem if you believe in yourself.", review, automate, 2);
   if (review.choice === "hot" && edits.has("reply"))
-    add("inbox", "hot", "Your documentation lives in your inbox. You just invited 4,812 more people in.", review, mail, 3);
+    add("inbox", "hot", "Your documentation lives in your inbox. You just invited 4,812 more people in.", review, launch, 3);
   if (link.guilty && edits.has("priya"))
-    add("byline", "hot", "You see something good and immediately think of a name.", link, mail, 2);
+    add("byline", "hot", "You see something good and immediately think of a name.", link, launch, 2);
   if (open.choice === "slop" && deal.choice === "adult")
     add("promise", "adult", "Two days early? Sure. A year of custom work? Now you have questions.", open, deal, 2);
   if (deal.choice === "adult" && edits.has("free"))
-    add("forever", "adult", "You have a very specific problem with the word “forever.”", deal, mail, 2);
+    add("forever", "adult", "You have a very specific problem with the word “forever.”", deal, launch, 2);
   if (deal.choice === "slop" && first === "demo")
-    add("demo-first", "slop", "The demo is your answer to both sales and marketing.", deal, mail, 2);
+    add("demo-first", "slop", "The demo is your answer to both sales and marketing.", deal, launch, 2);
   if (demo.guilty && laptop.choice === "slop")
     add("meeting", "slop", "You’re building the answer while everyone else is still wording the question.", demo, laptop, 2);
   if (laptop.choice === "adult" && review.choice === "adult")
@@ -91,7 +103,7 @@ function playerEvidence(game, answers, report, github, x) {
   if (killed.guilty && deal.choice === "adult")
     add("exit", "adult", "Even your favorite ideas have to earn a second year.", killed, deal);
   if (edits.has("tenfold") && edits.has("rival") && edits.has("free") && open.choice === "adult")
-    add("legal", "adult", "Max got one unsupervised tweet. You took a red pen to everything after that.", open, mail, 2);
+    add("legal", "adult", "Max got one unsupervised tweet. You took a red pen to everything after that.", open, launch, 2);
   if (link.guilty && final.text === "Nobody showed up.")
     add("audience", "hot", "You already know who you’re sending this result to.", link, final, 2);
   if (speed.picks[2] === "Root cause" && final.text === "The same bug is back. Third time.")
@@ -122,7 +134,8 @@ function playerEvidence(game, answers, report, github, x) {
     if (r === speed) return "Speed round · " + ({
       coffee: "Dinner over Dashboard", doc: "Demo over Doc", repeat: "Root cause over Workaround",
     })[pick.key];
-    if (r === mail) return "Launch email · " + ({
+    if (r.kind === "live") return "Live demo · " + r.first + " → " + r.text;
+    if (r === launch) return "Launch email · " + ({
       "public-credit": "Gave Priya a shoutout.", sequel: "Teased v2.", credit: "Gave Priya a shoutout.",
       inbox: "Invited everyone to reply.", byline: "Gave Priya a shoutout.", forever: "Cut “Free forever.”",
       "demo-first": "Attached the demo first.", legal: "Cut all three sales claims.",
