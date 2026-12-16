@@ -309,7 +309,11 @@ test("The same work can have different rhythms, and caption text cannot change a
     calls.push(data);
     const output = Array.isArray(data)
       ? { ...modelOutput, first: data[0].title, second: data[1].title }
-      : { proof: "Invented claim", headline: "Untrusted @username" };
+      : {
+          proof: "Invented claim",
+          headline:
+            "Your commits reflect an iterative approach to development.",
+        };
     return Response.json({
       choices: [{ message: { content: JSON.stringify(output) } }],
     });
@@ -322,6 +326,6 @@ test("The same work can have different rhythms, and caption text cannot change a
   );
   assert.doesNotMatch(JSON.stringify(calls[1]), /Repair import/);
   assert.equal(compared.headline, fast.headline);
-  assert.doesNotMatch(compared.headline, /Untrusted/);
+  assert.equal(compared.headline, "You build the guardrails at full speed.");
   assert.deepEqual(compared.points, fast.points);
 });
