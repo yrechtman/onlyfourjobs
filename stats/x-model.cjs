@@ -185,25 +185,15 @@ const partialSchema = object({
     items: object({ post: integer, observation: text }),
   },
 });
-const noResult = (reason) => ({ id: null, reason });
-async function analyzePosts(items, handle, token, request = fetch) {
-  if (!token || items.length < 5) return null;
-  const seen = new Set();
-  const posts = items
-    .map(({ text }, i) => ({ post: i + 1, text }))
-    .filter(({ text }) => {
-      const key = text
-        .normalize("NFKC")
-        .toLowerCase()
-        .replace(/[\p{P}\s]+/gu, " ")
-        .trim();
-      if (!key || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  if (posts.length < 2) return noResult("thin");
-  const signal = AbortSignal.timeout(14500);
-  async function infer(name, system, schema, input, temperature) {
+function gateway(request, token, signal) {
+  return async function infer(
+    name,
+    system,
+    schema,
+    input,
+    temperature,
+    maxTokens = 720,
+  ) {
     const response = await request(
       "https://ai-gateway.vercel.sh/v1/chat/completions",
       {
@@ -215,7 +205,7 @@ async function analyzePosts(items, handle, token, request = fetch) {
         },
         body: JSON.stringify({
           model: "openai/gpt-4.1",
-          max_tokens: 720,
+          max_tokens: maxTokens,
           temperature,
           store: false,
           providerOptions: { gateway: { zeroDataRetention: true } },
@@ -233,8 +223,44 @@ async function analyzePosts(items, handle, token, request = fetch) {
     if (!response.ok) throw Error("gateway_" + response.status);
     const data = await response.json();
     return JSON.parse(data.choices[0].message.content);
-  }
-  const review = await infer("moves", classify, reviewSchema, posts, 0);
+  };
+}
+const noResult = (reason) => ({ id: null, reason });
+const livePrompts = { definitions, classify, partialPrompt, writeCard };
+async function analyzePosts(
+  items,
+  handle,
+  token,
+  request = fetch,
+  prompts = livePrompts,
+) {
+  const { definitions, classify, partialPrompt, writeCard } = prompts;
+  const extended = prompts !== livePrompts && items.length > 10;
+  if (!token || items.length < 5) return null;
+  const seen = new Set();
+  const posts = items
+    .map(({ text }, i) => ({ post: i + 1, text }))
+    .filter(({ text }) => {
+      const key = text
+        .normalize("NFKC")
+        .toLowerCase()
+        .replace(/[\p{P}\s]+/gu, " ")
+        .trim();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  if (posts.length < 2) return noResult("thin");
+  const signal = AbortSignal.timeout(extended ? 42000 : 14500);
+  const infer = gateway(request, token, signal);
+  const review = await infer(
+    "moves",
+    classify,
+    reviewSchema,
+    posts,
+    0,
+    extended ? 3600 : 720,
+  );
   const selection = selectEvidence(review, items);
   if (
     !selection ||
@@ -297,4 +323,12 @@ async function analyzePosts(items, handle, token, request = fetch) {
   );
   return interpret(rewrite, items, handle, selection) ?? noResult("copy");
 }
-module.exports = { analyzePosts, interpret, selectEvidence };
+module.exports = {
+  analyzePosts,
+  interpret,
+  selectEvidence,
+  guardrails,
+  object,
+  safeCopy,
+  gateway,
+};
