@@ -616,6 +616,15 @@ const game = (() => {
   }
   // Pop-culture shapes on the same four axes: hot, slop, sre, adult.
   // Each result gets whoever's shape is closest to the player's star plot.
+  // No photo yet, so no card: hold these back rather than show a drawing.
+  const held = new Set([
+    "Danny Ocean",
+    "Rusty Ryan",
+    "Basher Tarr",
+    "Peter Sullivan",
+    "John Tuld",
+    "Sam Rogers",
+  ]);
   // People the author would quote. Shapes are hot, slop, sre, adult.
   const comps = [
     [
@@ -986,16 +995,19 @@ const game = (() => {
       [9, 8, 9, 8],
       "Warrior, diplomat, engineer, judge. Somehow all at once.",
     ],
-  ].map(([name, from, shape, why]) => {
-    const c = {
-      name,
-      from,
-      why,
-      shape: Object.fromEntries(ids.map((id, i) => [id, shape[i]])),
-    };
-    c.type = typeOf(c.shape);
-    return c;
-  });
+  ]
+    // Held back until we have a real photo. They never appear on a card.
+    .filter(([name]) => !held.has(name))
+    .map(([name, from, shape, why]) => {
+      const c = {
+        name,
+        from,
+        why,
+        shape: Object.fromEntries(ids.map((id, i) => [id, shape[i]])),
+      };
+      c.type = typeOf(c.shape);
+      return c;
+    });
   // A shape's type is its two strongest jobs, or Smooth when it's nearly flat.
   function typeOf(shape) {
     const v = ids.map((id) => shape[id]);

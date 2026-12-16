@@ -319,8 +319,9 @@ test("Every match type has a cluster, and every photo has a placed face", () => 
   assert.equal(types.size, 13);
   for (const type of types) assert.ok(game.typeName(type), type);
   for (const c of game.comps) {
+    // Everyone shown needs a real photo with a placed face.
     const file = "design/art/comps/" + slug(c.name) + ".jpg";
-    if (!fs.existsSync(file)) continue;
+    assert.ok(fs.existsSync(file), c.name + " has no photo");
     const [x, y, size] = focus[slug(c.name)];
     for (const v of [x, y, size]) assert.ok(v > 0 && v < 1, c.name);
   }
