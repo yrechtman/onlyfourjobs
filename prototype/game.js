@@ -1,6 +1,6 @@
 // Choice keys name the main instinct. Weights hide it: most replies count toward two jobs.
 // Recreate the original paths only for old share codes and in-progress runs.
-function createGame(version = 5) {
+function createGame(version = 6) {
   const legacy = version === 3;
   const guilty = legacy ? 2 : 3;
   const speedPoints = (n) => legacy ? n : Math.min(n, 2);
@@ -155,59 +155,109 @@ function createGame(version = 5) {
       : "A working demo you started during the meeting about the demo.",
     adult: "A doc with 40 comments. 38 are yours.",
   };
-  // Each ending identifies both taps. The first move splits a point to
-  // each instinct on that path. The follow-up adds two to the chosen one.
-  const live = {
-    kind: "live",
-    prompt: "The demo froze.",
-    routes: {
-      mic: {
-        text: "Take the mic",
-        prompt: "You’re on the mic.",
-        who: "Dana",
-        message: "wait, is it free forever like max said?",
-        picks: ["hot", "adult"],
+  // The path doubles as the answer key. A prefix selects the next problem.
+  // Keep the order stable so old links replay the same decisions.
+  const party = {
+    kind: "party",
+    prompt: "The launch party",
+    scenes: {
+      "": {
+        place: "Main hall",
+        problem: "200 RSVPs. Only 8 people showed up.",
+        moves: [["Text everyone I know", "hot"], ["Move to a smaller room", "sre"]],
       },
-      screen: {
-        text: "Share my screen",
-        prompt: "Your screen is live.",
-        who: "Priya",
-        message: "fyi nobody’s tested the new version yet",
-        picks: ["slop", "sre"],
+      a: {
+        place: "Group chat",
+        problem: "150 people text back “omw.” You have 24 beers.",
+        moves: [["Order more beer", "slop"], ["Move to the bar downstairs", "adult"]],
+      },
+      b: {
+        place: "Small room",
+        problem: "The room fills up. Now 30 people are stuck in the hall.",
+        moves: [["Start a second party in the hall", "slop"], ["Move everyone back to the big room", "adult"]],
+      },
+      aa: {
+        place: "Delivery",
+        problem: "The beer’s here. Max’s card just got declined.",
+        moves: [["Put it on my card", "slop"], ["Get Max to come down and pay", "adult"]],
+      },
+      ab: {
+        place: "Karaoke bar",
+        problem: "It’s karaoke night. Max is singing the pitch deck.",
+        moves: [["Join him for the chorus", "hot"], ["Pay the DJ to cut him off", "adult"]],
+      },
+      ba: {
+        place: "Hallway",
+        problem: "The neighbors are at the door. They want the hall quiet.",
+        moves: [["Invite them to the party", "hot"], ["Move the crowd to the roof", "sre"]],
+      },
+      bb: {
+        place: "Main hall",
+        problem: "You’re back in the big room. The DJ went home.",
+        moves: [["Hand Priya the aux cord", "slop"], ["Play my emergency playlist", "sre"]],
       },
     },
-    choices: {
-      hot: {
-        text: "“For everyone on this call, yes.”",
-        award: "turning 4,812 witnesses into lifetime members",
-        sub: "All 4,812 viewers got free accounts. Finance has requested the recording.",
-        roast: "You bought the room a round. Every month. Forever.",
-      },
-      adult: {
-        text: "“For the first 14 days, yes.”",
-        award: "negotiating forever down to two weeks",
-        sub: "The company clarified that “forever” lasts exactly two weeks.",
-        roast: "You put an expiration date on Max’s personality.",
-      },
-      slop: {
-        text: "Run the new version live",
-        award: "recruiting 4,812 unpaid beta testers",
-        sub: "The new version passed its first test in front of 4,812 witnesses.",
-        roast: "You just made 4,812 people your QA team.",
-      },
-      sre: {
-        text: "Play yesterday’s recording",
-        award: "saving a live demo with a .mov file",
-        sub: "Thursday’s rehearsal received a standing ovation on Friday.",
-        roast: "You had a backup plan. It even had better lighting.",
-      },
+    choices: {},
+  };
+  const endings = {
+    aaa: {
+      chat: "keep the receipt. seriously",
+      award: "personally financing the beer round",
+      sub: "The company’s latest round came from an employee’s personal credit card.",
+      roast: "You’re an angel investor now. Keep the receipt.",
+    },
+    aab: {
+      chat: "can someone come sign for this beer",
+      award: "making max pay for his own launch",
+      sub: "The CEO was last seen outside explaining his credit limit to a delivery guy.",
+      roast: "You got the founder involved in last-mile delivery.",
+    },
+    aba: {
+      chat: "we got an encore??",
+      award: "singing backup on the revenue slide",
+      sub: "The crowd called for an encore of slide 12. Nobody has ever done that before.",
+      roast: "You gave the pitch deck a chorus. People actually remembered it.",
+    },
+    abb: {
+      chat: "why did my mic cut out",
+      award: "paying the dj to mute our ceo",
+      sub: "The DJ earned $50 for ending the pitch. The board wants his number.",
+      roast: "You found the one person who could get Max to wrap up.",
+    },
+    baa: {
+      chat: "the neighbors are doing shots with jo",
+      award: "turning a noise complaint into two new friends",
+      sub: "The neighbors withdrew their complaint and requested a louder song.",
+      roast: "You heard a knock on the door and counted two more guests.",
+    },
+    bab: {
+      chat: "i can hear the roof from the lobby",
+      award: "moving the noise complaint up six floors",
+      sub: "The hallway is quiet. The entire block can now hear the party.",
+      roast: "You fixed the hallway problem for everyone except the neighborhood.",
+    },
+    bba: {
+      chat: "priya just played toxic again",
+      award: "promoting priya to head of music",
+      sub: "Priya’s first big decision at the company was to play “Toxic” twice.",
+      roast: "You gave the new hire full control of the company’s sound.",
+    },
+    bbb: {
+      chat: "is this your 2014 running mix",
+      award: "having a backup playlist for this exact emergency",
+      sub: "An emergency playlist last updated in 2014 saved the launch party.",
+      roast: "You had a disaster recovery plan for the dance floor.",
     },
   };
-  for (const [route, { picks }] of Object.entries(live.routes))
-    for (const id of picks) {
-      const other = picks.find((k) => k !== id);
-      Object.assign(live.choices[id], { route, weights: { [id]: 3, [other]: 1 } });
-    }
+  for (const [path, ending] of Object.entries(endings)) {
+    const moves = [...path].map((letter, k) =>
+      party.scenes[path.slice(0, k)].moves[letter === "a" ? 0 : 1]);
+    const picks = moves.map(([text]) => text);
+    const jobs = moves.map(([, id]) => id);
+    const weights = Object.fromEntries(tally(jobs.map((id, i) => [id, i === 2 ? 2 : 1])));
+    party.choices[path] = { ...ending, picks, jobs, weights, text: picks.join(" → ") };
+  }
+  const live = version === 5 ? require("./legacy-demo.cjs") : null;
   const mail = version < 5 ? require("./legacy-email.cjs") : null;
   const questions = [
     chat(
@@ -270,7 +320,7 @@ function createGame(version = 5) {
     }),
     confess("adult", "I’ve killed a project I fought to start."),
     { kind: "final" },
-    mail?.round || live,
+    mail?.round || live || party,
   ];
   const final = (prompt, items) => options("final", prompt, items);
   const finals = [
@@ -348,15 +398,13 @@ function createGame(version = 5) {
       rounds.push(q);
       for (const [key, n] of score(q, answer)) points[key] += n;
       // Only a deliberate positive pick breaks ties. Canceled meetings never do.
-      if (typeof answer === "string" && q.kind !== "calendar")
+      if (typeof answer === "string" && q.kind !== "calendar" && q.kind !== "party")
         latest[answer] = i + 1;
-      // Inside a timed round, each tap is more recent than the one before it.
+      // Inside a multi-step round, each tap is more recent than the one before it.
       const taps =
-        q.kind === "speed"
-          ? answer
-          : q.kind === "chaos"
-            ? answer.taps || [answer.first]
-            : [];
+        q.kind === "party" ? q.choices[answer].jobs :
+        q.kind === "speed" ? answer :
+        q.kind === "chaos" ? answer.taps || [answer.first] : [];
       taps.forEach((id, k) => {
         if (id) latest[id] = i + 1 + (k + 1) / 100;
       });
@@ -379,6 +427,10 @@ function createGame(version = 5) {
         round: i + 1, day: day(i), kind: q.kind,
         prompt: q.prompt, points: Object.fromEntries(score(q, a)),
       };
+      if (q.kind === "party") {
+        const pick = q.choices[a];
+        return { ...entry, choice: a, picks: pick.picks.slice(), text: pick.text };
+      }
       if (q.kind === "live") {
         const pick = q.choices[a];
         const route = q.routes[pick.route];
@@ -456,14 +508,14 @@ function createGame(version = 5) {
     if (habit.includes("slow")) return "taking your sweet time";
     if (habit.includes("fast")) return "replying before anyone finished typing";
     if (slow >= 3) return "freezing during the speed round";
-    return mail ? mail.award(answers) : live.choices[answers[13]].award;
+    return mail ? mail.award(answers) : (live || party).choices[answers[13]].award;
   }
   function epilogue(answers, signals) {
     return {
       kind: "epilogue",
       time: "6:00 PM",
       messages: [
-        ["Max", "we’re live 🎉"],
+        ["Max", "we’re live 🎉" + (version === 6 ? " " + party.choices[answers[13]].chat : "")],
         ["Jo", callbacks[answers[0]][answers[3]]],
         ["Max", "retro award goes to you"],
         ["Jo", "for " + award(answers, signals) + " 🏆"],
@@ -471,7 +523,7 @@ function createGame(version = 5) {
     };
   }
   function headline(answers) {
-    return [headlines[answers[0]][answers[3]], mail ? mail.subhead(answers) : live.choices[answers[13]].sub];
+    return [headlines[answers[0]][answers[3]], mail ? mail.subhead(answers) : (live || party).choices[answers[13]].sub];
   }
   const blends = {
     hot: {
@@ -588,6 +640,10 @@ function createGame(version = 5) {
             i,
             "Speed round: " + won.slice(0, 2).join(", "),
           ]);
+      } else if (q.kind === "party") {
+        const pick = q.choices[answer];
+        if (pick.weights[id])
+          found.push([pick.weights[id], i, "Launch party · " + pick.picks[pick.jobs.lastIndexOf(id)]]);
       } else if (q.kind === "live") {
         const pick = q.choices[answer];
         if (pick.weights[id]) found.push([pick.weights[id], i, "Live demo · " + q.routes[pick.route].text + " → " + pick.text]);
@@ -1161,7 +1217,7 @@ function createGame(version = 5) {
     questions,
     finals,
     laptops,
-    live,
+    party,
     total,
     day,
     current,
@@ -1188,7 +1244,8 @@ function createGame(version = 5) {
 // question bank on the browser path and on requests for new links.
 const game = createGame();
 if (typeof module !== "undefined") {
-  let previous, v4;
+  let previous, v4, v5;
+  Object.defineProperty(game, "v5", { get: () => v5 ??= createGame(5) });
   Object.defineProperty(game, "v4", { get: () => v4 ??= createGame(4) });
   Object.defineProperty(game, "legacy", {
     get: () => previous ??= createGame(3),

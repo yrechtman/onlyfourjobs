@@ -50,6 +50,20 @@ function playerEvidence(game, answers, report, github, x) {
 
   // Follow one decision through a different part of the week. The conditions
   // cite positive actions, not guesses about why someone missed a timed tap.
+  if (launch.kind === "party") {
+    if (launch.choice === "aaa" && review.choice === "slop")
+      add("beer", "slop", "You’ll finish the expense report right after you start another round.", review, launch, 3);
+    if (launch.choice === "bbb" && automate.guilty)
+      add("playlist", "sre", "You’re prepared for two kinds of downtime. One involves a DJ.", automate, launch, 3);
+    if (launch.choice === "abb" && open.choice === "adult")
+      add("mute", "adult", "You spent Monday taking away Max’s phone and Friday taking away his mic.", open, launch, 3);
+    if (launch.choice === "baa" && link.guilty)
+      add("neighbors", "hot", "You can pitch a party to the people trying to shut it down.", link, launch, 3);
+    if (launch.choice === "bba" && review.choice === "adult")
+      add("aux", "adult", "You let Priya make the call. She picked the next song.", review, launch, 3);
+    if (launch.choice === "aba" && speed.picks[4] === "Pitch it")
+      add("karaoke", "hot", "You’ll pitch in any key.", speed, launch, 2);
+  }
   if (launch.kind === "live") {
     if (launch.choice === "slop" && review.choice === "slop")
       add("live-test", "slop", "You finished the demo by starting a second one.", review, launch, 3);
@@ -132,8 +146,9 @@ function playerEvidence(game, answers, report, github, x) {
     if (r === review) return "Manager · “" + r.text + "”";
     if (r === laptop) return "Laptop · " + r.text;
     if (r === speed) return "Speed round · " + ({
-      coffee: "Dinner over Dashboard", doc: "Demo over Doc", repeat: "Root cause over Workaround",
+      karaoke: "Pitch it over Build it", coffee: "Dinner over Dashboard", doc: "Demo over Doc", repeat: "Root cause over Workaround",
     })[pick.key];
+    if (r.kind === "party") return "Party · " + r.picks[2];
     if (r.kind === "live") return "Live demo · " + r.first + " → " + r.text;
     if (r === launch) return "Launch email · " + ({
       "public-credit": "Gave Priya a shoutout.", sequel: "Teased v2.", credit: "Gave Priya a shoutout.",

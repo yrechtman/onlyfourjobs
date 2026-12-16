@@ -24,12 +24,12 @@ const payload = () => ({
 });
 function complete(v = 3) {
   const run = [];
-  const engine = v === 3 ? game.legacy : v === 4 ? game.v4 : game;
+  const engine = v === 3 ? game.legacy : v === 4 ? game.v4 : v === 5 ? game.v5 : game;
   while (run.length < game.total) {
     const q = engine.current(run);
     if (q.kind === "confess") run.push(true);
     else if (q.kind === "speed")
-      run.push(q.pairs.map((pair, i) => (i || v === 5 ? Object.keys(pair)[0] : null)));
+      run.push(q.pairs.map((pair, i) => (i || v >= 5 ? Object.keys(pair)[0] : null)));
     else if (q.kind === "chaos")
       run.push({
         count: q.feed.length, taps: ["sre", "hot", "sre"],
@@ -107,10 +107,22 @@ test("v5 accepts exactly the four demo endings and replays their split points", 
     const row = snapshot({ ...run, path });
     if (!game.ids.includes(pick)) assert.equal(row, null);
     else {
-      assert.deepEqual(JSON.parse(row[10]), game.result(path).points);
+      assert.deepEqual(JSON.parse(row[10]), game.v5.result(path).points);
       assert.equal(snapshot({ ...run, path, v: 4 }), null);
     }
   }
+});
+test("v6 records all three party moves and rejects partial or out-of-version paths", () => {
+  const run = complete(6);
+  const path = run.path.slice(0, -1);
+  for (const key of Object.keys(game.party.choices)) {
+    const answers = [...path, key];
+    const row = snapshot({ ...run, path: answers });
+    assert.deepEqual(JSON.parse(row[10]), game.result(answers).points);
+    assert.equal(snapshot({ ...run, path: answers, v: 5 }), null);
+  }
+  for (const key of ["a", "ab", "sre", "aaaa", "xyz", {}, null])
+    assert.equal(snapshot({ ...run, path: [...path, key] }), null);
 });
 test("POST-only endpoint rejects untrusted and malformed traffic before connecting", async () => {
   for (const [patch, code] of [
@@ -225,12 +237,12 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
     context,
   );
   const stats = context.startQuizStats(answers, signals);
-  for (const a of complete(5).path) {
+  for (const a of complete(6).path) {
     answers.push(a);
     stats.progress();
   }
   stats.reveal();
-  assert.equal(sent.at(-1).path.at(-1), "hot");
+  assert.equal(sent.at(-1).path.at(-1), "aaa");
   stats.card("saved", 1);
   stats.card("saved", 5);
   stats.card("shared", 5);
@@ -243,7 +255,7 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
   assert.equal(sent.at(-2).shared, 0);
   assert.ok(sent.at(-2).replay);
   assert.notEqual(sent.at(-1).id, sent[0].id);
-  assert.ok(sent.every((s) => s.v === 5 && snapshot(s)));
+  assert.ok(sent.every((s) => s.v === 6 && snapshot(s)));
 });
 
 const githubModel = require("./github-model.cjs");

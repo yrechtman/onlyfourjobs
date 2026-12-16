@@ -152,7 +152,7 @@
     const sending = btn?.classList.contains("reply");
     if (sending) btn.parentElement.classList.add("sent");
     const kind = game.current(answers)?.kind;
-    if (kind !== "speed" && kind !== "live")
+    if (kind !== "speed" && kind !== "party")
       signals.ms[answers.length] = Date.now() - shownAt;
     const next = () => {
       answers.push(value);
@@ -181,7 +181,7 @@
     // Back returns to the last decision inside a multi-step round.
     const q = game.current(answers);
     render(q.kind === "speed" ? previous.slice(0, -1) :
-      q.kind === "live" ? q.choices[previous].route : null);
+      q.kind === "party" ? previous.slice(0, -1) : null);
   }
   back.onclick = undo;
   function swipe(node, fn, visual) {
@@ -505,54 +505,137 @@
     next();
     info.textContent = "← → or tap";
   }
-  // The second choice uniquely identifies the path. Only commit once.
-  function liveRound(scene, q, route) {
-    const move = q.routes[route];
-    add(scene, "h2", "big", move?.prompt || q.prompt);
-    const stream = add(scene, "div", "stream");
-    const status = add(stream, "div", "broadcast");
-    add(status, "strong", "", "● Live");
-    add(status, "span", "", "4,812 watching");
-    const feed = add(stream, "div", "signal " + (route || "frozen"));
-    feed.setAttribute("aria-hidden", "true");
-    if (route === "mic") {
-      const wave = add(feed, "div", "wave");
-      for (let i = 0; i < 31; i++) {
-        const bar = add(wave, "i");
-        bar.style.height = (14 + Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.3)) * 86) + "%";
-        bar.style.animationDelay = -i * 0.11 + "s";
-      }
-    } else if (route === "screen") {
-      const win = add(feed, "div", "demo-window");
-      add(win, "span", "", "● ● ●");
-      add(win, "strong", "", "Demo_final_FINAL");
-      add(feed, "i", "pointer");
-    } else {
-      add(feed, "strong", "", "Please stand by");
+  // A little dance floor. The scene changes with the problem, even when
+  // motion is off. Nothing in the illustration needs to be tapped.
+  function danceFloor(parent, path) {
+    const canvas = add(parent, "canvas", "dance-floor");
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.width = 200;
+    canvas.height = 84;
+    const c = canvas.getContext("2d");
+    const black = "#131124", white = "#fffbe7", pink = "#ff559a", lime = "#b3fa18";
+    const colors = [lime, "#ffb929", pink, "#4bdffa", "#ff633f", "#c4abff"];
+    function box(x, y, w, h, color) {
+      c.fillStyle = color;
+      c.fillRect(x, y, w, h);
     }
-    const chat = add(stream, "div", "on-air");
-    add(chat, "strong", "", move?.who || "Jo");
-    add(chat, "span", "", move?.message || "can you take over??");
-    const actions = add(scene, "div", "live-actions");
-    for (const id of move?.picks || Object.keys(q.routes)) {
-      const item = move ? q.choices[id] : q.routes[id];
-      const b = button(actions, "live-pick", item.text, () => {
+    function sparkle(x, y, color) {
+      box(x - 2, y, 5, 1, color);
+      box(x, y - 2, 1, 5, color);
+    }
+    function guest(x, y, n, dance) {
+      // Face other guests across the floor, with a different mix in each row.
+      c.save();
+      if (n % 2) {
+        c.translate(x * 2, 0);
+        c.scale(-1, 1);
+      }
+      const shirt = colors[(n + Math.floor(n / 12) * 3) % 6], skin = ["#facb91", "#b86546", "#ffdfbd", "#874732"][n % 4];
+      const hair = [black, "#5e3540", "#fbac30", black, "#7042ae"][n % 5];
+      const bob = dance ? 1 : 0;
+      box(x - 5, y, 12, 2, "#241947");
+      box(x - 3, y - 6, 3, 7, black);
+      box(x + 1, y - 6, 3, 7, black);
+      box(x - 4, y, 4, 1, white);
+      box(x + 1, y, 4, 1, white);
+      y -= bob;
+      box(x - 3, y - 12, 7, 7 + bob, shirt);
+      box(x - 4, y - 11, 1, 5, shirt);
+      box(x - 4, y - 6, 1, 2, skin);
+      box(x + 4, y - 11, 2, 3, shirt);
+      box(x + 5, y - 12 - bob * 3, 1, 4 + bob * 3, skin);
+      box(x + 4, y - 14 - bob * 3, 3, 3, "#ff5241");
+      box(x + 4, y - 14 - bob * 3, 3, 1, white);
+      box(x - 3, y - 18, 7, 6, skin);
+      box(x - 3, y - 19, 7, 2, hair);
+      box(x - 2, y - 20, 5, 1, hair);
+      box(x - 3, y - 17, 2, n % 3 ? 3 : 7, hair);
+      box(x, y - 15, 1, 1, black);
+      box(x + 3, y - 15, 1, 1, black);
+      c.restore();
+    }
+    let frame = 0;
+    function paint() {
+      const mode = ["", "a", "b", "aa", "ab", "ba", "bb"].indexOf(path);
+      box(0, 0, 200, 84, ["#281b5e", "#153aa4", "#5c1d67", "#7e213f", "#461474", "#134d56", "#252455"][mode]);
+      for (let k = 0; k < 20; k++) {
+        const x = k * 11, y = 4 + Math.round(9 * Math.abs(Math.sin(x * Math.PI / 100)));
+        box(x, y, 11, 1, black);
+        box(x + 3, y + 1, 2, 2, black);
+        box(x + 2, y + 3, 4, 3, colors[k % 6]);
+        box(x + 3, y + 4, 2, 2, white);
+      }
+      for (let k = 0; k < 16; k++) {
+        const x = (k * 71 + 16) % 198, y = 23 + k * 17 % 27;
+        if (k % 4 === frame % 4) sparkle(x, y, white);
+        else box(x, y, 2, 2, colors[k % 6]);
+      }
+      for (let row = 0; row < 4; row++)
+        for (let col = 0; col < 14; col++)
+          box(col * 16 - 4, 52 + row * 8, 16, 8, (row + col) % 2 ? "#5636ac" : "#35227d");
+      // Leave the middle of the room conspicuously empty at the start.
+      const sparse = !path || path === "a" || path === "aa";
+      const count = sparse ? 8 : path === "b" ? 36 : 21;
+      for (let k = 0; k < count; k++) {
+        const x = sparse ? [11, 29, 158, 177, 40, 59, 136, 187][k] : 8 + (k % 12) * 16 + (k * 7 % 5);
+        const y = sparse ? (k < 4 ? 58 : 75) : 52 + Math.floor(k / 12) * 12 + k * 3 % 5;
+        guest(x, y, k, path !== "bb" && (frame + k) % 3 === 1);
+      }
+      if (path === "" || path === "b") {
+        box(99, 0, 2, 14, white);
+        for (let i = -4; i <= 4; i++)
+          for (let j = -4; j <= 4; j++)
+            if (i * i + j * j <= 19)
+              box(98 + i * 3, 25 + j * 3, 3, 3, [white, "#95e4ff", "#bfa2ff", "#7563d8"][(i * 3 + j + frame + 20) % 4]);
+        sparkle(90, 18, white);
+        sparkle(111, 32, white);
+      } else {
+        const sign = {
+          a: ["150 NEW TEXTS", lime], aa: ["DECLINED", "#ff6659"],
+          ab: ["♫ KARAOKE ♫", pink], ba: ["KNOCK KNOCK", "#ffbb18"],
+          bb: ["NO SIGNAL", white],
+        }[path];
+        box(52, 18, 98, 25, black);
+        box(50, 16, 98, 25, sign[1]);
+        box(52, 18, 94, 21, black);
+        c.textAlign = "center";
+        c.font = "bold 10px monospace";
+        c.fillStyle = sign[1];
+        c.fillText(sign[0], 99, 32);
+      }
+      frame++;
+      if (!reduced()) later(paint, 480);
+    }
+    paint();
+  }
+  function partyRound(scene, q, path) {
+    const event = q.scenes[path];
+    add(scene.querySelector(".label"), "span", "party-step", (path.length + 1) + " / 3");
+    const room = add(scene, "div", "party-room");
+    danceFloor(room, path);
+    const caption = add(room, "div", "party-caption");
+    add(caption, "span", "", event.place);
+    add(caption, "span", "", ["5:30 PM", "5:40 PM", "5:55 PM"][path.length]);
+    add(scene, "h2", "party-problem", event.problem);
+    const actions = add(scene, "div", "party-actions");
+    event.moves.forEach(([text], k) => {
+      const next = path + "ab"[k];
+      const b = button(actions, "party-pick", text, () => {
         if (locked) return;
-        if (move) return commit(id, b);
-        if (reduced()) return render(id);
-        // Keep a double tap on the first move from answering the follow-up.
+        if (q.choices[next]) return commit(next, b);
+        if (reduced()) return render(next);
         locked = true;
         b.classList.add("chosen");
         later(() => {
           locked = false;
-          render(id);
+          render(next);
         }, 200);
       });
       add(b, "span", "", "→").setAttribute("aria-hidden", "true");
-    }
+    });
     undoStep = () => {
-      if (!move) return false;
-      render();
+      if (!path) return false;
+      render(path.slice(0, -1));
       return true;
     };
   }
@@ -756,7 +839,7 @@
       screen: "Screen check",
       review: "Performance review",
       final: "Launch day",
-      live: "Live demo",
+      party: "Launch party",
     };
     add(scene, "div", "label", game.day(i) + "  /  " + labels[q.kind]);
     if (q.kind === "confess") {
@@ -772,7 +855,7 @@
       info.textContent = "Swipe or tap";
     } else if (q.kind === "speed") {
       runSpeed(scene, q, resume || []);
-    } else if (q.kind === "live") liveRound(scene, q, resume);
+    } else if (q.kind === "party") partyRound(scene, q, resume || "");
     else {
       add(scene, "h2", q.kind === "final" ? "big" : "", q.prompt);
       choices(scene, q);
@@ -982,7 +1065,7 @@
       dialog,
       "p",
       "guide",
-      "Guilty adds 3. Not me costs 1. Canceling a meeting costs 2. Your reaction adds 1 to each of two jobs. The laptop adds 1. Speed picks add 1 each, up to 2 per job. The final call adds 3. The live demo gives 1 to each of two jobs, then 2 more for the follow-up. The plot stops at zero.",
+      "Guilty adds 3. Not me costs 1. Canceling a meeting costs 2. Your reaction adds 1 to each of two jobs. The laptop adds 1. Speed picks add 1 each, up to 2 per job. The final call adds 3. The three party decisions add 1, 1 and 2 points in order. The plot stops at zero.",
     );
     answers.forEach((answer, i) => {
       const q = game.current(answers.slice(0, i));
@@ -1003,9 +1086,7 @@
             ? answer
                 .map((id, k) => (id ? q.pairs[k][id] : "too slow"))
                 .join(" · ")
-            : q.kind === "live"
-              ? q.routes[item.route].text + " → " + item.text
-              : (q.kind === "calendar" ? "Canceled — " : "") + item.text;
+            : (q.kind === "calendar" ? "Canceled — " : "") + item.text;
       add(row, "p", "", text);
       const earned = Object.entries(evidence.rounds[i].points);
       add(

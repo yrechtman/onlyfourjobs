@@ -1427,139 +1427,41 @@ div.chat {
   color: var(--gray);
   text-transform: uppercase;
 }
-/* Friday. A test card, open mic or shared desktop in the same live player. */
-.live h2.big {
-  font-size: clamp(40px, 5vw, 61px);
+/* Friday's party. Keep both moves together, within thumb reach. */
+.party-step {
+  margin-left: auto;
 }
-.stream {
-  margin: auto 0;
+.party-room {
+  border: 3px solid var(--ink);
   background: var(--ink);
   color: var(--paper);
-  border: 3px solid var(--ink);
-  container-type: inline-size;
 }
-.live h2 + .stream {
-  margin-top: clamp(16px, 3svh, 28px);
+.dance-floor {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
 }
-.broadcast, .on-air {
+.party-caption {
   display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.broadcast {
-  padding: 8px 10px;
   justify-content: space-between;
+  padding: 9px 10px 7px;
+  text-transform: uppercase;
   font: 500 12px var(--mono);
-  text-transform: uppercase;
 }
-.broadcast strong {
-  background: #ff4646;
-  color: var(--ink);
-  padding: 3px 7px;
-  letter-spacing: .04em;
+.party-caption span:first-child { color: var(--lime); }
+.party-problem {
+  margin: auto 0;
+  padding-top: 20px;
+  font-size: clamp(31px, 3.1vw, 42px);
+  line-height: 1.06;
 }
-.signal {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: clamp(110px, 21svh, 205px);
-  overflow: hidden;
-}
-.frozen {
-  background: linear-gradient(90deg, #f8f7ef 14%, #ffbb18 14% 28%, #4ae1ed 28% 42%, #b3fa18 42% 58%, #e260ec 58% 72%, #ff3535 72% 86%, #1145f4 86%);
-}
-.frozen::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(transparent 0 3px, #0002 3px 4px);
-}
-.frozen::before {
-  content: "";
-  position: absolute;
-  inset: 72% 0 13%;
-  background: inherit;
-  transform: scaleX(-1);
-  animation: static-jump 3s steps(1) infinite;
-}
-@keyframes static-jump {
-  42% { transform: scaleX(-1.2) translateX(6%); top: 12%; bottom: 82%; }
-  47% { transform: scaleX(-1); top: 72%; bottom: 13%; }
-}
-.frozen strong {
-  z-index: 1;
-  background: var(--ink);
-  padding: 6px 12px;
-  font: 400 8cqw/1.1 var(--display);
-  text-transform: uppercase;
-  letter-spacing: .035em;
-}
-.mic {
-  background: var(--blue);
-}
-.wave {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 65%;
-  width: 80%;
-}
-.wave i {
-  background: var(--paper);
-  width: 1.45cqw;
-  border-radius: 4px;
-  animation: talk .6s ease-in-out infinite alternate;
-}
-@keyframes talk {
-  to { transform: scaleY(.26); }
-}
-.signal.screen {
-  background: radial-gradient(#0003 1px, transparent 1px) 0 0 / 7px 7px, #b3fa18;
-}
-.demo-window {
-  width: 65%;
-  background: var(--paper);
-  border: 2px solid;
-  color: var(--ink);
-  box-shadow: 5px 5px;
-}
-.demo-window span {
-  display: block;
-  border-bottom: 2px solid;
-  padding: 4px 7px;
-  font-size: 8px;
-}
-.demo-window strong {
-  display: block;
-  padding: 5cqw 0;
-  font: 500 4.6cqw var(--mono);
-  text-align: center;
-}
-.pointer {
-  position: absolute;
-  left: 73%;
-  top: 58%;
-  background: var(--ink);
-  width: 8cqw;
-  height: 10cqw;
-  clip-path: polygon(0 0, 100% 65%, 56% 65%, 78% 94%, 55% 100%, 35% 70%, 0 95%);
-}
-.on-air {
-  min-height: 66px;
-  padding: 10px 13px;
-  font-size: 16px;
-  line-height: 1.3;
-  letter-spacing: -.02em;
-}
-.on-air strong {
-  color: var(--lime);
-}
-.live-actions {
+.party-actions {
   display: grid;
   gap: 11px;
   padding-top: 20px;
 }
-.live-pick {
+.party-pick {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1574,25 +1476,25 @@ div.chat {
   letter-spacing: -.045em;
   line-height: 1.12;
 }
-.live-pick span {
+.party-pick span {
   color: var(--blue);
   font-size: 1.25em;
 }
 @media (hover: hover) {
-  .live-pick:hover { background: #e7edff; }
+  .party-pick:hover { background: #e7edff; }
 }
-.live-pick:active, .live-pick.chosen {
+.party-pick:active, .party-pick.chosen {
   background: var(--lime);
   transform: translate(3px, 3px);
   box-shadow: none;
 }
-@media (max-height: 700px) {
-  #scene.live { padding-block: 12px; }
-  .live .label { margin-bottom: 9px; }
-  .live h2.big { font-size: 35px; }
-  .live .signal { height: 17svh; }
-  .live-actions { padding-top: 13px; }
-  .live h2 + .stream { margin-top: 12px; }
+@media (max-height: 740px), (min-width: 761px) and (max-height: 840px) {
+  #scene.party { padding-block: 12px; }
+  .party .label { margin-bottom: 9px; }
+  .party-problem { font-size: clamp(26px, 3.4vw, 34px); padding-top: 14px; }
+  .party-actions { padding-top: 14px; }
+  .party-pick { font-size: clamp(17px, 1.8vw, 21px); padding: 10px 12px; }
+  .dance-floor { max-height: 23svh; object-fit: cover; }
 }
 /* Six o'clock: the coverage. */
 .paper {
@@ -1638,7 +1540,7 @@ div.chat {
 
 }
 @media (prefers-reduced-motion: reduce) {
-  .timer i, .typing, .duel, .wave i, .frozen::before {
+  .timer i, .typing, .duel {
     animation: none;
   }
 }

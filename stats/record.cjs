@@ -36,7 +36,7 @@ function launch(feed, a, version) {
 function snapshot(s) {
   if (
     !s ||
-    ![3, 4, 5].includes(s.v) ||
+    ![3, 4, 5, 6].includes(s.v) ||
     (s.field !== undefined && s.field !== "declined" && !fields.includes(s.field)) ||
     typeof s.id !== "string" ||
     !uuid.test(s.id) ||
@@ -53,7 +53,7 @@ function snapshot(s) {
   )
     return null;
   // Weight changes affect the adaptive laptop and final as well as the score.
-  const engine = s.v === 3 ? game.legacy : s.v === 4 ? game.v4 : game;
+  const engine = s.v === 3 ? game.legacy : s.v === 4 ? game.v4 : s.v === 5 ? game.v5 : game;
   const answers = [];
   for (const a of s.path) {
     const q = engine.current(answers);

@@ -71,12 +71,8 @@ function cofounderAd({ id, runner }) {
 }
 
 function pressureRead(game, answer) {
-  const pick = game.live.choices[answer];
-  const route = game.live.routes[pick.route];
-  return {
-    headline: pick.roast, first: route.text, last: pick.text,
-    prompt: route.who + " · " + route.message,
-  };
+  const { roast, picks } = game.party.choices[answer];
+  return { headline: roast, picks };
 }
 
 function referenceCheck(report, gh, x) {
@@ -298,26 +294,26 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     };
   }
   if (index === pressurePage) {
-    const { headline, first, last, prompt } = report.pressure;
+    const { headline, picks } = report.pressure;
     const dark = "#131311", paper = "#f8f7ef";
-    frame(paper, dark, index, role.title + "    /    The demo froze");
-    rect(48, 224, 984, 482, dark);
+    frame(paper, dark, index, role.title + "    /    Launch party");
+    rect(48, 224, 984, 498, dark);
     ink = paper;
-    rect(82, 262, 156, 60, "#ff4646");
-    text("● LIVE", 100, 307, 42, "800 Inter", dark);
-    text("4,812 WATCHING", 992, 305, 37, "800 Inter", paper, 600, "right");
-    block(headline, 345, 312, 84, false, 82, 916);
-    ["#ffbb18", "#4ae1ed", "#b3fa18", "#e260ec", "#ff3535", "#1145f4"]
-      .forEach((color, k) => rect(48 + 164 * k, 680, 164, 42, color));
+    text("200 RSVPs", 82, 312, 58, "400 Anton", "#b3fa18");
+    text("8 SHOWED UP", 994, 312, 58, "400 Anton", "#ffbb18", 610, "right");
+    block(headline, 342, 308, 84, false, 82, 916);
+    const colors = ["#ff3535", "#b3fa18", "#1145f4", "#ffbb18"];
+    for (let k = 0; k < 24; k++)
+      rect(48 + 41 * k, 640 + k % 2 * 41, 41, 41, colors[k % 4]);
     ink = dark;
-    for (const [k, label, line] of [[0, "FIRST MOVE", first], [1, "LIVE CHAT", prompt], [2, "YOUR CALL", last]]) {
+    picks.forEach((line, k) => {
       const y = 761 + k * 161;
       if (k) rect(48, y, 984, 3);
-      text(label, 48, y + 88, 32, "800 Inter", "#676660", 221);
+      text(["5:30 PM", "5:40 PM", "5:55 PM"][k], 48, y + 88, 35, "800 Inter", "#676660", 221);
       block(line, y + 8, 140, 51, false, 294, 728);
-    }
-    return capture(role.title + " under pressure. The demo froze with 4,812 watching. " +
-      headline + " First move: " + first + ". " + prompt + " Your call: " + last);
+    });
+    return capture(role.title + " under pressure. Launch party. 200 RSVPs, 8 showed up. " +
+      headline + " " + picks.join(" → "));
   }
   if (index === cofounderPage) {
     const { wanted, offer, ask } = cofounderAd(report);

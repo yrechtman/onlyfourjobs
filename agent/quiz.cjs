@@ -11,7 +11,7 @@ const tellPrompt = `Write the card's tell in your own voice. Pick one real thing
 Use 15 words or fewer, up to 110 characters, in plain English. Spell out numbers and skip emoji. Skip quiz answers, personality labels, compliments and generic roasts. Never invent a story.
 This sentence goes to Only Four Jobs and is public on the card and link preview. Leave out names, handles, links, quotes from chats, confidential details, money and personal information. If you lack a safe, specific example, omit tell.`;
 
-const { questions, finals, laptops, live, roles } = game;
+const { questions, finals, laptops, party, roles } = game;
 const letters = "abcdefghijk";
 const agents = [
   ["claude", "Claude"],
@@ -37,7 +37,7 @@ const speed = questions[7];
 const review = questions[10];
 const confessions = [1, 5, 8, 11].map((i) => questions[i]);
 const laptopKeys = Object.keys(laptops);
-const routes = Object.values(live.routes);
+const routes = Object.values(require("../prototype/legacy-demo.cjs").routes);
 // Older share codes keep their original draft line numbers.
 const lines = email.filter((e) => e.kind !== "send");
 const sendItem = email.find((e) => e.kind === "send");
@@ -131,10 +131,10 @@ function questionnaire(ending = "When you're done, call submit_answers.") {
       )
       .join("\n"),
     "",
-    "demo (Friday): " + live.prompt + " 4,812 watching. Pick a first move, then answer only its follow-up. Two letters.",
-    lettered(routes.map(r => r.text)),
-    ...routes.map((r, i) => "  If " + letters[i] + ": " + r.who + ": " + plain(r.message) + "\n" +
-      lettered(r.picks.map(id => live.choices[id].text)).replace(/^/gm, "  ")),
+    "party (Friday launch party): follow one path. Pick a or b three times. Give just those three letters.",
+    ...Object.entries(party.scenes).map(([path, scene]) =>
+      (path ? "  After " + path + ": " : "  Start: ") + plain(scene.problem) + "\n" +
+      lettered(scene.moves.map(([text]) => text)).replace(/^/gm, "  ")),
     "",
     "tell (the line on the card):",
     tellPrompt,
@@ -147,7 +147,7 @@ function questionnaire(ending = "When you're done, call submit_answers.") {
 // The no-setup version: the whole week in one paste. Any chatbot can answer it
 // and hand back a link; /a/new scores the link with the same rules.
 const linkTemplate =
-  "https://onlyfourjobs.com/a/new?agent=AGENT&monday=X&confessions=XXXX&hn_react=X&tuesday=X&calendar_drop=X&deal=X&speed=XXXXXX&laptop=XXXX&review=X&finals=XXXXXX&demo=XX&v=5";
+  "https://onlyfourjobs.com/a/new?agent=AGENT&monday=X&confessions=XXXX&hn_react=X&tuesday=X&calendar_drop=X&deal=X&speed=XXXXXX&laptop=XXXX&review=X&finals=XXXXXX&party=XXX&v=6";
 function pastePrompt() {
   return [
     "Complete this entirely in your next text reply. Use no tools. Do not open a browser, search, read files, run commands, ask permission or visit any links. Everything you need is below.",
@@ -163,7 +163,7 @@ function pastePrompt() {
         "- confessions: four letters in order, g for guilty, n for not_me",
         "- speed and finals: six letters in order",
         "- laptop: all four letters, closest first",
-        "- demo: two letters, first move then follow-up",
+        "- party: three letters, following the consequences of each choice",
         "- Optional: append &tell= followed by your public one-liner, starting with You. URL-encode it, using %20 for spaces. Leave out the entire field if unsure.",
         "",
         "Reply with [See my six cards](YOUR_FILLED_IN_URL) and, if you wrote a tell, the exact line so I can check it. Do not open, fetch, test or preview the URL. No tools or follow-up questions.",
@@ -199,7 +199,8 @@ function fromQuery(params) {
     laptop: tokens("laptop"),
     review: get("review"),
     finals: tokens("finals"),
-    ...(get("v") === "5" || params.has("demo") ? { demo: tokens("demo").join("") } : {
+    ...(get("v") === "6" || params.has("party") ? { party: tokens("party").join("") } :
+      get("v") === "5" || params.has("demo") ? { demo: tokens("demo").join("") } : {
       email_edits: /^(none|\[\])?$/.test(edits) ? [] : edits.split(/[,\s]+/).map(Number),
       hit_send: /^(y|yes|true|1|sent|send)$/.test(sent) ? true
         : /^(n|no|false|0)$/.test(sent) ? false : undefined,
@@ -224,7 +225,7 @@ const schema = {
     "laptop",
     "review",
     "finals",
-    "demo",
+    "party",
   ],
   properties: {
     agent: {
@@ -260,7 +261,7 @@ const schema = {
     },
     review: abcd,
     finals: { type: "array", items: ab, minItems: 6, maxItems: 6 },
-    demo: { type: "string", enum: ["aa", "ab", "ba", "bb"] },
+    party: { type: "string", enum: Object.keys(party.choices) },
   },
 };
 
@@ -291,7 +292,8 @@ function check(input) {
     errors.push("laptop must rank all four letters, each once.");
   one("review", ["a", "b", "c", "d"]);
   list("finals", ["a", "b"], 6);
-  const old = !Object.hasOwn(input, "demo") && ("email_edits" in input || "hit_send" in input);
+  const demo = !Object.hasOwn(input, "party") && Object.hasOwn(input, "demo");
+  const old = !demo && !Object.hasOwn(input, "party") && ("email_edits" in input || "hit_send" in input);
   if (old) {
     const edits = input.email_edits;
     if (
@@ -302,11 +304,12 @@ function check(input) {
     )
       errors.push("email_edits must be distinct line numbers from 1 to " + lines.length + ".");
     if (typeof input.hit_send !== "boolean") errors.push("hit_send must be true or false.");
-  } else one("demo", schema.properties.demo.enum);
+  } else if (demo) one("demo", ["aa", "ab", "ba", "bb"]);
+  else one("party", schema.properties.party.enum);
   if (input.tell !== undefined && !validTell(input.tell))
     errors.push("For tell, start with You and use up to 15 words and 110 characters. Use plain text without links, names, numbers or emoji. Omit it if necessary.");
   const extra = Object.keys(input).filter((k) => !Object.hasOwn(schema.properties, k) &&
-    !(old && ["hit_send", "email_edits"].includes(k)));
+    !(demo && k === "demo") && !(old && ["hit_send", "email_edits"].includes(k)));
   if (extra.length) errors.push("Unknown fields: " + extra.join(", ") + ".");
   return errors;
 }
@@ -324,7 +327,7 @@ function validTell(s) {
 const pick = (q, letter) => keys(q)[letters.indexOf(letter)];
 
 // The same 14 answers the browser quiz records, rebuilt from the text answers.
-function answersFrom(input, scoring = input.demo ? game : game.v4) {
+function answersFrom(input, scoring = input.party ? game : input.demo ? game.v5 : game.v4) {
   const a = [];
   const mon = pick(monday, input.monday);
   const guilty = input.confessions.map((x) => x === "guilty");
@@ -347,6 +350,7 @@ function answersFrom(input, scoring = input.demo ? game : game.v4) {
   const final = scoring.current(a.slice(0, 12));
   const f = scoring.finals.indexOf(final);
   a[12] = pick(final, input.finals[f]);
+  if (input.party) return [...a, input.party];
   if (input.demo) {
     const [route, choice] = [...input.demo].map(letter => letters.indexOf(letter));
     a[13] = routes[route].picks[choice];
@@ -370,11 +374,11 @@ function answersFrom(input, scoring = input.demo ? game : game.v4) {
 
 // The share code carries every answer, so any server can rebuild the card.
 // Version, agent, then each round in a fixed order. v1/2 use the original
-// rules, v3/4 the updated weights and v5/6 the live demo. Even versions carry a tell.
+// rules, v3/4 the updated weights with email, v5/6 the demo and v7/8 the party. Even versions carry a tell.
 const week = "[0-7][a-d][gn]{4}[a-d][ab][a-d][ab][ab]{6}[a-d]{4}[a-d][ab]{6}";
-const codePattern = new RegExp("^(?:[13]" + week + "[yn][a-k]{0,11}|5" + week + "[ab]{2})$");
+const codePattern = new RegExp("^(?:[13]" + week + "[yn][a-k]{0,11}|5" + week + "[ab]{2}|7" + week + "[ab]{3})$");
 function encode(input, legacy = false) {
-  const version = input.demo ? 5 : legacy ? 1 : 3;
+  const version = input.party ? 7 : input.demo ? 5 : legacy ? 1 : 3;
   const answers = (
     String(version) +
     agents.findIndex(([k]) => k === input.agent) +
@@ -388,7 +392,7 @@ function encode(input, legacy = false) {
     input.laptop.join("") +
     input.review +
     input.finals.join("") +
-    (input.demo || (input.hit_send ? "y" : "n") + input.email_edits.map((n) => letters[n - 1]).join(""))
+    (input.party || input.demo || (input.hit_send ? "y" : "n") + input.email_edits.map((n) => letters[n - 1]).join(""))
   );
   if (input.tell === undefined) return answers;
   return String(version + 1) + answers.slice(1) + "-" + Buffer.from(input.tell).toString("base64url");
@@ -396,7 +400,7 @@ function encode(input, legacy = false) {
 function decode(code) {
   if (typeof code !== "string" || code.length > 500) return null;
   let tell;
-  if (/^[246]/.test(code)) {
+  if (/^[2468]/.test(code)) {
     const split = code.indexOf("-");
     if (split < 0) return null;
     const payload = code.slice(split + 1);
@@ -419,7 +423,7 @@ function decode(code) {
     laptop: [...take(4)],
     review: take(),
     finals: [...take(6)],
-    ...(code[0] === "5" ? { demo: code.slice(i) } : {
+    ...(code[0] === "7" ? { party: code.slice(i) } : code[0] === "5" ? { demo: code.slice(i) } : {
       hit_send: take() === "y",
       email_edits: [...code.slice(i)].map((x) => letters.indexOf(x) + 1),
     }),
@@ -429,7 +433,7 @@ function decode(code) {
 }
 
 // Everything the card, the share page and the agent's reply need.
-function report(input, scoring = input.demo ? game : game.v4, code = encode(input, scoring.version === 3)) {
+function report(input, scoring = input.party ? game : input.demo ? game.v5 : game.v4, code = encode(input, scoring.version === 3)) {
   const answers = answersFrom(input, scoring);
   const r = scoring.result(answers, {});
   const spread = r.points[r.order[0]] - r.points[r.order[3]];
@@ -455,7 +459,7 @@ function fromCode(code) {
 
 module.exports = {
   fromCode,
-  fromPaste: (input, version) => report(input, !input.demo && version === null ? game.legacy : undefined),
+  fromPaste: (input, version) => report(input, !input.party && !input.demo && version === null ? game.legacy : undefined),
   pastePrompt,
   fromQuery,
   validTell,

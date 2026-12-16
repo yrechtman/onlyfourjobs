@@ -16,6 +16,16 @@ function play(id, bias, seed) {
     if (q.kind === "confess") a.push(biased ? q.role === id : random() < 0.5);
     else if (q.kind === "calendar") a.push(pick(game.ids.filter((x) => !biased || x !== id)));
     else if (q.kind === "speed") a.push(q.pairs.map((p, k) => (random() < 0.1 && k > 0 ? null : random() < bias && p[id] ? id : pick(Object.keys(p)))));
+    else if (q.kind === "party") {
+      let path = "";
+      while (q.scenes[path]) {
+        const pair = q.scenes[path].moves;
+        const preferred = pair.findIndex(([, job]) => job === id);
+        const lean = path ? random() < bias : biased;
+        path += lean && preferred >= 0 ? "ab"[preferred] : pick("ab");
+      }
+      a.push(path);
+    }
     else a.push(biased && q.choices[id] ? id : pick(Object.keys(q.choices)));
   }
   const signals = { ms: Array.from({ length: 10 }, () => 1500 + random() * 6000), undos: random() < 0.2 ? 2 : 0 };

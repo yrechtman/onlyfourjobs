@@ -64,7 +64,7 @@ const outcomes = [...game.ids, "smooth"];
 const SPEED = 7,
   LAPTOP = 9,
   REVIEW = 10,
-  LIVE = 13;
+  PARTY = 13;
 const leaning = (id) => (pair) => (pair[id] ? id : Object.keys(pair)[0]);
 function consistent(id, answers = []) {
   answers = answers.slice();
@@ -74,6 +74,7 @@ function consistent(id, answers = []) {
     if (q.kind === "confess") answers.push(q.role === id);
     else if (q.kind === "calendar") answers.push(keys.find((k) => k !== id));
     else if (q.kind === "speed") answers.push(q.pairs.map(leaning(id)));
+    else if (q.kind === "party") answers.push(keys.find(k => q.choices[k].weights[id] === 3));
     else answers.push(q.choices[id] ? id : keys[0]);
   }
   return answers;
@@ -93,7 +94,7 @@ const balanced = [
   true,
   "sre",
 ];
-balanced.push("hot");
+balanced.push("aba");
 test("Monday shapes Tuesday, Wednesday and the launch, and Friday remembers Tuesday", () => {
   const callbacks = new Set(),
     headlines = new Set(),
@@ -121,9 +122,9 @@ test("Four-way rounds are rare, and the emoji hide their split", () => {
   const four = [];
   for (let i = 0; i < game.total; i++) {
     const q = game.current(a.slice(0, i));
-    if (q.kind === "live") {
-      assert.equal(Object.keys(q.routes).length, 2);
-      for (const route of Object.values(q.routes)) assert.equal(route.picks.length, 2);
+    if (q.kind === "party") {
+      assert.equal(Object.keys(q.scenes).length, 7);
+      for (const scene of Object.values(q.scenes)) assert.equal(scene.moves.length, 2);
     } else if (Object.keys(q.choices || {}).length === 4) four.push(q.kind);
     if (q.kind === "react")
       for (const { weights } of Object.values(q.choices))
@@ -169,8 +170,8 @@ test("Signed scores, split replies, speed picks, launch taps and ties", () => {
   ]);
   // The changed speed picks can also change the laptop and final.
   const friday = consistent("slop", b.slice(0, SPEED + 1));
-  friday[LIVE] = "sre";
-  assert.deepEqual(game.credits(friday, LIVE), [
+  friday[PARTY] = "bab";
+  assert.deepEqual(game.credits(friday, PARTY), [
     ["sre", 3],
     ["slop", 1],
   ]);
@@ -222,9 +223,10 @@ test("Ties go to the most recent deliberate pick", () => {
       speedTies++;
       assert.ok(last(a) > last(b), "speed tie went to " + a);
     }
-    const friday = week(LIVE);
-    for (const id of game.ids) {
-      const { order, points } = game.standings([...friday, id]);
+    const friday = week(PARTY);
+    for (const [path, choice] of Object.entries(game.party.choices)) {
+      const id = choice.jobs.at(-1);
+      const { order, points } = game.standings([...friday, path]);
       if (points[id] !== points[order[0]] || points[id] !== points[order[1]]) continue;
       launchTies++;
       assert.equal(order[0], id);
@@ -236,8 +238,8 @@ test("Awards and headlines only claim what was recorded", () => {
   const a = consistent("hot");
   const award = (run, signals = { ms: [4000] }) =>
     game.epilogue(run, signals).messages[3][1];
-  for (const [id, pick] of Object.entries(game.live.choices)) {
-    const run = [...a.slice(0, LIVE), id];
+  for (const [id, pick] of Object.entries(game.party.choices)) {
+    const run = [...a.slice(0, PARTY), id];
     assert.equal(award(run), "for " + pick.award + " 🏆");
     assert.equal(game.headline(run)[1], pick.sub);
   }
@@ -320,7 +322,7 @@ test("The match card shows the three closest in its type, and Why lists the rest
   for (const c of game.comps)
     assert.deepEqual(peers(c), game.cluster(c).slice(0, 3), c.name);
   const { $, $$, click, tick } = quiz(true, "dist/web/index.html");
-  for (let i = 0; i < 20; i++) click(0);
+  for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
   for (let i = 0; i < 3; i++) $('[aria-label="Next card"]').click();
@@ -397,7 +399,7 @@ test("Every regular path produces a verdict and no earlier answer forces a resul
   assert.equal(blends.size, 13);
   assert.equal(
     Object.values(wins).reduce((a, b) => a + b),
-    262144,
+    524288,
   );
   for (const n of Object.values(wins)) assert.ok(n > 0);
   for (const [key, set] of seen) assert.ok(set.size > 1, key);
@@ -431,6 +433,16 @@ test("Biased players favor their own type half the time, otherwise choose random
                   : pick(Object.keys(p)),
             ),
           );
+        else if (q.kind === "party") {
+          let path = "";
+          while (q.scenes[path]) {
+            const pair = q.scenes[path].moves;
+            const preferred = pair.findIndex(([, job]) => job === id);
+            const lean = path ? random() < 0.5 : biased;
+            path += lean && preferred >= 0 ? "ab"[preferred] : pick("ab");
+          }
+          a.push(path);
+        }
         else
           a.push(biased && q.choices[id] ? id : pick(Object.keys(q.choices)));
       }
@@ -452,7 +464,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
   const a = consistent("slop");
   const [line, sub] = game.headline(a);
   assert.equal(game.result(a).line, line);
-  assert.match(sub, /first test/);
+  assert.match(sub, /credit card/);
   const roasts = new Set();
   for (const id of game.ids) {
     a[REVIEW] = id;
@@ -571,34 +583,41 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
     encodes: () => encodes,
   };
 }
-test("Live demo branches in two taps with no briefing, timeout or irreversible first pick", () => {
-  for (const [i, route] of Object.values(game.live.routes).entries()) {
-    for (const [j, id] of route.picks.entries()) {
-      const { $, $$, click, timers } = quiz();
-      for (let k = 0; k < 18; k++) click(0);
-      assert.ok($(".frozen"));
-      assert.equal($$(".live-pick").length, 2);
+test("Every party choice changes the next problem, and Back rewinds just one move", () => {
+  const problems = new Set(), outcomes = new Set();
+  for (const [path, ending] of Object.entries(game.party.choices)) {
+    const { $, $$, click, timers } = quiz();
+    for (let k = 0; k < 18; k++) click(0);
+    for (let i = 0; i < 3; i++) {
+      const scene = game.party.scenes[path.slice(0, i)];
+      assert.equal($(".party-problem").textContent, scene.problem);
+      assert.equal($(".party-step").textContent, (i + 1) + " / 3");
+      problems.add(scene.problem);
+      assert.equal($$(".party-pick").length, 2);
       assert.equal(timers.size, 0);
-      click(1 - i);
-      $("#back").click();
-      assert.ok($(".frozen"));
-      click(i);
-      assert.equal($(".on-air span").textContent, route.message);
-      assert.equal(timers.size, 0);
-      assert.equal($$(".live-pick").length, 2);
-      click(j);
-      assert.match($("#scene").textContent, /we’re live/);
-      $("#back").click();
-      assert.ok($(".on-air").textContent.includes(route.message));
-      click(j);
-      click(0);
-      assert.ok($(".paper").textContent.includes(game.live.choices[id].sub));
-      click(0);
-      $("#why").click();
-      const decision = $$(".decision")[LIVE].textContent;
-      assert.ok(decision.includes(route.text) && decision.includes(game.live.choices[id].text));
+      const idx = "ab".indexOf(path[i]);
+      if (i < 2) {
+        click(1 - idx);
+        assert.equal($(".party-problem").textContent, game.party.scenes[path.slice(0, i) + "ab"[1 - idx]].problem);
+        $("#back").click();
+        assert.equal($(".party-problem").textContent, scene.problem);
+      }
+      assert.ok($$(".party-pick")[idx].textContent.includes(ending.picks[i]));
+      click(idx);
     }
+    assert.ok($("#scene").textContent.includes(ending.chat));
+    $("#back").click();
+    assert.equal($(".party-problem").textContent, game.party.scenes[path.slice(0, 2)].problem);
+    click("ab".indexOf(path[2]));
+    click(0);
+    assert.ok($(".paper").textContent.includes(ending.sub));
+    outcomes.add(ending.sub);
+    click(0);
+    $("#why").click();
+    assert.ok($$(".decision")[PARTY].textContent.includes(ending.text));
   }
+  assert.equal(problems.size, 7);
+  assert.equal(outcomes.size, 8);
 });
 test("Chat nudges never answer and stop on navigation", () => {
   const { $, click, timers, tick } = quiz(false);
@@ -665,7 +684,8 @@ test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the las
   pick(5, "sre");
   assert.equal($("#count").textContent, "09 / 14");
   // Finish and check the stored answer contains only the revised six picks.
-  for (let i = SPEED + 1; i < LIVE; i++) click(0);
+  for (let i = SPEED + 1; i < PARTY; i++) click(0);
+  click(0);
   click(0);
   click(0);
   click(0);
@@ -715,10 +735,8 @@ test("All five results play through speed, launch, coverage, seven PNGs, back an
         );
         continue;
       }
-      if (q.kind === "live") {
-        const item = q.choices[answer];
-        pick(q.routes[item.route].text);
-        pick(item.text);
+      if (q.kind === "party") {
+        q.choices[answer].picks.forEach(pick);
         continue;
       }
       const choose = () =>
@@ -880,8 +898,8 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
     ["ONLY", "FOUR", "JOBS", "?"],
   );
   assert.equal($$("img").length, 0);
-  // Twelve regular rounds, six speed picks and two live demo choices.
-  for (let i = 0; i < 20; i++) click(0);
+  // Twelve regular rounds, six speed picks and three party moves.
+  for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
   assert.equal(encodes(), 0);
@@ -928,7 +946,7 @@ test("iPhone export recovers after a failed or stalled card download", async () 
   const settle = async () => {
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   };
-  for (let i = 0; i < 20; i++) click(0);
+  for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
   const [save, share] = [$(".actions a"), $(".actions button")];
@@ -1547,7 +1565,7 @@ async function playWithWork(reply, read) {
   assert.equal($("#work-input").getAttribute("aria-describedby"), "work-note");
   answerWork(reply);
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
-  for (let i = 0; i < 20; i++) click(0);
+  for (let i = 0; i < 21; i++) click(0);
   return { ...game_, sent };
 }
 const salesRead = {
@@ -1634,7 +1652,7 @@ test("Adding, editing and removing GitHub always targets the last card", async (
     unified: false,
     fetch: githubFetch,
   });
-  for (let i = 0; i < 20; i++) click(0);
+  for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
   assert.equal($$(".dots button").length, 7);
@@ -1705,7 +1723,7 @@ test("A repeated X lookup on the same device reuses the saved read", async () =>
     fetch,
     localStorage,
   });
-  for (let i = 0; i < 20; i++) click(0);
+  for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
   const lookup = async (handle) => {
@@ -1744,7 +1762,7 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
     xPilot: true,
     fetch,
   });
-  for (let i = 0; i < 20; i++) click(0);
+  for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
   $(".x-link").click();
@@ -1853,7 +1871,7 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
     $(".review-head button").click();
   }
   $("#note button").click();
-  for (let i = 0; i < 20; i++) click(0);
+  for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
   assert.equal($$(".dots button").length, 7);
@@ -1954,7 +1972,7 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
   assert.equal(requests[0][1].consent, "x-ai-v2");
   assert.equal(requests[0][1].handle, "example");
   answerWork(null);
-  for (let i = 0; i < 20; i++) click(0);
+  for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
   assert.match($(".x-link").textContent, /Reading X/);
@@ -2004,7 +2022,7 @@ test("Canceled and replayed X reads cannot add stale cards", async () => {
     start();
     answerWork(null);
     const finish = () => {
-      for (let i = 0; i < 20; i++) click(0);
+      for (let i = 0; i < 21; i++) click(0);
       click(0);
       click(0);
     };
@@ -2080,9 +2098,9 @@ function playProfile({ login = "", optOut = false, scorer, handle = "", timeline
   q.answerWork();
   return { ...q, calls };
 }
-async function toResults(q, secondChoiceAt = -1) {
+async function toResults(q, ...secondChoiceAt) {
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
-  for (let i = 0; i < 20; i++) q.click(i === secondChoiceAt ? 1 : 0);
+  for (let i = 0; i < 21; i++) q.click(secondChoiceAt.includes(i) ? 1 : 0);
   q.click(0);
   q.click(0);
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
@@ -2209,7 +2227,7 @@ test("A late X example updates the open explanation without losing the player's 
   q.$("#intro-x").value = "@synthetic";
   q.start();
   q.answerWork(null);
-  for (let i = 0; i < 20; i++) q.click(i === 3 || i === 18 ? 1 : 0);
+  for (let i = 0; i < 21; i++) q.click(i === 3 || i === 20 ? 1 : 0);
   q.click(0);
   q.click(0);
   q.$('[aria-label="Next card"]').click();
@@ -2315,7 +2333,7 @@ test("A source finishing during the hold wakes the scorer and rejected output st
 
 test("Even a successful response cannot reverse a four-point lead or leave its explanation", async () => {
   const q = playProfile({ login: "octocat", scorer: () => Response.json(profileReply("adult")) });
-  await toResults(q, 15);
+  await toResults(q, 15, 20);
   const [, { quiz: raw }] = q.calls.find(([url]) => url === "/api/profile");
   assert.equal(raw.slop - Math.max(raw.hot, raw.sre, raw.adult), 4);
   assert.equal(q.$("#scene h2").textContent, game.roles.slop.title);
@@ -2393,18 +2411,17 @@ test("X never saves an unavailable, rejected or canceled read", async () => {
   assert.equal(calls, 4);
 });
 
-test("Under pressure shows the two real picks and a distinct payoff for each ending", () => {
+test("Under pressure shows the three real picks and a distinct payoff for each ending", () => {
   const { pressureRead } = require("../prototype/results.js");
   const headlines = new Set();
-  for (const [id, choice] of Object.entries(game.live.choices)) {
+  for (const [id, choice] of Object.entries(game.party.choices)) {
     const read = pressureRead(game, id);
-    const route = game.live.routes[choice.route];
-    assert.equal(read.first, route.text);
-    assert.ok(read.prompt.includes(route.message));
-    assert.equal(read.last, choice.text);
+    assert.deepEqual(read.picks, choice.picks);
+    assert.equal(read.picks.length, 3);
+    assert.equal(Object.values(choice.weights).reduce((n, w) => n + w), 4);
     headlines.add(read.headline);
   }
-  assert.equal(headlines.size, 4);
+  assert.equal(headlines.size, 8);
 });
 
 test("The cofounder ad is different for every ordered blend and handles Smooth", () => {
@@ -2499,14 +2516,14 @@ function document_optouts($) {
 }
 
 const { playerEvidence } = require("../prototype/evidence.js");
-test("The read pairs a real review with the live demo decision", () => {
+test("The read pairs a real review with the party decision", () => {
   const answers = consistent("slop");
   const evidence = playerEvidence(game, answers, game.result(answers));
-  assert.equal(evidence.pick.key, "live-test");
+  assert.equal(evidence.pick.key, "beer");
   assert.deepEqual(evidence.pick.refs, [11, 14]);
-  assert.match(evidence.lines.join(" "), /Finish things.*Share my screen.*new version live/);
-  answers[LIVE] = "sre";
-  assert.ok(!playerEvidence(game, answers, game.result(answers)).candidates.some(c => c.key === "live-test"));
+  assert.match(evidence.lines.join(" "), /Finish things.*Put it on my card/);
+  answers[PARTY] = "bab";
+  assert.ok(!playerEvidence(game, answers, game.result(answers)).candidates.some(c => c.key === "beer"));
 });
 
 test("Only supported, distinct public examples can change evidence rank, never the quiz score", () => {

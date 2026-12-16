@@ -25,7 +25,7 @@ function randomInput(r, lean) {
     laptop: shuffle(["a", "b", "c", "d"]),
     review: one("abcd"),
     finals: [...Array(6)].map(() => one("ab")),
-    demo: one("ab") + one("ab"),
+    party: one("ab") + one("ab") + one("ab"),
   };
 }
 const sample = {
@@ -40,9 +40,9 @@ const sample = {
   laptop: ["c", "a", "b", "d"],
   review: "d",
   finals: ["a", "b", "a", "a", "a", "b"],
-  demo: "ba",
+  party: "aaa",
 };
-function oldInput({ demo, ...rest }) {
+function oldInput({ party, ...rest }) {
   return { ...rest, email_edits: [8, 10], hit_send: true };
 }
 function pngSize(buf) {
@@ -63,7 +63,7 @@ test("Agent answers become the browser's 14 answers and score with game.js", () 
       if (q.choices) assert.ok(a in q.choices, "round " + i);
       if (q.kind === "speed") assert.equal(a.length, 6);
     });
-    assert.equal(answers[13], { aa: "hot", ab: "adult", ba: "slop", bb: "sre" }[input.demo]);
+    assert.equal(answers[13], input.party);
     assert.ok(game.result(answers, {}).id);
   }
 });
@@ -99,7 +99,7 @@ test("Share codes round-trip and reject anything malformed", () => {
     "",
     code + "h",
     "2" + code.slice(1),
-    code.replace(/^5./, "59"),
+    code.replace(/^7./, "79"),
     code + "z",
     code.slice(0, 17) + "aaaa" + code.slice(21), // laptop ranks one screen four times
     "<script>",
@@ -139,7 +139,7 @@ test("Bad answers get a list of what to fix", () => {
     [{ ...sample, laptop: ["a", "a", "b", "c"] }, /laptop/],
     [{ ...oldInput(sample), email_edits: [1, 1] }, /email_edits/],
     [{ ...oldInput(sample), email_edits: [12] }, /email_edits/],
-    [{ ...sample, demo: "ac" }, /demo/],
+    [{ ...sample, party: "ac" }, /party/],
     [{ ...oldInput(sample), hit_send: "yes" }, /hit_send/],
     [{ ...sample, agent: "skynet" }, /agent/],
     [{ ...sample, receipt: "hi" }, /Unknown fields: receipt/],
@@ -156,8 +156,10 @@ test("The questionnaire shows every option and names the submit tool", () => {
     for (const { text: t } of Object.values(game.questions[i].choices)) assert.ok(text.includes(plain(t)), t);
   for (const t of Object.values(game.laptops)) assert.ok(text.includes(plain(t)), t);
   for (const f of game.finals) assert.ok(text.includes(plain(f.prompt)), f.prompt);
-  for (const e of [...Object.values(game.live.routes), ...Object.values(game.live.choices)])
-    assert.ok(text.includes(plain(e.text)), e.text);
+  for (const scene of Object.values(game.party.scenes)) {
+    assert.ok(text.includes(plain(scene.problem)));
+    for (const [move] of scene.moves) assert.ok(text.includes(plain(move)));
+  }
   assert.doesNotMatch(text, /email_edits|hit_send/);
   assert.match(text, /submit_answers/);
   // The jobs' weights stay on the server.
@@ -343,7 +345,7 @@ test("A real tell replaces the picks on the MCP card, public page and social ima
 
 test("Personal cards validate tell on submission and when rebuilding from an untrusted URL", async () => {
   const code = agent.encode(sample);
-  const prefix = "6" + code.slice(1) + "-";
+  const prefix = "8" + code.slice(1) + "-";
   for (const tell of [
     null, 123, "", "You typed a\nsecond line.", "You shared a@b.com", "You visited example.com",
     "You said <b>ship it</b>", "You typed 555-1234", "You said \u202ehi", "You posted 🚀",
@@ -378,7 +380,7 @@ function linkFor(input, extra = "") {
     "&calendar_drop=" + input.calendar_drop + "&deal=" + input.deal +
     "&speed=" + input.speed.join("") + "&laptop=" + input.laptop.join("") +
     "&review=" + input.review + "&finals=" + input.finals.join("") +
-    (input.demo ? "&demo=" + input.demo + "&v=5" :
+    (input.party ? "&party=" + input.party + "&v=6" :
       "&email_edits=" + input.email_edits.join(",") +
       "&hit_send=" + (input.hit_send ? "yes" : "no") + "&v=4") + extra
   );
@@ -388,7 +390,7 @@ test("The paste prompt carries the whole week and the link format", () => {
   const text = agent.pastePrompt();
   assert.ok(text.includes(agent.questionnaire("").trim()));
   assert.match(text, /https:\/\/onlyfourjobs\.com\/a\/new\?agent=AGENT&monday=X/);
-  assert.match(text, /&v=5/);
+  assert.match(text, /&v=6/);
   assert.doesNotMatch(text, /submit_answers/);
   for (const [k] of agent.agents) assert.ok(text.includes(k), k);
   // Every field the link needs is named in the template.
@@ -491,8 +493,8 @@ test("Paste keeps a safe personal line and matches MCP scoring, including old ca
 });
 
 test("Incomplete and malformed answers are never silently scored as choices", async () => {
-  for (const [key, value] of [["demo", null], ["demo", "abx"], ["monday", null],
-    ["demo", ""], ["speed", "apple,b,a,b,a,b"], ["confessions", "good,n,g,n"]]) {
+  for (const [key, value] of [["party", null], ["party", "abx"], ["monday", null],
+    ["party", ""], ["speed", "apple,b,a,b,a,b"], ["confessions", "good,n,g,n"]]) {
     const params = new URL(linkFor(sample)).searchParams;
     if (value === null) params.delete(key);
     else params.set(key, value);
@@ -508,7 +510,7 @@ test("Paste completes in chat and MCP uses only its two quiz tools", async () =>
   const prompt = agent.pastePrompt();
   assert.match(prompt.split("\n")[0], /Use no tools.*Do not open a browser/);
   assert.match(prompt, /specific example or a recurring habit/);
-  assert.match(prompt, /Pick a first move, then answer only its follow-up/);
+  assert.match(prompt, /Pick a or b three times/);
   assert.match(prompt, /Do not open, fetch, test or preview the URL/);
   assert.doesNotMatch(prompt, /git history|submit_answers|take_quiz/);
   const setup = await call(page, { method: "GET", url: "/agent" });
@@ -566,8 +568,10 @@ test("Current and historical agent decks explain exactly the 14 scored rounds", 
   for (let n = 0; n < 200; n++) {
     const input = randomInput(random, n % 2 ? null : {guilty: true});
     if (n % 3) input.tell = "You asked for a faster way to say ship it.";
-    for (const scoring of [game.legacy, game.v4, game]) {
-      const versioned = scoring === game ? input : oldInput(input);
+    for (const scoring of [game.legacy, game.v4, game.v5, game]) {
+      const { party, ...rest } = input;
+      const versioned = scoring === game ? input : scoring === game.v5
+        ? { ...rest, demo: party.slice(0, 2) } : oldInput(input);
       const code = agent.encode(versioned, scoring === game.legacy);
       const report = agent.fromCode(code);
       const answers = agent.answersFrom(versioned, scoring);
@@ -595,7 +599,7 @@ test("Current and historical agent decks explain exactly the 14 scored rounds", 
       }
     }
   }
-  assert.equal(ids.size, 30);
+  assert.equal(ids.size, 40);
 });
 
 test("Every playable match has the web quiz's portrait and supporting cast", () => {
