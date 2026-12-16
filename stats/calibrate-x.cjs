@@ -349,6 +349,55 @@ const cases = [
       "to a kid, the best pitch for the lounge is a front row seat for takeoff",
     ],
   ],
+  [
+    "ideas / curation",
+    "hot",
+    [1, 3, 5],
+    [
+      "skip the keynote. the real find is the tiny demo in the back that lets you hear the room before you book it",
+      "nice",
+      "of the forty exhibits, take your kids to the quiet model train room. every button does something",
+      "what time",
+      "put these two album covers side by side and you can see where half the new app icons came from",
+    ],
+  ],
+  [
+    "ideas / taste without a pitch",
+    "hot",
+    [1, 3, 5],
+    [
+      "the paperback gets one thing the hardcover missed. that huge empty margin makes the poems feel lonely",
+      "love it",
+      "everyone's posting the skyline. the eight seconds of empty escalator in that film are the whole city to me",
+      "yes",
+      "my favorite thing in that show was the handwritten price tag. it made the entire room feel like a kitchen sale",
+    ],
+  ],
+  [
+    "ideas / preferences alone",
+    null,
+    [],
+    [
+      "love this",
+      "best album",
+      "i prefer the red one",
+      "great list",
+      "my favorite",
+      "new today",
+    ],
+  ],
+  [
+    "ideas / news alone",
+    null,
+    [],
+    [
+      "New phone announced today.",
+      "Three new sites open on Tuesday.",
+      "The results are in.",
+      "The exhibition runs through July.",
+      "Applications open next week.",
+    ],
+  ],
 ];
 async function main() {
   const token = process.env.VERCEL_OIDC_TOKEN;

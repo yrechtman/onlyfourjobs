@@ -1,5 +1,7 @@
 # Does X agree?
 
+For the planned combined scorer and five cards, see the [integration handoff](x-integration.md) and [experimental results](../stats/x-prompt-log.md). The pilot below still runs independently.
+
 ## The pilot
 
 The optional comparison starts on the results screen. Players submit their own handle or profile URL using **Compare my posts**. No automatic lookup, sign-in, follow or posting. A handle does not verify ownership. The five quiz cards and the optional GitHub card work independently. Both bonus cards stay out of quiz analytics.
@@ -50,9 +52,11 @@ The first run presents each timeline as replies. The second reverses the order a
 
 ## Experimental reading of ideas
 
-For a controlled comparison, append one of these flags to the calibration command. Both include four extra timelines about the same airport delay and run 52 cases with `--reverse`. Neither changes which posts the public quiz requests.
+For a controlled comparison, append one of these flags to the calibration command. Both add eight timelines and run 60 cases with `--reverse`. Four use the same airport delay to test different ways of thinking. Four distinguish curation and taste from lists of preferences or headlines. Neither changes which posts the public quiz requests.
 
 - `--thinking` asks how the author extends, explains, frames or challenges ideas. The second pass accepts evidence from questions, jokes and analogies. This keeps the existing scoring and split decisions.
 - `--whole` reads the complete sample in a single pass. It asks for a recurring instinct, two or three independent examples and an alternative interpretation. It returns no winner for a divided or sparse sample. The harness checks those abstentions without requiring a split card.
+
+Both experimental prompts count curation and taste toward Hot Person. Look for a recurring editorial choice, such as drawing attention to an overlooked detail or explaining why a particular find matters. The writer’s framing has to be visible in their own words. Reposting news, listing favorites and being active on X earn no points on their own. The comparison cannot see the original material behind a quote post.
 
 The ordinary quiz scores saturate after three clear examples per style. A long timeline can produce a tie even when one style appears more often. Compare the two experiments independently. Keep the public pilot at ten posts until testing supports a change. X can [exclude replies and reposts](https://docs.x.com/x-api/posts/timelines/integrate) with `exclude=retweets,replies`. A quote post can still appear. X bills by returned resources. Filtering an already downloaded timeline does not reduce the amount billed.

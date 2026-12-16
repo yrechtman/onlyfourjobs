@@ -1055,6 +1055,10 @@ test("Experimental X reads use scrubbed text, keep the live prompt separate and 
   const empty = mock({ moves: [] });
   await thinking(items, "example", "fake", empty);
   await analyzePosts(items, "example", "fake", empty);
+  for (const prompt of [prompts[0], prompts.at(-2)]) {
+    assert.match(prompt, /taste through curation/);
+    assert.match(prompt, /Sharing news, naming favorites or reacting alone is insufficient/);
+  }
   assert.match(prompts.at(-2), /how this person thinks/);
   assert.doesNotMatch(prompts.at(-1), /how this person thinks/);
 });
