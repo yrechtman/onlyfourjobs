@@ -654,8 +654,8 @@
       error = add(box, "p", "gh-error");
       error.setAttribute("role", "alert");
       add(box, "small", "", xEnabled
-        ? "Add either or both. On Start, AI reads up to 25 public X posts including replies and public GitHub commit, PR and issue titles, timing and activity counts."
-        : "No sign-in. AI reads public commit, PR and issue titles, timing and activity counts."
+        ? "AI reads up to 25 public X posts including replies and public GitHub commit, PR and issue titles, timing and counts. This browser saves X results for 7 days and GitHub for up to a day."
+        : "No sign-in. AI reads public commit, PR and issue titles, timing and activity counts. This browser saves the result for up to a day."
       ).id = "profile-note";
     }
     const go = add(form, "button", "action dark", "Start →");
@@ -931,7 +931,9 @@
         dialog,
         "p",
         "guide",
-        "These links stay off your share card. This is a guess from a public sample.",
+        bonus.citations.length
+          ? "These links stay off your share card. This is a guess from a public sample."
+          : "Saved on this device. Source links and titles were left out for privacy.",
       );
       dialog.onclose = () => dialog.remove();
       dialog.showModal();

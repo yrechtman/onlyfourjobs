@@ -340,8 +340,11 @@ const github = (() => {
     const now = Date.now();
     const own = commits.filter((c) => {
       const age = now - Date.parse(c?.commit?.author?.date);
-      return c?.author?.login?.toLowerCase() === name.toLowerCase() &&
-        age >= 0 && age <= 90 * 86400000;
+      return (
+        c?.author?.login?.toLowerCase() === name.toLowerCase() &&
+        age >= 0 &&
+        age <= 90 * 86400000
+      );
     });
     const basic = read(events, own);
     try {
@@ -414,7 +417,11 @@ const github = (() => {
     }
   }
 
-  function create(onChange, load = compare) {
+  // An AI read keeps for a day. A counts-only or quiet result may be a passing
+  // rate limit or model outage, so it keeps for an hour.
+  const keep = { read: 864e5, counts: 36e5, stealth: 36e5 };
+  const local = () => (typeof stash !== "undefined" ? stash : null);
+  function create(onChange, load = compare, cache) {
     let name = "",
       receipt = null,
       problem = "",
@@ -433,8 +440,13 @@ const github = (() => {
       const timer = setTimeout(() => request.abort(), 16500);
       onChange(false);
       try {
-        const result = await load(login, request.signal);
+        const store = cache === undefined ? local() : cache;
+        const saved = store?.get("gh1", login);
+        const result = saved || (await load(login, request.signal));
         if (request === controller) {
+          if (request.signal.aborted) throw Error("GitHub took too long. Try again.");
+          if (!saved && keep[result?.state])
+            store?.set("gh1", login, result, keep[result.state]);
           receipt = result;
           state = result?.state || null;
         }
@@ -465,7 +477,7 @@ const github = (() => {
         <input id="gh-user" placeholder="@username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="120" required />
         <p class="gh-error" role="alert"></p>
         <button type="submit" class="action dark">Compare with GitHub →</button>
-        <small>No sign-in. AI reads up to 20 public commit, PR and issue titles, timing and activity counts. Your quiz answers stay separate.</small>
+        <small>No sign-in. AI reads up to 20 public commit, PR and issue titles, timing and activity counts. This browser saves your result for up to a day. Your quiz answers stay separate.</small>
         <button class="gh-clear" type="button">Remove GitHub</button>
       </form>`;
       const field = dialog.querySelector("input"),
@@ -484,6 +496,8 @@ const github = (() => {
         close();
       };
       clear.onclick = () => {
+        const store = cache === undefined ? local() : cache;
+        store?.remove(receipt);
         reset();
         close();
         onChange(false);

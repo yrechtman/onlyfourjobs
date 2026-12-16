@@ -1,6 +1,11 @@
-// The visit nonce is unrelated to the quiz run. Handles are sent only to the X endpoint and never stored.
+// The visit nonce is unrelated to the quiz run. Handles are sent only to the X
+// endpoint. A finished read stays on this device for a week under a hashed key,
+// so a replay doesn't spend another of the pilot's lookups.
 const xCompare = (() => {
   let visit;
+  const week = 7 * 864e5;
+  // Resolved at use, so script order doesn't matter. Bump "x2" when scoring changes.
+  const local = () => (typeof stash !== "undefined" ? stash : null);
   function username(input) {
     const user = input
       .trim()
@@ -8,7 +13,10 @@ const xCompare = (() => {
       .replace(/\/$/, "");
     return /^[a-z0-9_]{1,15}$/i.test(user) ? user : "";
   }
-  async function read(handle, controller) {
+  async function read(handle, controller, cache) {
+    const store = cache === undefined ? local() : cache;
+    const saved = store?.get("x2", handle);
+    if (saved) return { data: saved };
     visit ??= window.crypto.randomUUID();
     // Allow for the X request (7s), inference (32s) and network overhead.
     const timer = setTimeout(() => controller.abort(), 45000);
@@ -41,6 +49,21 @@ const xCompare = (() => {
             data.examples.length < 2))
       )
         return { error: "We couldn’t read that timeline. Try again later." };
+      if (controller.signal.aborted)
+        return { error: "X didn’t respond. Your quiz result is safe." };
+      // A provider outage or rejected copy can also arrive as HTTP 200.
+      // Keep only supported verdicts, never a transient fallback.
+      if (
+        data.mode === "ai" &&
+        ["slop", "sre", "adult", "hot"].includes(data.id) &&
+        data.total >= 5 && data.total <= 25 &&
+        data.examples.every((e) =>
+          Number.isInteger(e?.post) && e.post >= 1 && e.post <= data.total &&
+          typeof e.observation === "string" && e.observation.trim()
+        ) &&
+        new Set(data.examples.map((e) => e.post)).size >= 2
+      )
+        store?.set("x2", handle, data, week);
       return { data };
     } catch {
       return { error: "X didn’t respond. Your quiz result is safe." };
@@ -58,7 +81,7 @@ const xCompare = (() => {
       <p>Which job comes through in your posts?</p>
       <label for="x-user">Your X handle</label>
       <input id="x-user" placeholder="@username" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" required>
-      <small id="x-note">AI reads up to 25 of your public posts, including replies. We strip handles and links first. We don’t save your posts. Your quiz answers stay separate.</small>
+      <small id="x-note">AI reads up to 25 of your public posts, including replies. We strip handles and links first. We don’t save your posts. This browser saves a successful result for a week. Your quiz answers stay separate.</small>
       <p class="gh-error" role="alert"></p>
       <button type="submit" aria-describedby="x-note" class="action dark">Compare my posts →</button>
       <button type="button" class="gh-clear">Remove X card</button>
@@ -84,6 +107,7 @@ const xCompare = (() => {
       close();
     };
     clear.onclick = () => {
+      local()?.remove(existing);
       close();
       onChange(null);
     };
