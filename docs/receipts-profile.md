@@ -39,6 +39,8 @@ Absence and content matter more than volume. The previous habit work (#22) alrea
 
 **The quiz.** The raw four-job scores, the speed and back-press signals, and the Review answer.
 
+**Not an input: what they do at work.** The Monday "what do you actually do here" answer stays out of scoring, as decided in #21: the post says "where does my job fit" is the wrong question. Use its closed-set field (engineering, sales and so on) only in evaluation. If GitHub calls every salesperson SRE, something is broken.
+
 ## The model
 
 Two layers, both cheap:
@@ -98,7 +100,7 @@ X can take 25 seconds. The 6 pm chat, award and Launch Wire usually cover it.
 | 2. The read | Today | One of the three receipts can come from a source that supports the type, prefixed `GITHUB` or `X`. Generated line only, never raw titles or posts. |
 | 3. The split | Today | Filled shape is the calibrated result. Thin outlines for the quiz alone (solid), GitHub (dashed) and X (dotted). The headline is the verdict. |
 | 4. The match | Today | Same card, from the calibrated vector. |
-| 5. The blind spot | Today | If a source disagrees with the quiz, the roast uses it: "Says Adult. Merges without review." |
+| 5. The blind spot | Today | The work roast from Monday stays. If a source disagrees with the quiz, add one line from it: "Says Adult. Merges without review." |
 
 Card 3 headlines:
 
@@ -154,4 +156,5 @@ Keep the split. Calibrator weights and the scoring function in `game.js`. Featur
 ## Open questions
 
 1. Which pool the author hand-labels from: friends, portfolio founders, public figures.
-2. Should the 6 pm award or the Launch Wire mention receipts? Recommendation: no.
+2. Should the self-reported work field become a calibrator input after all? It is the cheapest strong signal we have. This brief keeps it out, per #21.
+3. Should the 6 pm award or the Launch Wire mention receipts? Recommendation: no.
