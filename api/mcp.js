@@ -54,13 +54,13 @@ function summary(r, root) {
     "Card image: " + png,
     "Share link: " + share,
     "",
-    "Now tell your user, in this order:",
+    "Now reply to your user. Keep the whole reply under 80 words: it should read like a screenshot, not a report. Don't list your answers or the points.",
     "1. Show the card. Embed the image with markdown, ![Only Four Jobs card](" +
       png +
       "), if your interface renders images. If you can write files, also save it as onlyfourjobs.png.",
-    "2. Give the result in one line, then one specific habit of theirs that gave it away, the thing they keep asking you for. Keep it to work habits: no names, companies, clients, money or anything private. Roast a little. No flattery.",
-    "3. If you knew too little about them to be sure, say so.",
-    "4. Give them the share link, and say they can take it themselves at " +
+    "2. One line with the result. Then one line with the specific habit of theirs that gave it away, the thing they keep asking you for. Keep it to work habits: no names, companies, clients, money or anything private. Roast a little. No flattery.",
+    "3. If you knew too little about them to be sure, say so in a few words.",
+    "4. The share link, and that they can take it themselves at " +
       root +
       " to see if they agree with you.",
   ].join("\n");
