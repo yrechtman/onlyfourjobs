@@ -271,3 +271,59 @@ test("MCP reports malformed JSON-RPC envelopes and still processes valid batch e
   assert.equal(JSON.parse(tool.body).error.code, -32602);
   assert.equal((await post({ jsonrpc: "2.0", id: 0, result: {} })).status, 202);
 });
+
+test("A real tell replaces the picks on the MCP card, public page and social image without changing scores", async () => {
+  const tell = "You’d already shipped the fix by the time you asked if it was possible.";
+  const input = { ...sample, tell };
+  const original = agent.report(sample);
+  const r = agent.report(input);
+  assert.deepEqual(agent.check(input), []);
+  assert.deepEqual(agent.decode(r.code), input);
+  assert.equal(r.id, original.id);
+  assert.deepEqual(r.points, original.points);
+  assert.equal(r.tell, tell);
+  assert.match(agent.questionnaire(), /Never invent a story/);
+  assert.match(agent.schema.properties.tell.description, /public on the card/);
+  const result = mcp.handle({
+    jsonrpc: "2.0", id: 10, method: "tools/call",
+    params: { name: "submit_answers", arguments: input },
+  }, "https://onlyfourjobs.com").result;
+  assert.equal(result.structuredContent.tell, tell);
+  assert.equal(result.structuredContent.share, "https://onlyfourjobs.com/a/" + r.code);
+  assert.doesNotMatch(result.content[0].text, /one line: the specific habit/);
+  const get = (code, format = "") => call(page, { method: "GET", url: "/api/agent?c=" + code + "&f=" + format });
+  const share = await get(r.code);
+  assert.equal(share.status, 200);
+  assert.equal(share.headers["x-robots-tag"], "noindex");
+  assert.ok(share.body.includes('og:description" content="Claude Code took Only Four Jobs for me. ' + tell));
+  assert.ok(share.body.includes("What gave me away. " + tell));
+  assert.ok(!share.body.includes(r.receipts[0]));
+  const card = await get(r.code, "card");
+  assert.equal(card.body.toString("base64"), result.content[1].data);
+  for (const format of ["card", "og"]) {
+    const image = await get(r.code, format);
+    const before = await get(original.code, format);
+    assert.deepEqual(pngSize(image.body), pngSize(before.body));
+    assert.ok(!image.body.equals(before.body));
+  }
+});
+
+test("Personal cards validate tell on submission and when rebuilding from an untrusted URL", async () => {
+  const code = agent.encode(sample);
+  const prefix = "2" + code.slice(1) + "-";
+  for (const tell of [
+    null, 123, "", "You typed a\nsecond line.", "You shared a@b.com", "You visited example.com",
+    "You said <b>ship it</b>", "You typed 555-1234", "You said \u202ehi", "You posted 🚀",
+    "You " + "tried ".repeat(15) + "again.", "You " + "x".repeat(21), "You " + "longword ".repeat(12) + "again.",
+  ]) {
+    assert.match(agent.check({ ...sample, tell }).join(" "), /tell/);
+    if (typeof tell !== "string") continue;
+    const bad = prefix + Buffer.from(tell).toString("base64url");
+    assert.equal(agent.decode(bad), null);
+    assert.equal((await call(page, { method: "GET", url: "/api/agent?c=" + bad })).status, 404);
+  }
+  const good = agent.encode({ ...sample, tell: "You fixed the typo in the typo report." });
+  assert.equal(agent.decode(good + "="), null);
+  assert.equal(agent.decode(good + "!"), null);
+  assert.equal(agent.decode(code + good.slice(good.indexOf("-"))), null);
+});

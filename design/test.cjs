@@ -1617,6 +1617,7 @@ test("If the AI is unavailable the results are the regular ones", async () => {
 
 test("The offline file never asks what you do", () => {
   const { $ } = quiz(true, "dist/quiz.html", { keepIntro: true });
+  assert.equal($(".agent-link"), null);
   $("#scene.intro form").onsubmit({ preventDefault() {} });
   assert.ok($("#scene.chat"));
 });
@@ -1625,6 +1626,9 @@ test("Skipping GitHub on the intro starts Monday with the usual link", () => {
   const { $, start, answerWork } = quiz(true, "dist/web/index.html", {
     keepIntro: true,
   });
+  const link = $("#scene.intro a.action.agent-link");
+  assert.equal(link.getAttribute("href"), "/agent");
+  assert.equal(link.textContent, "Let your AI agent take it →");
   start();
   answerWork();
   assert.ok($("#scene.chat"));

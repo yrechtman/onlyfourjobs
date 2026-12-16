@@ -662,7 +662,7 @@
     go.type = "submit";
     // Hosted only: agent mode runs on the server.
     if (asks) {
-      const skip = add(form, "a", "agent-link", "or skip it. let your agent take it →");
+      const skip = add(form, "a", "action agent-link", "Let your AI agent take it →");
       skip.href = "/agent";
     }
     form.onsubmit = (e) => {

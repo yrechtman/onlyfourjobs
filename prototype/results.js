@@ -613,8 +613,12 @@ function renderAgentCard(canvas, report, format = "card") {
     text(report.subtype.toUpperCase(), 48, 570, 40, "400 Anton", role.ink, 464);
     text("ONLY FOUR JOBS", 608, 92, 34);
     rect(608, 116, 544, 5, dark);
-    block("My agent took the quiz for me.", 608, 150, 544, 210, 64);
-    block(report.mix, 608, 380, 544, 130, 34, false, gray);
+    if (report.tell) {
+      block("“" + report.tell + "”", 608, 138, 544, 376, 66);
+    } else {
+      block("My agent took the quiz for me.", 608, 150, 544, 210, 64);
+      block(report.mix, 608, 380, 544, 130, 34, false, gray);
+    }
     rect(608, 536, 544, 3, dark);
     text("ANSWERED BY " + by, 608, 588, 28, "800 Inter", dark, 544);
     return;
@@ -629,15 +633,20 @@ function renderAgentCard(canvas, report, format = "card") {
   block(title, 84, 318, 912, 250, 230, true, role.ink);
   text(report.subtype.toUpperCase(), 88, 624, 54, "400 Anton", role.ink, 904);
   block(report.mix, 88, 640, 904, 96, 38, false, role.ink);
-  text("WHAT IT PICKED FOR ME", 48, 820, 32, "800 Inter", gray);
-  report.receipts.forEach((line, i) => {
-    rect(48, 876 + i * 100, 24, 24, report.id === "smooth" ? dark : role.color);
-    block(words(line), 96, 840 + i * 100, 936, 96, 46);
-  });
-  rect(48, 1162, 984, 3, dark);
-  block("Blind spot: " + report.blind, 48, 1172, 984, 80, 42);
+  if (report.tell) {
+    text("WHAT GAVE ME AWAY", 48, 837, 36, "800 Inter", gray);
+    block("“" + report.tell + "”", 48, 866, 984, 354, 86);
+  } else {
+    text("WHAT IT PICKED FOR ME", 48, 820, 32, "800 Inter", gray);
+    report.receipts.forEach((line, i) => {
+      rect(48, 876 + i * 100, 24, 24, report.id === "smooth" ? dark : role.color);
+      block(words(line), 96, 840 + i * 100, 936, 96, 46);
+    });
+    rect(48, 1162, 984, 3, dark);
+    block("Blind spot: " + report.blind, 48, 1172, 984, 80, 42);
+  }
   rect(48, 1259, 984, 6, dark);
   text("onlyfourjobs.com/agent", 48, 1320, 39);
-  text("@yrechtman", 1032, 1320, 39, "800 Inter", dark, 420, "right");
+  if (!report.tell) text("@yrechtman", 1032, 1320, 39, "800 Inter", dark, 420, "right");
 }
 if (typeof module !== "undefined") module.exports = { renderAgentCard };
