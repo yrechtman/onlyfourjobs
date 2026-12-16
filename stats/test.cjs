@@ -191,8 +191,19 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
 
 const githubModel = require("./github-model.cjs");
 const githubHandler = require("../api/github.js");
+const githubSignals = (patch = {}) => ({
+  ...Object.fromEntries(
+    require("../prototype/github.js").signalKeys.map((k) => [k, 0]),
+  ),
+  actions: 12,
+  pushes: 9,
+  opened: 1,
+  reviews: 1,
+  closed: 2,
+  ...patch,
+});
 const githubInput = {
-  counts: [9, 1, 1, 2, 0],
+  signals: githubSignals(),
   items: [
     ["commit", 0, 1, "Stop duplicate writes"],
     ["PR", 2, 1, "Add a regression check"],
@@ -212,7 +223,11 @@ test("GitHub model requests reject unexpected fields, identifiers and oversized 
   for (const patch of [
     { login: "unwanted" },
     { path: [] },
-    { counts: [0] },
+    { counts: [9, 1, 1, 2, 0] },
+    { signals: { actions: 1 } },
+    { signals: githubSignals({ weight: 10 }) },
+    { signals: githubSignals({ reviews: 101 }) },
+    { signals: githubSignals({ reviews: 1.5 }) },
     { items: githubInput.items.slice(0, 2) },
     { items: Array(21).fill(githubInput.items[0]) },
     ...[
@@ -309,27 +324,35 @@ test("AI limits reserve before use, expire and stop at the network and monthly c
   assert.equal(await allowed("b".repeat(32)), false);
 });
 
-test("The same work can have different rhythms, and caption text cannot change a score", async (t) => {
-  const sample = (step) =>
+test("The same work can have different habits, and caption text cannot change a score", async (t) => {
+  const sample = (patch) =>
     githubModel.sample({
-      counts: [6, 0, 0, 0, 0],
+      signals: githubSignals(patch),
       items: Array.from({ length: 6 }, (_, i) => [
         "commit",
-        i * step,
+        i * 7,
         1,
         "Repair import case " + i,
       ]),
     });
-  const short = sample(7),
-    long = sample(12000);
+  // A client can send counts but not weights: the server scores them.
+  const short = sample({
+      commits: 30,
+      spread: 6,
+      focus: 30,
+      stay: 3,
+      created: 2,
+    }),
+    long = sample({ commits: 30, spread: 1, focus: 100, stay: 20 });
   const fast = githubModel.verdict(modelOutput, short);
   const slow = githubModel.verdict(modelOutput, long);
   assert.equal(fast.subject, slow.subject);
+  assert.deepEqual(fast.what, { slop: 3, sre: 8, adult: 4, hot: 2 });
   assert.equal(fast.style, "slop");
   assert.equal(slow.style, "sre");
-  assert.equal(fast.proof, "6 commits in 35 min");
-  assert.match(slow.proof, /41 days/);
-  assert.equal(githubModel.verdict(modelOutput, sample(0)).style, null);
+  assert.equal(fast.proof, "2 new repos in 30 days");
+  assert.match(slow.proof, /same repo on 20 different days/);
+  assert.equal(githubModel.verdict(modelOutput, sample({})).style, null);
   const calls = [];
   t.mock.method(globalThis, "fetch", async (_, opts) => {
     const request = JSON.parse(opts.body);
@@ -350,11 +373,12 @@ test("The same work can have different rhythms, and caption text cannot change a
   assert.equal(calls.length, 2);
   assert.doesNotMatch(
     JSON.stringify(calls[0]),
-    /minutesAgo|burst|project|reviews/,
+    /minutesAgo|project|reviews|focus/,
   );
   assert.doesNotMatch(JSON.stringify(calls[1]), /Repair import/);
   assert.equal(compared.headline, fast.headline);
   assert.equal(compared.headline, "You build the guardrails at full speed.");
+  assert.doesNotMatch(JSON.stringify(calls), /focus|spread|signals/);
   assert.deepEqual(compared.points, fast.points);
 });
 

@@ -885,7 +885,7 @@
           (bonus.style
             ? "Work habits count for " +
               bonus.weight +
-              "% of the GitHub score, based on timing and 30-day activity. "
+              "% of the GitHub score, using 30 days of events and 90 days of commits. "
             : "The score uses the work alone. ") +
           "Each shape scales to its own strongest score. Your answers stay separate.",
       );

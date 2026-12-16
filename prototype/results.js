@@ -205,7 +205,7 @@ function renderCard(report, posters, index, bonus) {
       text("YOU BOTH SAY", 84, 302, 39, "800 Inter", role.ink);
       text(role.title.toUpperCase(), 80, 512, 198, "400 Anton", role.ink, 912);
       [
-        [bonus.total, "ACTION"],
+        [bonus.total, "ITEM"],
         [bonus.days, "ACTIVE DAY"],
         [bonus.repos, "REPO"],
       ].forEach(([n, label], i) => {
@@ -227,9 +227,7 @@ function renderCard(report, posters, index, bonus) {
     rect(48, 1090, 984, 3);
     block(bonus.evidence, 1108, 76, 43);
     text(
-      "COUNTS ONLY  /  LAST 30 DAYS  /  " +
-        bonus.sampled +
-        (bonus.sampled === 1 ? " EVENT SAMPLED" : " EVENTS SAMPLED"),
+      "COUNTS ONLY  /  EVENTS 30 DAYS  /  COMMITS 90 DAYS",
       48,
       1230,
       29,
@@ -251,6 +249,8 @@ function renderCard(report, posters, index, bonus) {
           : "") +
         ". Counts only. Public events sampled in the last 30 days: " +
         bonus.sampled +
+        ". Authored commits sampled in the last 90 days: " +
+        bonus.signals.commits +
         ".",
     );
   }
