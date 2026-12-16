@@ -15,7 +15,23 @@
     page = 0,
     cards = null,
     undoSpeed = null;
-  let xReceipt = null;
+  let xReceipt = null, xPending = null, xProblem = "";
+  function resetX() {
+    xPending?.abort();
+    xPending = xReceipt = null;
+    xProblem = "";
+  }
+  async function startX(handle) {
+    resetX();
+    const request = (xPending = new AbortController());
+    const result = await xCompare.read(handle, request);
+    if (request !== xPending) return;
+    xPending = null;
+    xReceipt = result.data || null;
+    xProblem = result.error || "";
+    // Keep the current question, timers and result page intact.
+    if ($("github-results")) render();
+  }
   const xEnabled =
     typeof xCompare !== "undefined" && !!window.crypto?.randomUUID;
   const profile =
@@ -586,7 +602,7 @@
     later(() => finish(false), q.seconds * 1000);
     info.textContent = "Tap to edit";
   }
-  // Before Monday: what the quiz is, where it comes from, and the GitHub bonus.
+  // Before Monday: what the quiz is, where it comes from, and optional profiles.
   function premise(scene) {
     $("count").textContent = "2 min";
     $("track").replaceChildren();
@@ -613,43 +629,57 @@
     credit(pitch, "@yrechtman", links.x);
     pitch.append(".");
     const form = add(scene, "form", "bottom");
-    let field, error;
+    let field, xField, error;
     if (profile) {
       const box = add(form, "div", "intro-github");
-      const label = add(box, "label", "", "Add your GitHub for a secret bonus ");
-      add(label, "span", "", "optional");
-      label.htmlFor = "intro-github";
-      field = add(box, "input");
-      field.id = "intro-github";
-      field.placeholder = "username";
-      field.autocomplete = "off";
-      field.setAttribute("autocapitalize", "none");
-      field.spellcheck = false;
-      field.maxLength = 120;
+      const title = add(box, "div", "bonus-title",
+        xEnabled ? "Add a secret bonus " : "Add your GitHub for a secret bonus ");
+      add(title, "span", "", "optional");
+      const fields = add(box, "div", xEnabled ? "profile-fields" : "");
+      function account(id, name, placeholder) {
+        const label = add(fields, "label", xEnabled ? "profile-field" : "");
+        add(label, "span", xEnabled ? "profile-name" : "sr", name);
+        const input = add(label, "input");
+        label.htmlFor = input.id = id;
+        input.placeholder = placeholder;
+        input.autocomplete = "off";
+        input.setAttribute("autocapitalize", "none");
+        input.setAttribute("aria-describedby", "profile-note");
+        input.spellcheck = false;
+        input.maxLength = 120;
+        return input;
+      }
+      field = account("intro-github", "GitHub", "username");
+      if (xEnabled) xField = account("intro-x", "X", "@handle");
       error = add(box, "p", "gh-error");
       error.setAttribute("role", "alert");
-      add(
-        box,
-        "small",
-        "",
-        "No sign-in. AI reads your public commit titles and activity.",
-      );
+      add(box, "small", "", xEnabled
+        ? "Add either or both. On Start, AI reads up to 25 public X posts including replies and public GitHub commit, PR and issue titles, timing and activity counts."
+        : "No sign-in. AI reads public commit, PR and issue titles, timing and activity counts."
+      ).id = "profile-note";
     }
     const go = add(form, "button", "action dark", "Start →");
     go.type = "submit";
     form.onsubmit = (e) => {
       e.preventDefault();
-      const typed = field?.value.trim();
-      if (typed) {
-        const login = github.username(typed);
-        if (!login) {
-          error.textContent = "Use just your handle or github.com/username.";
-          field.focus();
-          return;
-        }
-        profile.start(login, false);
+      if (!opening) return;
+      const typed = field?.value?.trim();
+      const xTyped = xField?.value?.trim();
+      const login = typed && github.username(typed);
+      const handle = xTyped && xCompare.username(xTyped);
+      if (typed && !login) {
+        error.textContent = "Use just your handle or github.com/username.";
+        field.focus();
+        return;
+      }
+      if (xTyped && !handle) {
+        error.textContent = "Use your X handle or x.com/username.";
+        xField.focus();
+        return;
       }
       opening = false;
+      if (login) profile.start(login, false);
+      if (handle) startX(handle);
       render();
     };
   }
@@ -811,7 +841,7 @@
           add(row, "p", "", example.observation);
         }
       }
-      if (id) {
+      if (id && points) {
         const scores = add(dialog, "div", "scores");
         for (const key of ids) {
           const score = add(scores, "div", "score");
@@ -829,7 +859,9 @@
         dialog,
         "p",
         "guide",
-        id
+        id && !points
+          ? xReceipt.ambiguity || "AI looked for a pattern across at least two of your posts. Your quiz score stays separate."
+          : id
           ? "AI looks for the same move in two different posts. A third can boost the score. Replies count the same as original posts. Newest first."
           : xExplanation(xReceipt),
       );
@@ -1118,13 +1150,23 @@
           ).setAttribute("aria-label", "Edit GitHub username");
         if (xEnabled)
           xLink = button(bar, "github-link x-link", "", () => {
+            if (xPending) {
+              resetX();
+              render();
+              return;
+            }
             if (xReceipt && page !== xPage) return go(0, xPage);
             xCompare.edit(xReceipt, (result) => {
+              resetX();
               xReceipt = result;
               page = result ? xPage : 0;
               render();
-            });
+            }, xProblem);
           });
+      }
+      if (xLink) {
+        xLink.setAttribute("aria-live", "polite");
+        if (xPending) xLink.setAttribute("aria-label", "Reading X posts. Cancel lookup");
       }
       const getCard = (i) =>
         (deck[i] ??= renderCard(
@@ -1233,7 +1275,11 @@
           pages.length;
         page = pages[position];
         if (xLink)
-          xLink.textContent = !xReceipt
+          xLink.textContent = xPending
+            ? "Reading X… ×"
+            : xProblem
+              ? "Retry X →"
+              : !xReceipt
             ? "＋ Compare with X"
             : page === xPage
               ? "Edit X"
@@ -1334,7 +1380,7 @@
       stats?.replay();
       profile?.reset();
       answers.length = 0;
-      xReceipt = null;
+      resetX();
       fetched.clear();
       signals.ms.length = 0;
       signals.undos = signals.nudged = 0;

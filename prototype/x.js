@@ -1,4 +1,4 @@
-// The visit nonce is unrelated to the quiz run. No handle survives the dialog.
+// The visit nonce is unrelated to the quiz run. Handles are sent only to the X endpoint and never stored.
 const xCompare = (() => {
   let visit;
   function username(input) {
@@ -8,17 +8,57 @@ const xCompare = (() => {
       .replace(/\/$/, "");
     return /^[a-z0-9_]{1,15}$/i.test(user) ? user : "";
   }
-  function edit(existing, onChange) {
+  async function read(handle, controller) {
+    visit ??= window.crypto.randomUUID();
+    // Allow for the X request (7s), inference (32s) and network overhead.
+    const timer = setTimeout(() => controller.abort(), 45000);
+    try {
+      const res = await fetch("/api/x", {
+        method: "POST",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ handle, consent: "x-ai-v2", visit }),
+        signal: controller.signal,
+      });
+      if (!res.ok)
+        return {
+          error:
+            {
+              404: "Account missing or private. Try a public X handle.",
+              410: "All 100 pilot spots are taken. Your quiz result is safe.",
+              429: "Try again in 10 minutes. Your result is safe.",
+            }[res.status] || "X is unavailable right now. Try again later.",
+        };
+      const data = await res.json();
+      if (
+        !data ||
+        !Number.isInteger(data.total) ||
+        (data.id &&
+          (!data.line ||
+            !Array.isArray(data.examples) ||
+            data.examples.length < 2))
+      )
+        return { error: "We couldn’t read that timeline. Try again later." };
+      return { data };
+    } catch {
+      return { error: "X didn’t respond. Your quiz result is safe." };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  function edit(existing, onChange, problem = "") {
     const dialog = document.createElement("dialog");
     dialog.className = "github-dialog x-dialog";
     dialog.setAttribute("aria-labelledby", "x-heading");
     dialog.innerHTML = `<form>
       <div class="gh-top"><span>Bonus card</span><button class="gh-close" type="button" aria-label="Close">×</button></div>
-      <h2 id="x-heading" class="big">Does X agree?</h2>
-      <p>See which job you do on the timeline.</p>
+      <h2 id="x-heading" class="big">Your timeline, decoded</h2>
+      <p>Which job comes through in your posts?</p>
       <label for="x-user">Your X handle</label>
       <input id="x-user" placeholder="@username" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" required>
-      <small id="x-note">AI reads up to 10 of your public posts, including replies. We strip handles and links first. We don’t save your posts. Your quiz answers stay separate.</small>
+      <small id="x-note">AI reads up to 25 of your public posts, including replies. We strip handles and links first. We don’t save your posts. Your quiz answers stay separate.</small>
       <p class="gh-error" role="alert"></p>
       <button type="submit" aria-describedby="x-note" class="action dark">Compare my posts →</button>
       <button type="button" class="gh-clear">Remove X card</button>
@@ -28,6 +68,7 @@ const xCompare = (() => {
       submit = dialog.querySelector("[type=submit]"),
       clear = dialog.querySelector(".gh-clear");
     clear.hidden = !existing;
+    error.textContent = problem;
     let pending = null,
       closed = false;
     function close() {
@@ -56,42 +97,17 @@ const xCompare = (() => {
         return;
       }
       pending = new AbortController();
-      const timer = setTimeout(() => pending?.abort(), 24500);
       submit.disabled = field.disabled = true;
       submit.textContent = "Reading your posts…";
       error.textContent = "";
-      try {
-        visit ??= window.crypto.randomUUID();
-        const res = await fetch("/api/x", {
-          method: "POST",
-          credentials: "omit",
-          referrerPolicy: "no-referrer",
-          cache: "no-store",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ handle, consent: "x-ai-v1", visit }),
-          signal: pending.signal,
-        });
-        if (closed) return;
-        if (!res.ok) {
-          error.textContent =
-            {
-              404: "No public posts found. Check your handle or try a public account.",
-              410: "All 100 pilot spots are taken. Your quiz cards are still here.",
-              429: "Try again in 10 minutes. Your result is safe.",
-            }[res.status] || "X is unavailable right now. Try again later.";
-          return;
-        }
-        const data = await res.json();
-        if (closed) return;
+      const result = await read(handle, pending);
+      if (closed) return;
+      pending = null;
+      if (result.data) {
         close();
-        onChange(data);
-      } catch {
-        if (!closed)
-          error.textContent =
-            "X didn’t respond. Your quiz cards are still here.";
-      } finally {
-        clearTimeout(timer);
-        pending = null;
+        onChange(result.data);
+      } else {
+        error.textContent = result.error;
         submit.disabled = field.disabled = false;
         submit.textContent = "Compare my posts →";
       }
@@ -100,5 +116,5 @@ const xCompare = (() => {
     dialog.showModal();
     field.focus();
   }
-  return { edit, username };
+  return { edit, username, read };
 })();

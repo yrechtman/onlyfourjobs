@@ -1383,7 +1383,7 @@ test("The intro explains the premise, credits the post and offers GitHub", async
   );
   assert.match(
     $(".intro-github small").textContent,
-    /No sign-in\. AI reads your public commit titles and activity/,
+    /AI reads .*public (GitHub )?commit, PR and issue titles/,
   );
   assert.deepEqual(
     $$(".jobs b").map((b) => b.textContent),
@@ -1610,7 +1610,7 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
     "handle",
     "visit",
   ]);
-  assert.equal(requests[0].consent, "x-ai-v1");
+  assert.equal(requests[0].consent, "x-ai-v2");
   assert.equal(requests[0].handle, "example");
   reply(new Response(null, { status: 410 }));
   await first;
@@ -1698,4 +1698,90 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   click(0);
   click(0);
   assert.equal($$(".dots button").length, 5);
+});
+
+test("Intro X opt-in validates both fields and adds a timeline without changing the quiz", async () => {
+  const requests = [];
+  let reply;
+  const { $, $$, start, answerWork, click, tick } = quiz(true, "dist/web/index.html", {
+    keepIntro: true, xPilot: true,
+    fetch(url, opts) {
+      requests.push([url, JSON.parse(opts.body)]);
+      return new Promise((resolve) => { reply = resolve; });
+    },
+  });
+  assert.match($("#profile-note").textContent, /25 public X posts including replies/);
+  $("#intro-x").value = "x.com/example/status/12";
+  start("octocat");
+  assert.match($(".gh-error").textContent, /X handle/);
+  $("#intro-x").value = "https://x.com/example";
+  start("bad handle!");
+  assert.equal(requests.length, 0);
+  start();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0][0], "/api/x");
+  assert.equal(requests[0][1].consent, "x-ai-v2");
+  assert.equal(requests[0][1].handle, "example");
+  answerWork(null);
+  for (let i = 0; i < 20; i++) click(0);
+  tick(25000);
+  click(0);
+  click(0);
+  assert.match($(".x-link").textContent, /Reading X/);
+  const original = $(".card").alt;
+  reply(Response.json({
+    version: 2, total: 25, replies: 12, threads: 1, quotes: 2,
+    id: "adult", mode: "ai", line: "You check who pays for the shortcut.",
+    examples: [
+      { post: 3, observation: "You ask who gets left behind." },
+      { post: 25, observation: "You consider how the new shift affects drivers." },
+    ],
+    ambiguity: "One discussion also explored a new possibility.",
+  }));
+  await new Promise((done) => setImmediate(done));
+  assert.equal($(".card").alt.replace("of 6", "of 5"), original);
+  $(".x-link").click();
+  assert.match($(".card").alt, /6 of 6.+X says Adult.+new shift/);
+  assert.match($(".actions a").download, /-x\.png$/);
+  $("#why").click();
+  assert.equal($$(".breakdown .score").length, 0);
+  assert.match($(".breakdown").textContent, /POST 25 OF 25/);
+  assert.match($(".breakdown").textContent, /new possibility/);
+  $(".review-head button").click();
+  $(".x-link").click();
+  $(".x-dialog .gh-clear").click();
+  assert.equal($(".card").alt, original);
+  assert.equal(requests.length, 1);
+});
+
+test("Canceled and replayed X reads cannot add stale cards", async () => {
+  for (const replay of [false, true]) {
+    let reply, signal;
+    const { $, $$, start, answerWork, click, tick } = quiz(true, "dist/web/index.html", {
+      keepIntro: true,
+      xPilot: true,
+      fetch(url, opts) {
+        assert.equal(url, "/api/x");
+        signal = opts.signal;
+        return new Promise((resolve) => { reply = resolve; });
+      },
+    });
+    $("#intro-x").value = "@example";
+    start();
+    answerWork(null);
+    const finish = () => {
+      for (let i = 0; i < 20; i++) click(0);
+      tick(25000);
+      click(0);
+      click(0);
+    };
+    finish();
+    $(replay ? "#note button" : ".x-link").click();
+    assert.equal(signal.aborted, true);
+    reply(Response.json({ version: 2, total: 0, id: null, mode: "sparse" }));
+    await new Promise((done) => setImmediate(done));
+    if (replay) finish();
+    assert.match($(".x-link").textContent, /Compare with X/);
+    assert.equal($$(".dots button").length, 5);
+  }
 });

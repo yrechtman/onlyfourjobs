@@ -2,6 +2,7 @@ const { createHmac } = require("node:crypto");
 const { ipAddress } = require("@vercel/functions");
 const { getVercelOidcTokenSync } = require("@vercel/functions/oidc");
 const { analyzePosts } = require("../stats/x-model.cjs");
+const { timeline } = require("../stats/x-timeline.cjs");
 const database = require("../stats/database.cjs");
 const { readX } = require("../stats/x-read.cjs");
 module.exports = async function x(req, res) {
@@ -26,7 +27,7 @@ module.exports = async function x(req, res) {
     if (
       !input ||
       Object.keys(input).sort().join() !== "consent,handle,visit" ||
-      input.consent !== "x-ai-v1" ||
+      !["x-ai-v1", "x-ai-v2"].includes(input.consent) ||
       typeof input.handle !== "string" ||
       !/^[a-z0-9_]{1,15}$/i.test(input.handle) ||
       typeof input.visit !== "string" ||
@@ -63,16 +64,24 @@ module.exports = async function x(req, res) {
     if (status === "limited") return end(429);
     if (status === "full") return end(410);
     if (status !== "ok") return end(503);
+    // Keep the original 10-post contract for tabs opened before this release.
+    const expanded = input.consent === "x-ai-v2";
+    const analyze = expanded ? timeline : analyzePosts;
     let result;
     try {
-      result = await readX(input.handle, token, fetch, (items) =>
-        analyzePosts(items, input.handle, getVercelOidcTokenSync()),
+      result = await readX(
+        input.handle,
+        token,
+        fetch,
+        (items) => analyze(items, input.handle, getVercelOidcTokenSync()),
+        expanded ? 25 : 10,
       );
     } catch {
       await db.query("SELECT quiz.pause_x_reads()");
       return end(503);
     }
-    return result?.total ? end(200, result) : end(404);
+    if (!result || (!expanded && !result.total)) return end(404);
+    return end(200, expanded ? { ...result, version: 2 } : result);
   } catch {
     return end(503);
   }

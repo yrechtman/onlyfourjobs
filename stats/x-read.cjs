@@ -1,11 +1,11 @@
 // Conversation structure is descriptive only. It never awards points.
-function samplePosts(posts, owner) {
+function samplePosts(posts, owner, limit = 10) {
   const items = [],
     seen = new Set();
   let replies = 0,
     threads = 0,
     quotes = 0;
-  for (const post of posts.slice(0, 10)) {
+  for (const post of posts.slice(0, limit)) {
     if (
       !post?.id ||
       seen.has(post.id) ||
@@ -41,7 +41,13 @@ function samplePosts(posts, owner) {
   return { items, counts: { total: items.length, replies, threads, quotes } };
 }
 
-async function readX(handle, token, request = fetch, analyze = null) {
+async function readX(
+  handle,
+  token,
+  request = fetch,
+  analyze = null,
+  limit = 10,
+) {
   const signal = AbortSignal.timeout(7000);
   async function get(path) {
     const res = await request("https://api.x.com/2/" + path, {
@@ -68,9 +74,10 @@ async function readX(handle, token, request = fetch, analyze = null) {
   const posts = await get(
     "users/" +
       user.id +
-      "/tweets?max_results=10&exclude=retweets&tweet.fields=author_id,in_reply_to_user_id,referenced_tweets,note_tweet",
+      `/tweets?max_results=${limit}&exclude=retweets&tweet.fields=author_id,in_reply_to_user_id,referenced_tweets,note_tweet`,
   );
-  const { items, counts } = samplePosts(posts || [], user.id);
+  if (posts === null) return null;
+  const { items, counts } = samplePosts(posts || [], user.id, limit);
   if (counts.total < 5) return { ...counts, id: null, mode: "sparse" };
   // Model outages never become an X outage or a verdict based on reply counts.
   if (analyze) {
