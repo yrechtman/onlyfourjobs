@@ -515,7 +515,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
 });
 
 function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
-  const { keepIntro, keepWork, xPilot, ...globals } = options;
+  const { keepIntro, keepWork, xPilot, unified, ...globals } = options;
   const { document, window } = parseHTML(fs.readFileSync(file, "utf8"));
   window.matchMedia = () => ({ matches: reduce });
   const timers = new Map();
@@ -570,6 +570,8 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
   let script = document.querySelector("script").textContent;
   if (xPilot && !script.includes("const xCompare ="))
     script = fs.readFileSync("prototype/x.js", "utf8") + "\n" + script;
+  if (unified && !script.includes("const receiptsProfile ="))
+    script = fs.readFileSync("prototype/profile.js", "utf8") + "\n" + script;
   vm.runInNewContext(script, {
     window,
     document,
@@ -1989,6 +1991,160 @@ test("Canceled and replayed X reads cannot add stale cards", async () => {
   }
 });
 
+// One profile (PROFILE flag). Without combined scores nothing changes.
+test("Combined scores recompute every leader field, and none means the exact quiz result", () => {
+  for (const id of game.ids) {
+    const a = consistent(id);
+    const plain = game.result(a);
+    assert.deepEqual(game.result(a, undefined, undefined), plain);
+    assert.ok(!plain.combined);
+    assert.equal(plain.quiz.id, plain.id);
+    // A malformed vector is ignored, never half-applied.
+    for (const bad of [{ slop: 11, sre: 0, adult: 0, hot: 0 }, { slop: 1, sre: 1, adult: 1 }, { slop: NaN, sre: 1, adult: 1, hot: 1 }])
+      assert.equal(game.result(a, undefined, bad).id, plain.id);
+    const other = game.ids.find((k) => k !== id);
+    const third = game.ids.find((k) => k !== id && k !== other);
+    const scores = Object.fromEntries(game.ids.map((k) => [k, k === other ? 9 : k === third ? 6 : 1]));
+    const c = game.result(a, undefined, scores);
+    assert.equal(c.combined, true);
+    assert.equal(c.id, other);
+    assert.equal(c.runner, third);
+    assert.equal(c.comp.type, other + "/" + third);
+    assert.deepEqual(c.points, scores);
+    // The quiz-only result rides along untouched.
+    assert.equal(c.quiz.id, plain.id);
+    assert.deepEqual(c.quiz.points, plain.points);
+  }
+  // Ties go to the quiz order. Flat, strong scores are Smooth.
+  const a = consistent("hot");
+  const order = game.result(a).order;
+  const tie = Object.fromEntries(game.ids.map((k) => [k, k === order[1] || k === order[2] ? 7 : 2]));
+  assert.equal(game.result(a, undefined, tie).id, order[1]);
+  assert.equal(game.result(a, undefined, { slop: 6, sre: 5, adult: 6, hot: 6 }).id, "smooth");
+});
+
+const profileReply = (top, reasonSource = "github") => ({
+  version: "profile-v1",
+  combined: Object.fromEntries(game.ids.map((k) => [k, k === top ? 9 : 3])),
+  bySource: {
+    quiz: { slop: 4, sre: 4, adult: 4, hot: 4 },
+    github: Object.fromEntries(game.ids.map((k) => [k, k === top ? 8 : 2])),
+  },
+  reasons: [{ source: reasonSource, text: "Your reviews tipped a close call." }],
+});
+// Plays a hosted, unified quiz to the results. Replies come from the given handlers.
+function playProfile({ login = "", optOut = false, scorer }) {
+  const calls = [];
+  const fetch = async (url, options) => {
+    calls.push([url, options?.body ? JSON.parse(options.body) : null]);
+    if (url === "/api/profile") return scorer(JSON.parse(options.body));
+    return githubFetch(url, options);
+  };
+  // The final's option order is random. Pin it so every run plays the same quiz.
+  const fixed = Object.assign(Object.create(Math), { random: () => 0.9 });
+  const q = quiz(true, "dist/web/index.html", { fetch, unified: true, keepIntro: true, Math: fixed });
+  if (optOut) q.$(".optout").click();
+  q.start(login);
+  q.answerWork();
+  return { ...q, calls };
+}
+async function toResults(q) {
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  for (let i = 0; i < 20; i++) q.click(0);
+  q.tick(25000);
+  q.click(0);
+  q.click(0);
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+}
+const quizTitle = (() => {
+  let title;
+  return async () => {
+    if (title) return title;
+    const q = playProfile({ scorer: () => assert.fail("No receipts, no call") });
+    await toResults(q);
+    return (title = q.$("#scene h2").textContent);
+  };
+})();
+
+test("One profile with no receipts makes no scoring call and adds no source cards", async () => {
+  const q = playProfile({ scorer: () => assert.fail("No receipts, no call") });
+  await toResults(q);
+  assert.equal(q.calls.filter(([u]) => u === "/api/profile").length, 0);
+  // The five quiz cards plus the two quiz bonus cards. No GitHub, X or reference card.
+  const labels = q.$$(".dots button").map((b) => b.getAttribute("aria-label"));
+  assert.deepEqual(labels.slice(5), ["Under pressure", "Cofounder wanted"]);
+  assert.equal(q.$("#github-results .github-link").textContent, "＋ Add receipts");
+  assert.equal(q.$(".bonus-title"), null);
+});
+
+test("GitHub receipts can move the result, add no source cards and never send the handle", async () => {
+  const before = await quizTitle();
+  const flip = game.ids.find((k) => game.roles[k].title !== before);
+  const q = playProfile({ login: "octocat", scorer: () => Response.json(profileReply(flip)) });
+  await toResults(q);
+  const [, body] = q.calls.find(([u]) => u === "/api/profile");
+  assert.equal(body.github.state, "read");
+  assert.ok(body.github.features.signals);
+  assert.deepEqual(body.x, { state: "skipped" });
+  assert.doesNotMatch(JSON.stringify(body), /octocat|Fix regression|github\.com/);
+  assert.equal(q.$("#scene h2").textContent, game.roles[flip].title);
+  const labels = q.$$(".dots button").map((b) => b.getAttribute("aria-label"));
+  assert.equal(labels.length, 7);
+  assert.ok(!labels.some((l) => /GitHub|X comparison|Reference/.test(l)));
+  assert.match(q.$("#github-results .github-link").textContent, /Receipts: @octocat/);
+  q.$('[aria-label="Next card"]').click();
+  q.$('[aria-label="Next card"]').click();
+  assert.match(q.$(".card").alt, /Your receipts moved you\. QUIZ \+ GITHUB\./);
+  q.$("#why").click();
+  assert.match(q.$(".breakdown").textContent, /GitHub: Read from public activity counts/);
+  assert.match(q.$(".breakdown").textContent, /Your receipts settled it/);
+  q.$(".review-head button").click();
+  // Removing GitHub goes straight back to the quiz result, with a note.
+  q.$("#github-results .github-link").click();
+  q.$(".receipts-dialog .github-edit").click();
+  for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(q.$("#scene h2").textContent, before);
+  assert.match(q.$(".moved").textContent, new RegExp("Your result changed\\. " + game.roles[flip].title + " → " + before));
+});
+
+test("Saying you have no GitHub counts, and a blank field does not", async () => {
+  let sent = null;
+  const q = playProfile({
+    optOut: true,
+    scorer: (b) => {
+      sent = b;
+      return new Response(null, { status: 503 });
+    },
+  });
+  await toResults(q);
+  assert.deepEqual(sent.github, { state: "opt_out" });
+  assert.equal(q.calls.filter(([u]) => /github\.com|\/api\/github/.test(u)).length, 0);
+  // A failed scorer leaves the quiz result and says so.
+  assert.equal(q.$("#scene h2").textContent, await quizTitle());
+  q.$("#why").click();
+  assert.match(q.$(".breakdown").textContent, /GitHub: You said you don't have one/);
+  assert.match(q.$(".breakdown").textContent, /scorer didn't answer/);
+});
+
+test("Slow receipts wait four seconds, then a late answer updates the result once", async () => {
+  const before = await quizTitle();
+  const flip = game.ids.find((k) => game.roles[k].title !== before);
+  let reply;
+  const q = playProfile({ login: "octocat", scorer: () => new Promise((r) => (reply = r)) });
+  await toResults(q);
+  assert.match(q.$("#scene").textContent, /Checking your receipts/);
+  q.tick(4000);
+  assert.equal(q.$("#scene h2").textContent, before);
+  assert.equal(q.$(".moved"), null);
+  reply(Response.json(profileReply(flip)));
+  for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(q.$("#scene h2").textContent, game.roles[flip].title);
+  assert.match(q.$(".moved").textContent, /Your result changed/);
+  // Replay clears the receipts and the note.
+  q.$$("#note button").at(-1).click();
+  assert.equal(q.$(".moved"), null);
+});
+
 test("X never saves an unavailable, rejected or canceled read", async () => {
   const localStorage = new FakeStorage();
   let calls = 0, respond;
@@ -2092,6 +2248,64 @@ test("Reference checks use supported sources only and omit account metadata", ()
   assert.equal(agent.rows[0].line, "You brought a demo.");
   assert.notEqual(agent.headline, check.headline);
 });
+
+test("Review fixes: combined scale in the breakdown and alt text, no idle redraw", async () => {
+  const before = await quizTitle();
+  const flip = game.ids.find((k) => game.roles[k].title !== before);
+  const q = playProfile({ login: "octocat", scorer: () => Response.json(profileReply(flip)) });
+  await toResults(q);
+  // Every read landed, so the four-second deadline is gone and can't redraw for nothing.
+  assert.ok([...q.timers.values()].every(([ms]) => ms !== 4000));
+  q.$('[aria-label="Next card"]').click();
+  q.$('[aria-label="Next card"]').click();
+  assert.match(q.$(".card").alt, /9 of 10/);
+  assert.doesNotMatch(q.$(".card").alt, /\d points/);
+  // A combined Smooth result explains itself on the combined scale.
+  const smooth = playProfile({
+    login: "octocat",
+    scorer: () => Response.json({ ...profileReply(flip), combined: { slop: 6, sre: 6, adult: 6, hot: 6 } }),
+  });
+  await toResults(smooth);
+  assert.equal(smooth.$("#scene h2").textContent, "Smooth");
+  smooth.$("#why").click();
+  assert.match(smooth.$(".breakdown").textContent, /within a point of each other, out of 10/);
+  assert.doesNotMatch(smooth.$(".breakdown").textContent, /You scored at least/);
+});
+
+test("X reads saved before the combined profile are not reused by it", async () => {
+  const localStorage = new FakeStorage();
+  let calls = 0;
+  const good = {
+    mode: "ai", version: 2, total: 25, replies: 20, threads: 2, quotes: 1, id: "adult", line: "You check the cost.",
+    examples: [{ post: 1, observation: "You ask who pays." }, { post: 4, observation: "You check whether the dates work." }],
+  };
+  const load = (extra) =>
+    vm.runInNewContext(
+      fs.readFileSync("prototype/stash.js", "utf8") + "\n" + fs.readFileSync("prototype/x.js", "utf8") + "\nxCompare",
+      { localStorage, window: { crypto }, setTimeout, clearTimeout, fetch: async () => (calls++, Response.json(good)), ...extra },
+    );
+  await load({}).read("test", new AbortController());
+  await load({}).read("test", new AbortController());
+  assert.equal(calls, 1);
+  await load({ receiptsProfile: {} }).read("test", new AbortController());
+  assert.equal(calls, 2);
+});
+
+test("Opting out of one profile satisfies the intro nudge for it", () => {
+  const { $, window } = quiz(true, "dist/web/index.html", {
+    unified: true, xPilot: true, keepIntro: true, fetch: () => new Promise(() => {}),
+  });
+  $("#intro-x").value = "example";
+  $("#intro-x").dispatchEvent(new window.Event("input"));
+  assert.match($(".profile-nudge").textContent, /now your GitHub/);
+  const github = [...document_optouts($)].find((b) => /GitHub/.test(b.textContent));
+  github.click();
+  assert.equal($("#intro-github").disabled, true);
+  assert.equal($(".profile-nudge").textContent, "");
+});
+function document_optouts($) {
+  return $(".profile-optouts").querySelectorAll("button");
+}
 
 const { playerEvidence } = require("../prototype/evidence.js");
 test("The read follows the actual review and ordered launch edits, including a timeout", () => {

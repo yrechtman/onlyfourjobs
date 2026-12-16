@@ -1089,10 +1089,44 @@ function createGame(legacy = false) {
       ? "smooth"
       : order[0];
   }
-  function result(answers, signals) {
-    const stats = standings(answers, signals);
+  // Combined scores from the receipts scorer are 0 to 10 per job. Smooth on
+  // that scale is untuned: all four close and none weak.
+  const combinedSpread = 1,
+    combinedFloor = 5;
+  function combinedVerdict({ order, points }) {
+    return points[order[3]] >= combinedFloor &&
+      points[order[0]] - points[order[3]] <= combinedSpread
+      ? "smooth"
+      : order[0];
+  }
+  // Without combined scores this is exactly the quiz result. With them, every
+  // field that depends on the leader is recomputed from the combined vector,
+  // and the quiz-only result rides along unchanged.
+  function result(answers, signals, combined) {
+    const quiz = standings(answers, signals);
+    const valid =
+      combined &&
+      ids.every(
+        (k) => Number.isFinite(combined[k]) && combined[k] >= 0 && combined[k] <= 10,
+      );
+    const stats = valid
+      ? (() => {
+          const { latest } = replay(answers);
+          const points = Object.fromEntries(ids.map((k) => [k, combined[k]]));
+          // Ties go to the quiz order, then the latest deliberate pick.
+          const order = ids
+            .slice()
+            .sort(
+              (a, b) =>
+                points[b] - points[a] ||
+                quiz.order.indexOf(a) - quiz.order.indexOf(b) ||
+                latest[b] - latest[a],
+            );
+          return { order, points };
+        })()
+      : quiz;
     const [leader, runner] = stats.order;
-    const id = verdict(stats),
+    const id = valid ? combinedVerdict(stats) : verdict(stats),
       smooth = id === "smooth";
     const [line, sub] = headline(answers);
     const [subtype, mix] = smooth
@@ -1120,6 +1154,8 @@ function createGame(legacy = false) {
       receipts: proof,
       comp: comp(stats.points, smooth ? "smooth" : leader + "/" + runner),
       habits: habits(answers, signals),
+      quiz: { id: verdict(quiz), order: quiz.order, points: quiz.points },
+      combined: valid,
     };
   }
   return {

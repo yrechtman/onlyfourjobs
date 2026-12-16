@@ -6,6 +6,8 @@ const xCompare = (() => {
   const week = 7 * 864e5;
   // Resolved at use, so script order doesn't matter. Bump "x2" when scoring changes.
   const local = () => (typeof stash !== "undefined" ? stash : null);
+  // The combined profile needs X's numeric features, which older saved reads lack.
+  const kind = () => (typeof receiptsProfile !== "undefined" ? "x2p" : "x2");
   function username(input) {
     const user = input
       .trim()
@@ -15,7 +17,7 @@ const xCompare = (() => {
   }
   async function read(handle, controller, cache) {
     const store = cache === undefined ? local() : cache;
-    const saved = store?.get("x2", handle);
+    const saved = store?.get(kind(), handle);
     if (saved) return { data: saved };
     visit ??= window.crypto.randomUUID();
     // Allow for the X request (7s), inference (32s) and network overhead.
@@ -63,7 +65,7 @@ const xCompare = (() => {
         ) &&
         new Set(data.examples.map((e) => e.post)).size >= 2
       )
-        store?.set("x2", handle, data, week);
+        store?.set(kind(), handle, data, week);
       return { data };
     } catch {
       return { error: "X didn’t respond. Your quiz result is safe." };

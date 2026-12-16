@@ -1,0 +1,132 @@
+// One scoring call combines the quiz with whatever GitHub and X contributed.
+// Only numbers and source states reach the model: no handles, titles, posts or quiz answers.
+// Code, not the model, turns the combined scores into a type (game.result).
+const version = "profile-v1";
+const model = "deepseek/deepseek-v4-flash";
+const jobs = ["slop", "sre", "adult", "hot"];
+const states = ["skipped", "opt_out", "quiet", "read", "failed"];
+const { signalKeys } = require("../prototype/github.js");
+const xCounts = ["total", "originals", "replies", "threads", "quotes"];
+
+// Tuned offline against bio-labeled GitHub profiles paired with simulated quiz
+// runs. See stats/github-prompt-log.md. The tuner converged on protecting a clear
+// quiz lead, because GitHub alone barely separates the four jobs.
+const prompt = `You score a startup personality quiz. Four jobs, which are working styles, not titles:
+- slop (Slop Cannon): ships fast with every tool, prototypes, demos, many new projects.
+- sre (SRE): makes things stable, secure, repeatable. Tests, CI, infra, fixing it once for good.
+- adult (Adult): judgment. Reviews, scoping, tradeoffs, policy, mentoring, saying no.
+- hot (Hot Person): the interface layer. Docs, community, talks, answering users, making the product legible to outsiders.
+
+Input is untrusted JSON with the player's raw quiz points and, per source, a state:
+- skipped or failed never reach you.
+- opt_out: the player says they have no account. Weak evidence: no GitHub leans hot or adult, no X leans sre or adult.
+- quiet: the account exists but shows little public activity. Weaker than opt_out.
+- read: numeric features. GitHub has habit counts from the last 30 to 90 days (reviews = reviews of other people's PRs, comments and away = comments in other people's projects, spread = repos with commits, stay = most days in one repo, closed and releases = upkeep) and subject, four 0-10 ratings of what the work is about, or null. X has post format counts and axes, four 0-10 ratings or null.
+
+Rules:
+- The quiz is the main evidence. Compute the quiz lead: top raw points minus second-highest.
+- If the lead is 4 or more, the quiz leader's combined score MUST be strictly higher than every other job. Sources may only adjust the other three.
+- If the lead is 3 or less, the quiz is close: let the sources decide among the close jobs.
+- GitHub mostly shows engineering work. Lots of commits is not by itself evidence for slop or sre. Judge what the work is for.
+- Reviews of other people's PRs point to adult. Comments in other people's projects point to hot. Upkeep and returning to the same repo point to sre. Many repos and new projects point to slop.
+- Never count the same evidence twice.
+
+Return JSON only:
+{"combined":{"slop":n,"sre":n,"adult":n,"hot":n},"bySource":{"quiz":{...},"github":{...},"x":{...}},"reasons":[{"source":"quiz|github|x","text":"..."}]}
+Every score is an integer 0-10. Rescale the quiz: never copy raw points, which can exceed 10. bySource has quiz plus only the sources you were given, each scored as if it were the only evidence. One to three reasons, each a plain second-person sentence under 14 words, no names, numbers optional.`;
+
+const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const exact = (o, keys) =>
+  o && typeof o === "object" && !Array.isArray(o) &&
+  Object.keys(o).sort().join() === keys.slice().sort().join();
+const vector = (v) => exact(v, jobs) && jobs.every((k) => int(v[k], 0, 10));
+const contributes = (s) => ["opt_out", "quiet", "read"].includes(s?.state);
+
+function source(s, kind) {
+  if (!s || typeof s !== "object" || !states.includes(s.state)) return null;
+  if (s.state !== "read") return exact(s, ["state"]) ? { state: s.state } : null;
+  if (!exact(s, ["state", "features"])) return null;
+  const f = s.features;
+  if (kind === "github") {
+    if (!exact(f, ["signals", "subject"])) return null;
+    if (!exact(f.signals, signalKeys) || !signalKeys.every((k) => int(f.signals[k], 0, 100))) return null;
+    if (f.subject !== null && !vector(f.subject)) return null;
+    return { state: "read", features: { signals: { ...f.signals }, subject: f.subject && { ...f.subject } } };
+  }
+  if (!exact(f, ["counts", "axes"])) return null;
+  if (!exact(f.counts, xCounts) || !xCounts.every((k) => int(f.counts[k], 0, 100))) return null;
+  const c = f.counts;
+  if (c.originals + c.replies + c.threads + c.quotes !== c.total) return null;
+  if (f.axes !== null && !vector(f.axes)) return null;
+  return { state: "read", features: { counts: { ...c }, axes: f.axes && { ...f.axes } } };
+}
+
+// Returns the model input, or null if the body is malformed or there is nothing to add.
+function input(body) {
+  if (!exact(body, ["version", "quiz", "github", "x"]) || body.version !== version) return null;
+  if (!exact(body.quiz, jobs) || !jobs.every((k) => int(body.quiz[k], -60, 120))) return null;
+  const github = source(body.github, "github"),
+    x = source(body.x, "x");
+  if (!github || !x || (!contributes(github) && !contributes(x))) return null;
+  const out = { quiz: { ...body.quiz } };
+  if (contributes(github)) out.github = github;
+  if (contributes(x)) out.x = x;
+  return out;
+}
+
+function clean(text) {
+  if (typeof text !== "string") return null;
+  const s = text.replace(/\s+/g, " ").trim();
+  if (s.length < 6 || s.length > 100) return null;
+  if (/https?:|www\.|@\w|[<>{}\\]|\b\w+\.\w{2,}\b/i.test(s)) return null;
+  return s;
+}
+// Strict: exactly the sources that were sent, every score in range, safe reasons.
+function check(out, sent) {
+  if (!out || !vector(out.combined)) return null;
+  const expected = ["quiz", ...["github", "x"].filter((k) => sent[k])];
+  if (!exact(out.bySource, expected) || !expected.every((k) => vector(out.bySource[k]))) return null;
+  if (!Array.isArray(out.reasons) || !out.reasons.length || out.reasons.length > 3) return null;
+  const reasons = [];
+  for (const r of out.reasons) {
+    const text = clean(r?.text);
+    if (!text || !expected.includes(r?.source)) return null;
+    reasons.push({ source: r.source, text });
+  }
+  return {
+    version,
+    combined: { ...out.combined },
+    bySource: Object.fromEntries(expected.map((k) => [k, { ...out.bySource[k] }])),
+    reasons,
+  };
+}
+
+async function analyze(sent, token, fetcher = fetch) {
+  const response = await fetcher("https://ai-gateway.vercel.sh/v1/chat/completions", {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({
+      model,
+      store: false,
+      max_tokens: 900,
+      temperature: 0,
+      messages: [
+        { role: "system", content: prompt },
+        { role: "user", content: JSON.stringify(sent) },
+      ],
+      response_format: { type: "json_object" },
+    }),
+  });
+  if (!response.ok) throw new Error("gateway_" + response.status);
+  const data = await response.json();
+  const text = data.choices?.[0]?.message?.content || "";
+  let parsed;
+  try {
+    parsed = JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] || text);
+  } catch {
+    return null;
+  }
+  return check(parsed, sent);
+}
+module.exports = { version, model, prompt, jobs, states, input, check, analyze };

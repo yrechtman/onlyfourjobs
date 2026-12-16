@@ -5,6 +5,7 @@ const { analyzePosts } = require("../stats/x-model.cjs");
 const { timeline } = require("../stats/x-timeline.cjs");
 const database = require("../stats/database.cjs");
 const { readX } = require("../stats/x-read.cjs");
+const { extractSignals } = require("../stats/x-signals.cjs");
 module.exports = async function x(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   function end(code, body) {
@@ -67,13 +68,23 @@ module.exports = async function x(req, res) {
     // Keep the original 10-post contract for tabs opened before this release.
     const expanded = input.consent === "x-ai-v2";
     const analyze = expanded ? timeline : analyzePosts;
+    // One profile (PROFILE=1): numeric features from the same scrubbed sample,
+    // in parallel with the card. One X fetch, one reservation. A failed
+    // extraction never touches the card. Taste and the rubric stay server-side.
+    const profiled = expanded && process.env.PROFILE === "1";
+    let extracting = null;
     let result;
     try {
       result = await readX(
         input.handle,
         token,
         fetch,
-        (items) => analyze(items, input.handle, getVercelOidcTokenSync()),
+        (items) => {
+          const oidc = getVercelOidcTokenSync();
+          if (profiled)
+            extracting = extractSignals(items, oidc).catch(() => null);
+          return analyze(items, input.handle, oidc);
+        },
         expanded ? 25 : 10,
       );
     } catch {
@@ -81,7 +92,11 @@ module.exports = async function x(req, res) {
       return end(503);
     }
     if (!result || (!expanded && !result.total)) return end(404);
-    return end(200, expanded ? { ...result, version: 2 } : result);
+    const signals = extracting && (await extracting);
+    const numeric = signals
+      ? { signals: { version: signals.version, counts: signals.counts, axes: signals.axes } }
+      : {};
+    return end(200, expanded ? { ...result, version: 2, ...numeric } : result);
   } catch {
     return end(503);
   }

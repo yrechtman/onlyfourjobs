@@ -164,3 +164,53 @@ footer .github-link {
 .github-bar:has(.x-link) {
   gap: 8px;
 }
+/* One profile (PROFILE flag): opt-outs, the wait, the update note and the receipts dialog. */
+.profile-optouts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.profile-optouts .optout {
+  justify-self: start;
+  min-height: 32px;
+  color: var(--gray);
+  font: 500 12px/1.2 Inter, sans-serif;
+  text-decoration: underline;
+}
+.profile-optouts .optout[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.holding {
+  margin: auto;
+  font: 700 18px Inter, sans-serif;
+  letter-spacing: -0.03em;
+}
+.moved {
+  margin: 0 0 8px;
+  font: 500 13px var(--mono);
+  text-transform: uppercase;
+  color: var(--gray);
+}
+.receipt-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--rule);
+}
+.receipt-row span {
+  color: var(--gray);
+  font-size: 13px;
+}
+.receipt-row .optout {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+.receipts-dialog {
+  padding: 0 22px 20px;
+}
+.receipts-dialog .gh-top {
+  margin: 0 -22px 20px;
+  padding: 0 0 0 22px;
+}

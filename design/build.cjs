@@ -175,6 +175,12 @@ function quizPage(posters, faces, track = false, web = false, matches = null) {
     process.env.VERCEL_ENV === "production" &&
     process.env.X_PILOT === "1" &&
     Boolean(process.env.X_BEARER_TOKEN);
+  // One profile: GitHub and X shape the result. Off unless PROFILE=1 in production.
+  const unified =
+    web &&
+    track &&
+    process.env.VERCEL_ENV === "production" &&
+    process.env.PROFILE === "1";
   const scripts = [
     "game.js",
     "evidence.js",
@@ -182,6 +188,7 @@ function quizPage(posters, faces, track = false, web = false, matches = null) {
     ...(track ? ["telemetry.js"] : []),
     ...(web ? ["stash.js", "github.js"] : []),
     ...(xPilot ? ["x.js"] : []),
+    ...(unified ? ["profile.js"] : []),
     "quiz.js",
   ]
     .map(readQuiz)

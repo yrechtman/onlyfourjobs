@@ -75,6 +75,7 @@ GRANT EXECUTE ON FUNCTION quiz.record_run TO quiz_writer;
 GRANT EXECUTE ON FUNCTION quiz.record_run_with_field TO quiz_writer;
 GRANT EXECUTE ON FUNCTION quiz.reserve_github_read(text) TO quiz_writer;
 GRANT EXECUTE ON FUNCTION quiz.reserve_work_read(text) TO quiz_writer;
+GRANT EXECUTE ON FUNCTION quiz.reserve_profile_read(text) TO quiz_writer;
 ```
 
 Set the writer's pooled DATABASE_URL as a sensitive Production variable on Vercel. Use the repository root and the checked-in build configuration. Redeploy to pick up configuration changes. The browser receives only the same-origin POST path. No read endpoint is published.

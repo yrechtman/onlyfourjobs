@@ -532,6 +532,9 @@ const github = (() => {
       get receipt() {
         return receipt;
       },
+      get pending() {
+        return !!controller;
+      },
       // The handle behind a finished read, for the player's own cards.
       get name() {
         return receipt ? name : "";

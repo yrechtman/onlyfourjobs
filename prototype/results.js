@@ -619,11 +619,13 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
         "#141412",
         "#f8f7ef",
         2,
-        id === "smooth"
-          ? "All four"
-          : role.title + " × " + game.roles[report.runner].title,
+        bonus?.unified
+          ? bonus.verdict
+          : id === "smooth"
+            ? "All four"
+            : role.title + " × " + game.roles[report.runner].title,
       );
-      text("YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", 240, "right");
+      text(bonus?.unified ? bonus.stamp : "YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", bonus?.unified ? 640 : 240, "right");
     }
     // These positions never rotate, so two people's shapes can be compared.
     const axes = [
@@ -668,6 +670,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     );
     c.lineJoin = "round";
     poly(shape, comparison ? "#f8f7ef33" : role.color + "65", "#f8f7ef", 7);
+    if (bonus?.unified) bonus.draw({ poly, point, axes, text, c });
     if (comparison) {
       const strongest = Math.max(...Object.values(bonus.points));
       const other = axes.map((axis) =>
@@ -787,10 +790,11 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     text(subtype.toUpperCase(), 48, 1062, 96, "400 Anton");
     block(mix, 1100, 140, 46);
     return capture(
-      subtype +
+      (bonus?.unified ? bonus.verdict + " " + bonus.stamp + ". " : "") +
+        subtype +
         ". Relative to your strongest score. " +
         axes
-          .map(([key]) => game.roles[key].title + " " + points[key] + " points")
+          .map(([key]) => game.roles[key].title + " " + points[key] + (report.combined ? " of 10" : " points"))
           .join(", ") +
         ". " +
         mix,
@@ -826,8 +830,10 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
   circle(568, 830, 18, role.color);
   // The AI roast for your job and work, when there is one. Otherwise the experiment.
   const last = roast || experiment;
-  if (last) block(last, 1001, 235, 56);
-  return capture(who(role.title) + ". " + blind + " " + last);
+  const dissent = bonus?.unified ? bonus.dissent : null;
+  if (last) block(last, 1001, dissent ? 160 : 235, 56);
+  if (dissent) block(dissent, 1180, 70, 40);
+  return capture(who(role.title) + ". " + blind + " " + last + (dissent ? " " + dissent : ""));
 }
 // Agent mode: one card for a quiz someone's agent took for them. Drawn on the
 // server (agent/card.cjs) onto a canvas it passes in, so the browser never runs

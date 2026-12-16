@@ -47,6 +47,25 @@
           if (!profile.receipt && page === githubPage) page = 0;
           render();
         });
+  // One profile (PROFILE flag): GitHub and X shape the result. See profile.js.
+  const receipts =
+    typeof receiptsProfile !== "undefined" && profile
+      ? receiptsProfile.session({
+          github: profile,
+          x: () => ({ data: xReceipt, problem: xProblem, pending: !!xPending, enabled: xEnabled }),
+          editX: () =>
+            xCompare.edit(xReceipt, (result, handle) => {
+              resetX();
+              xReceipt = result;
+              if (result) xHandle = handle || "";
+              render();
+            }, xProblem),
+          clearX: resetX,
+          render: () => render(),
+          add,
+          button,
+        })
+      : null;
   // What you do at work. Hosted builds only, since the read comes from /api/work.
   // Only the AI's short label and lines are shown, never what was typed.
   const asks = !!profile;
@@ -671,7 +690,8 @@
           [field, "GitHub"],
         ];
         const check = () => {
-          const empty = pair.filter(([input]) => !input.value.trim());
+          // A field opted out with "I don't have one" counts as answered.
+          const empty = pair.filter(([input]) => !input.value.trim() && !input.disabled);
           for (const [input] of pair)
             input.parentElement.classList.toggle(
               "nudge",
@@ -682,6 +702,7 @@
         };
         for (const [input] of pair) input.addEventListener("input", check);
       }
+      receipts?.intro(box, title, { github: field, x: xField });
     }
     const go = add(form, "button", "action dark", "Start →");
     go.type = "submit";
@@ -833,7 +854,7 @@
       choices(scene, q);
     }
   }
-  function explain(report) {
+  function explain(report, view) {
     const dialog = add(document.body, "dialog", "breakdown");
     dialog.setAttribute("aria-labelledby", "review-title");
     const head = add(dialog, "div", "review-head");
@@ -973,8 +994,10 @@
     const leader = report.order[0];
     const gap = points[leader] - points[runner];
     add(dialog, "h2", "", roles[id].title);
-    const summary =
-      id === "smooth"
+    receipts?.explain(dialog, report, view);
+    const summary = report.combined
+      ? receipts.summary(report)
+      : id === "smooth"
         ? "You scored at least " +
           game.smoothFloor +
           " on every axis, with " +
@@ -1158,27 +1181,31 @@
     credit(row, "Follow @yrechtman ↗", links.x, "action");
   }
   function showResult(scene) {
+    const combined = receipts?.prepare(scene, game.standings(answers, signals).points);
+    if (combined === false) return;
     stats?.reveal();
-    const report = game.result(answers, signals);
+    const report = game.result(answers, signals, combined?.combined);
     report.evidence = playerEvidence(game, answers, report, profile?.receipt, xReceipt);
     report.work = work?.read || null;
+    const view = receipts?.reveal(scene, report);
     const role = roles[report.id];
     add(scene, "h2", posters ? "sr" : "", role.title);
     if (posters) {
       // Keep canvas encoding off the first result paint. Cache each page on use.
-      const bonus = profile?.receipt;
+      const bonus = receipts ? null : profile?.receipt;
       // Logical card IDs stay stable when either optional result arrives or is removed.
       const pages = Array.from({ length: githubPage }, (_, i) => i);
       report.pressure = pressureRead(answers[13]);
-      report.references = referenceCheck(report, bonus, xReceipt);
+      report.references = receipts ? null : referenceCheck(report, bonus, xReceipt);
       pages.push(pressurePage, cofounderPage);
       if (report.references) pages.push(referencePage);
       if (bonus) pages.push(githubPage);
-      if (xReceipt) pages.push(xPage);
+      if (xReceipt && !receipts) pages.push(xPage);
       if (!pages.includes(page)) page = 0;
       const deck = (cards = []);
       let compare, xLink;
-      if (profile) {
+      if (receipts) receipts.bar(scene);
+      else if (profile) {
         const bar = add(scene, "div", "github-bar");
         bar.id = "github-results";
         compare = button(
@@ -1223,7 +1250,7 @@
       // Only after a read worked, so a typo or someone else's 404 never prints.
       const player = xReceipt && xHandle
         ? "@" + xHandle
-        : bonus && profile.name
+        : profile?.receipt && profile.name
           ? "@" + profile.name
           : "";
       const getCard = (i) =>
@@ -1231,7 +1258,7 @@
           report,
           posters,
           i,
-          i === xPage ? xReceipt : bonus,
+          view || (i === xPage ? xReceipt : bonus),
           undefined,
           {
             player,
@@ -1444,7 +1471,7 @@
       page === xPage || (page === githubPage && profile?.receipt?.citations)
         ? "See evidence"
         : "Why this result?",
-      () => explain(report),
+      () => explain(report, view),
     );
     why.id = "why";
     back.after(why);
@@ -1453,6 +1480,7 @@
       profile?.reset();
       answers.length = 0;
       resetX();
+      receipts?.reset();
       fetched.clear();
       signals.ms.length = 0;
       signals.undos = signals.nudged = 0;
