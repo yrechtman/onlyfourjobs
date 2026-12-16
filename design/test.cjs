@@ -591,6 +591,79 @@ test("Chat nudges never answer and stop on navigation", () => {
   tick(300);
   assert.equal(timers.size, 0);
 });
+test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the last pair", () => {
+  const { $, $$, click, tick, timers } = quiz();
+  for (let i = 0; i < SPEED; i++) click(0);
+  assert.ok($(".brief"));
+  assert.equal(timers.size, 0);
+  $(".go").click();
+  const q = game.current(balanced.slice(0, SPEED));
+  const pick = (n, id) =>
+    $$(".duel button").find((b) => b.textContent === q.pairs[n][id]).click();
+  const pair = (n) => {
+    assert.equal($("#count").textContent, "08 / 14");
+    assert.deepEqual(
+      $$(".duel button").map((b) => b.textContent).sort(),
+      Object.values(q.pairs[n]).sort(),
+    );
+    assert.equal($$(".pips i")[n].className, "now");
+    // Each revisited pair gets one fresh clock, without the old timeout.
+    assert.equal([...timers.values()].filter(([ms]) => ms === 4000).length, 1);
+  };
+  pick(0, "slop");
+  tick(4000); // Dinner / Dashboard times out.
+  pair(2);
+  assert.equal($$(".pips .hit").length, 1);
+  assert.equal($$(".pips .miss").length, 1);
+  $("#back").click();
+  pair(1);
+  assert.equal($$(".pips .miss").length, 0);
+  // Backspace uses the same pair-level undo as the button.
+  const document = $("#scene").ownerDocument;
+  const event = new document.defaultView.Event("keydown", { cancelable: true });
+  event.key = "Backspace";
+  document.dispatchEvent(event);
+  pair(0);
+  assert.equal($$(".pips .hit").length, 0);
+  pick(0, "adult");
+  pick(1, "sre");
+  pick(2, "slop");
+  pick(3, "hot");
+  pick(4, "hot");
+  tick(4000); // The sixth pair completes the round with a timeout.
+  assert.equal($("#count").textContent, "09 / 14");
+  assert.equal(timers.size, 0);
+  $("#back").click();
+  pair(5);
+  assert.equal($$(".pips .hit").length, 5);
+  pick(5, "sre");
+  assert.equal($("#count").textContent, "09 / 14");
+  // Finish and check the stored answer contains only the revised six picks.
+  for (let i = SPEED + 1; i < CHAOS; i++) click(0);
+  $(".go").click();
+  $(".send").click();
+  click(0);
+  click(0);
+  $("#why").click();
+  assert.equal(
+    $$(".decision")[SPEED].querySelector("p").textContent,
+    "Doc · Dashboard · Workaround · Yes, and · Pitch it · Runbook",
+  );
+  $(".breakdown").close();
+  $("#note button").click();
+  for (let i = 0; i < SPEED; i++) click(0);
+  assert.ok($(".brief"));
+  assert.equal(timers.size, 0);
+  $(".go").click();
+  pair(0);
+  // Before any speed picks, Back still reaches the preceding regular question.
+  $("#back").click();
+  assert.equal($("#count").textContent, "07 / 14");
+  assert.ok(![...timers.values()].some(([ms]) => ms === 4000));
+  click(0);
+  assert.ok($(".brief"));
+  assert.equal(timers.size, 0);
+});
 test("All five results play through speed, launch, coverage, four PNGs, back and replay", () => {
   const { $, $$, click, tick, timers } = quiz();
   const waiting = (ms) => [...timers.values()].some(([wait]) => wait === ms);
