@@ -451,8 +451,12 @@ button:active,
   #scene {
     padding: clamp(18px, 3.65svh, 34px) 0 14px;
   }
+  /* The color strip already says it. Keep only the round count. */
   .brand {
-    font-size: 22px;
+    display: none;
+  }
+  header {
+    justify-content: flex-end;
   }
   h2 {
     font-size: clamp(30px, 8.3vw, 41px);
@@ -518,6 +522,14 @@ button:active,
 @media (max-width: 760px) and (max-height: 610px) {
   aside {
     display: none;
+  }
+  /* No strip on very short screens, so the wordmark comes back. */
+  .brand {
+    display: block;
+    font-size: 22px;
+  }
+  header {
+    justify-content: space-between;
   }
   #stage {
     padding-top: 10px;
