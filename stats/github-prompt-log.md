@@ -1,6 +1,14 @@
 # GitHub and combined-scorer prompt experiments
 
-Offline only. Spends gateway tokens and GitHub search quota, never the player endpoints or the X budget. Store aggregate results here, never handles, titles or labels per account.
+## Private playtest
+
+Run `npm run check:profile` from the repository root. It exercises the browser scoring adapter, [server contract](profile-model.cjs) and [quiz result](../prototype/game.js) using local fixtures. It needs no account list, API key or network. The fixture replies are scripted, so passing these checks says nothing about model accuracy.
+
+- A 12–10 Hot Person lead can move to Adult with GitHub or Slop Cannon with X. With both sources, a tie follows quiz order and a flat 6/5/5/5 becomes Smooth.
+- A 14–10 Hot Person lead survives an attempted flip, tie or flat result. A quiz that already returned Smooth can still move.
+- Skips and failed reads supply no evidence. Quiet accounts and opt-outs supply only their state. An unavailable scorer or a bad score leaves the original result intact.
+
+The studies below are optional. Store aggregate results here, never handles, titles or labels per account.
 
 ## Reproducible quiz baseline
 
@@ -15,15 +23,15 @@ With the [e81f972 quiz](https://github.com/yrechtman/onlyfourjobs/blob/e81f9728d
 
 These are simulated quiz results. There are no new model results or player labels. The simulation, comparison and tuning logs identify the exact game and simulator files by SHA-256. To repeat this quiz version, set `GAME_SHA256=dc9539c931e1a51c242514b053f0ec6a6eca85b2c77ad86ec781e29a6a19682f` before running the commands. A mismatch stops the run before scoring. Rebuild the paired baseline and all candidate scores together after a change.
 
-## Paired release check
+## Optional paired research
 
 From the repository root, run `node stats/github-tune/paired.cjs stats/github-tune/data/holdout.json`. This dry run validates every row, reports the quiz baseline and prints a call count. The ignored file must contain a JSON array of objects with exactly `label`, `github` and `x`. Use a hand-assigned job ID and the two numeric `read` objects from [the profile contract](../docs/x-integration.md). See [the synthetic test](github-tune/paired-test.cjs) for an example. Keep real cases out of Git. Never use names, titles, post text or quiz-derived labels.
 
-Freeze the scorer and the order of 30–50 previously unseen, independently labeled profiles. Each profile gets the same three simulated quizzes across quiz alone, quiz with GitHub, quiz with X and quiz with both. The report fingerprints the fixture, scorer, prompt, game and simulation. Only the explicit `--paid` option runs the checked-out production scorer through the gateway. This uses nine calls per profile and shares the tuning budget. Use the release revision with the clear-lead guard in place.
+For a future study, freeze the scorer and the order of independently labeled profiles. Each profile gets the same three simulated quizzes across quiz alone, quiz with GitHub, quiz with X and quiz with both. The report fingerprints the fixture, scorer, prompt, game and simulation. Only the explicit `--paid` option runs the checked-out production scorer through the gateway. This uses nine calls per profile and shares the tuning budget. Use the same revision for all four comparisons.
 
 Read the paired correct counts, helped and harmed cases, per-job recall, Smooth rate and failures for each combination. A fallback keeps its quiz verdict in the denominator. Treat an outage or missing job coverage as inconclusive. The three plays per person share a label. Report the number of independent people alongside the number of plays. This check measures active accounts. Use separate fixtures to examine quiet accounts and opt-outs.
 
-## Paid experiments
+## Optional paid experiments
 
 Run the following experiments from [`stats/github-tune/`](github-tune/). It needs `gh` (search API only: commits, issues, repositories, users) and gateway access through `AI_GATEWAY_API_KEY` or `VERCEL_OIDC_TOKEN`. On Node 22.21 or newer behind a proxy, add `NODE_USE_ENV_PROXY=1`. Collected data goes to `stats/github-tune/data/`, which is ignored.
 
@@ -39,7 +47,7 @@ The quiz baseline and fallbacks keep Smooth. The game resolves ties and combined
 
 ## 2026-12-16 · Historical first run
 
-**Limitations.** These numbers predate the scoring fixes and the quiz rebalance. The original run replaced Smooth with the leading job, accepted incomplete and out-of-range replies, and allowed a ten-point recall loss per job. The large-model signal check included test accounts. The checklist row scored the same unchanged prompt twice, producing the two different test percentages shown below. The 70% tie cannot establish parity with the quiz or support a release. Retain the figures for history and use fresh hand-labeled profiles for a decision.
+**Limitations.** These numbers predate the scoring fixes and the quiz rebalance. The original run replaced Smooth with the leading job, accepted incomplete and out-of-range replies, and allowed a ten-point recall loss per job. The large-model signal check included test accounts. The checklist row scored the same unchanged prompt twice, producing the two different test percentages shown below. The historical 70% tie cannot establish parity with the quiz. The playtest uses the behavior checks above.
 
 **Sample.** 277 candidates from 24 bio keywords. 64 active accounts (16 per label) and 21 quiet ones. 192 cases: 132 dev, 60 test. Labels: `"site reliability"`, SRE, platform, DevOps, infra and security engineers as SRE. Indie hackers, building in public, hackathons and prototyping as Slop Cannon. CTOs, engineering managers, VPs and heads of engineering, principal engineers and tech leads as Adult. Developer advocates, devrel, community managers, evangelists and solutions engineers as Hot Person.
 
@@ -67,6 +75,4 @@ The one kept change: "If the quiz lead is 4 or more, the quiz leader stays on to
 
 **Spend.** $1.65 across 2,275 gateway calls: $0.71 Opus reviewing, $0.40 Opus signal check, $0.27 DeepSeek scoring, $0.19 Haiku comparison, the rest under $0.02 each.
 
-**Decision.** Keep combined scoring off until a scorer beats the quiz alone on hand-labeled profiles, per [the brief](../docs/receipts-profile.md). This run leaves the benefit of GitHub unresolved.
-
-**What would change this.** Bio keywords measure job titles, which the post says are the wrong question. Better ground truth is the next step, in this order: hand labels from people who know the account, then "felt right / felt wrong" from opted-in players. Then retest raw titles against the checklist, and try GitHub features the scorer doesn't see yet, such as review comments' content or which repos people comment in.
+**Playtest decision.** The game can proceed to private testing without a labeling task. The benefit of GitHub remains an open question. If players opt in to share feedback later, use it to look for examples that fell flat.

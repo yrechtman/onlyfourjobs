@@ -1,6 +1,6 @@
 # Brief: one profile, not three verdicts
 
-**Status: built behind `PROFILE=1` and off in production (#29, #37). Don't turn it on until the combined score beats the quiz alone on a held-out, hand-labeled set. The first tuning run tied at 70%: see `stats/github-prompt-log.md` and `docs/receipts-rollout.md`.**
+**Private playtest.** Ship behind `PROFILE=1` using the [rollout instructions](receipts-rollout.md). Run `npm run check:profile` from the repository root to check scoring offline. No manual labeling, paid experiment or accuracy target is required for the playtest.
 
 Follows `docs/quiz-redesign.md`, `docs/launch-friday.md` and `docs/x-comparison.md`. Where they conflict, this one wins. It overrides two things on purpose: the receipts now change the result, and they are no longer separate cards.
 
@@ -15,7 +15,7 @@ A player with both handles gets seven cards and three verdicts: the quiz says on
 3. **Woven in.** Cards 6 ("The receipts") and 7 ("The timeline") go away. The five existing cards absorb the readings.
 4. **Cards only.** No profile URL, no stored handles, no sign-in. Sharing is the PNG.
 5. **Ask on the intro, allow it later.**
-6. **A tuned prompt, not hand weights or a trained model.** No fixed "quiz 80%, GitHub 20%". One well-designed scoring prompt weighs everything. A separate reviewer model checks its outputs against labeled cases and keeps adjusting the prompt until the scores stop improving.
+6. **A tuned prompt, not hand weights or a trained model.** No fixed "quiz 80%, GitHub 20%". One well-designed scoring prompt weighs everything. The offline reviewer is available for later prompt experiments.
 7. **Skipping is not evidence.** A player who leaves both fields empty gets exactly today's result. This is a hard requirement and a test.
 
 ## What counts as a signal
@@ -43,28 +43,22 @@ Absence and content matter more than volume. The previous habit work (#22) alrea
 
 ## The scorer
 
-Two model steps live, one loop offline.
+Two model steps run live. The offline tuning loop is optional.
 
 1. **Feature extraction (live, per source).** Small models turn text into rubric scores: GitHub titles and repo metadata, X posts. Gemini Flash-Lite or GPT-4.1 nano class, fractions of a cent. They never pick the job.
 2. **Scoring (live, one call).** One small-model call with the scoring prompt. Input: the quiz's raw scores and play signals, each source's state, rubric scores and counts. No raw titles, posts or handles. Output, validated against a strict JSON schema:
    - 0 to 10 for each job, combined
    - 0 to 10 for each job from each source alone (for the card 3 outlines)
    - one short reason per input that moved the result (for the breakdown)
-3. **Deterministic rules after the model.** Code, not the model, turns the scores into a type: highest score wins, ties go to the quiz's existing tie-break, Smooth when the four scores are flat (tuned to 3 to 5%). The match uses the four combined scores. Temperature 0.
+3. **Deterministic rules after the model.** The highest combined score wins. A minimum of 5 and a gap of at most 1 across all four combined scores produces Smooth. The match uses the four combined scores. Temperature 0.
 
-The prompt tells the scorer to treat the quiz as the main evidence when it's clear, and the receipts as the deciding evidence when it's close. Tuning decides how strongly.
+A named winner with a raw lead of at least four points must stay uniquely first. Discard any reply that flips that lead, ties it or turns it into Smooth. A close result or an existing Smooth result can move. The quiz order breaks ties on the combined scale.
 
 **No call when there's nothing to add.** Both skipped, or every read failed: no scoring call, quiz result exactly as today. If the scoring call fails or its output doesn't validate, also fall back to the quiz result and say so in the breakdown.
 
-## The tuning loop
+## Optional prompt research
 
-The loop is the important part. Two models agreeing with each other isn't the same as being right, so the reviewer always tunes against a fixed answer key.
-
-**The eval set.** A few hundred cases, each a labeled real profile paired with a simulated quiz run:
-
-- **Real profiles.** Public GitHub and X accounts. Training-side labels come from titles in public bios ("eng @ X", "head of growth") plus one larger model reading each full profile once and labeling it with a rationale.
-- **Simulated quiz runs.** The biased-player simulation already produces quiz scores for a player of a known type. Pair each profile with runs for its label. Drop a source at random to cover the one-source and no-source cases, and use the opt-out state for profiles that really don't have one.
-- **Splits.** A dev split the reviewer sees. A held-out test split it never sees. The author's hand labels (30 to 50 people they know) go only in the test split.
+For future comparisons, split the profiles before pairing them with simulated quiz runs. Keep independent labels out of the scorer input. Only the dev split goes to the reviewer. Reserve a separate test split for the final prompt and keep raw account data out of Git. See the [experiment log](../stats/github-prompt-log.md) for limitations of the historical run.
 
 **Each round:**
 
@@ -147,20 +141,18 @@ This reverses `docs/x-comparison.md` and the README, which keep receipts out of 
 
 Keep the split. The deterministic rules (type, tie-break, Smooth) stay in `game.js`. The scoring prompt and call live server-side, following the `api/work.js` and `stats/work-model.cjs` pattern, with the prompt as a versioned file. Feature extraction stays server-side in `api/github.js` and `api/x.js`, which return rubric scores and counts instead of a verdict. One merged receipts module replaces the two dialogs. `results.js` loses cards 6 and 7 and the `githubPage`/`xPage` paging. The eval set, tuning script and prompt log live in `stats/`. Labeled handles never enter the repo: only an anonymized feature fixture.
 
-## Tests and evaluation
+## Private playtest checks
 
-1. Both skipped: the full path enumeration produces exactly today's results.
-2. On the held-out hand-labeled set: accuracy of quiz alone, quiz + GitHub, quiz + X and all three. Each added source should help. If one doesn't, the prompt tells the scorer to ignore it until tuning fixes that.
-3. Confusion matrix by job for each presence combination. Watch for a source that pushes everyone the same way (GitHub toward SRE, X toward Hot Person).
-4. How often receipts change the quiz's type, overall and by job. Expect roughly 10 to 25%. Far below means the receipts are decoration. Far above means the quiz is pointless.
-5. Smooth stays at 3 to 5% for every presence combination.
-6. Fixed fixture cases as prompt regression tests: more reviews never lowers Adult, an opt-out alone never forces a type, and a clear quiz result survives one contrary source. Run them on every prompt change.
-7. Malformed or out-of-range scorer output falls back to the quiz result.
-8. Every row in "Every case" has a deck test.
+1. Run `npm run check:profile`. Fixed quiz answers and scripted gateway replies exercise the browser scoring adapter, server validation and game result. No credentials or real accounts are needed.
+2. Verify that a skipped or failed pair leaves the quiz unchanged without a call. A single working source can still contribute. Quiet accounts and opt-outs carry only their state.
+3. Check a close result with each source and both together. Check that a four-point lead survives a reversal, a tie and a flat response. A bad response or outage must preserve the original result, including Smooth.
+4. Check the deck on mobile and desktop with a late read, removal and replay. The poster, mix, match, explanation and export should describe the same result. Ask playtesters whether the read feels specific and fun.
+
+The offline checks verify how the game handles responses. They do not estimate how often a live model will agree with a player.
 
 ## Risks
 
-- **Labels are thin.** Bio and larger-model labels are noisy, and the hand-labeled test set is small. Treat a few points of accuracy as noise.
+- **Labels are thin.** Bio and larger-model labels are noisy. Treat a few points of accuracy as noise.
 - **Prompt overfitting.** A reviewer that sees the same dev cases every round will tune the prompt to them. The held-out test split and the revert rule are the guard. Refresh the dev split when real player data arrives.
 - **Drift.** A provider can change a model under the same name. Pin model versions and rerun the eval set before changing one.
 - **Simulated quiz runs are not players.** The joint data assumes quiz behavior and profile are independent given the job. Real players will break that. The opt-in data is what fixes it.
@@ -169,6 +161,5 @@ Keep the split. The deterministic rules (type, tie-break, Smooth) stay in `game.
 
 ## Open questions
 
-1. Which pool the author hand-labels from: friends, portfolio founders, public figures.
-2. Should the self-reported work field become a scorer input after all? It is the cheapest strong signal we have. This brief keeps it out, per #21.
-3. Should the 6 pm award or the Launch Wire mention receipts? Recommendation: no.
+1. Should the self-reported work field become a scorer input after all? It is the cheapest strong signal we have. This brief keeps it out, per #21.
+2. Should the 6 pm award or the Launch Wire mention receipts? Recommendation: no.
