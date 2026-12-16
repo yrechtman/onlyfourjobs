@@ -17,7 +17,9 @@ Follows `docs/quiz-redesign.md`. Where they conflict, this one wins.
 
 - **Emoji reaction.** Max posts something. You react with 🔥 🫡 👀 or 🤔. Each emoji splits points between two jobs.
 - **Two-reply chats.** Tuesday's crisis and the $100k deal offer two replies, each worth points to two jobs.
-- **Speed round.** Six either/or pairs, about 2.4 seconds each. Every pair of jobs meets once. A timeout counts for nobody.
+- **Speed round.** Six either/or pairs, 4 seconds each. Every pair of jobs meets once. A timeout counts for nobody.
+- **Timed rounds start with a briefing.** One line on what to do, one example, and an I’m ready button. The clock never starts before the player understands the format.
+- **No portraits during the quiz.** The four faces are the payoff. The quiz shows the four colors instead.
 - **Laptop check.** Two laptops: your current second and third jobs. It settles the blend without the player knowing.
 - **Launch chaos.** Fifteen seconds of notifications from every job. Tap what you'd handle. One notification comes from your Tuesday choice.
 

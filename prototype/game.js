@@ -132,7 +132,7 @@ const game = (() => {
   const speed = {
     kind: "speed",
     prompt: "Speed round. Don’t think.",
-    seconds: 2.4,
+    seconds: 4,
     pairs: [
       { slop: "Demo", adult: "Doc" },
       { hot: "Dinner", sre: "Dashboard" },
