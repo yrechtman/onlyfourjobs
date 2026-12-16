@@ -17,7 +17,7 @@ SELECT * FROM quiz.daily ORDER BY day DESC LIMIT 30;
 SELECT verdict, sum(plays) AS finishes, sum(saved_or_shared) AS exports
 FROM quiz.results GROUP BY verdict ORDER BY finishes DESC;
 SELECT role, first_pick, handled, shown, round(100.0*handled/nullif(shown,0),1) AS handled_pct
-FROM quiz.launch WHERE version = 1 ORDER BY handled_pct DESC;
+FROM quiz.launch WHERE version = 2 ORDER BY handled_pct DESC;
 ```
 
 A visit is a fresh page load or replay. A start is the first committed choice. A finish is the last answer, even when the player leaves before the reveal. Duration ends at that answer and includes time in background tabs. A save counts a download click. A share counts a resolved native share request. Neither proves another person saw the card. Each card counts once per play per action.
@@ -30,6 +30,14 @@ A random UUID lasts one play. No cookies, cross-visit identifiers, typed text, a
 
 Reports are best effort. Offline players, blockers, throttled background tabs and lost final requests can undercount or leave a partial play. This public endpoint accepts anonymous submissions. Counts can include bots. For a traffic spike, check request rates, Neon storage and compute usage before increasing any limits. If storage is down, players can still finish and share. The database keeps snapshots until the operator removes them.
 
+The launch view separates versions. Version 1 counts incoming alerts. Version 2 counts available and selected actions in the launch email, including Send. Keep their totals separate.
+
+## Optional GitHub analysis
+
+The production POST endpoint uses the deployment's Vercel OIDC token with AI Gateway. Each comparison reserves one of 2,000 attempts per UTC month before calling the models, plus a limit of eight per network address per ten-minute window. The server HMACs the IP with the time window and a server secret. Only that rotating bucket, a counter and an expiry go to quiz.github_budget. Expired buckets are removed on the next request. No run ID, GitHub handle, title, score or model output is written to this table. Aggregate usage is available from the month bucket. An attempt uses at most two model calls, so the count limits are not dollar budgets. Provider limits can apply earlier.
+
+Apply github-limit.sql with db:init and grant the function below. A missing grant, absent token or exhausted limit leaves the quiz usable with counts only. The app does not log payloads. The gateway and model providers process the filtered sample according to their own policies.
+
 ## Configuration
 
 Use a direct owner URL for DATABASE_URL_UNPOOLED and a pooled reporting URL for DATABASE_URL locally. Run `npm run db:init` once to apply the idempotent schema. Run tests with `npm test`. They use local embedded Postgres and never write to the hosted database.
@@ -39,6 +47,7 @@ The production app uses a separate pooled login with just the following grants. 
 ```sql
 GRANT USAGE ON SCHEMA quiz TO quiz_writer;
 GRANT EXECUTE ON FUNCTION quiz.record_run TO quiz_writer;
+GRANT EXECUTE ON FUNCTION quiz.reserve_github_read(text) TO quiz_writer;
 ```
 
 Set the writer's pooled DATABASE_URL as a sensitive Production variable on Vercel. Use the repository root and the checked-in build configuration. Redeploy to pick up configuration changes. The browser receives only the same-origin POST path. No read endpoint is published.

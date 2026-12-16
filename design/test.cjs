@@ -837,7 +837,7 @@ test("Edits and replay discard late GitHub replies even if the fetch ignores abo
       new Promise((resolve) => pending.push({ resolve, signal: opts.signal })),
   );
   const calls = [];
-  const profile = github.create((jump) => calls.push(jump));
+  const profile = github.create((jump) => calls.push(jump), github.lookup);
   const old = profile.start("old", true);
   const current = profile.start("new", true);
   assert.ok(pending[0].signal.aborted);
@@ -855,4 +855,57 @@ test("Edits and replay discard late GitHub replies even if the fetch ignores abo
   await late;
   assert.equal(profile.receipt, null);
   assert.equal(profile.hasName, false);
+});
+
+test("Only selected title lines leave the browser and a failed model preserves the basic card", async (t) => {
+  const name = "octocat";
+  const entry = (title, n = 0) => ({
+    commit: {
+      author: { date: new Date().toISOString() },
+      message: title + "\nprivate body",
+    },
+    author: { login: name },
+    html_url:
+      "https://github.com/octocat/myrepo/commit/" + String(n).repeat(40),
+  });
+  const commits = [
+    entry("octocat fixes myrepo import @abc abc@example.org"),
+    entry("Schedule checks", 1),
+    entry("Write release notes", 2),
+    entry("Write release notes", 2),
+    { ...entry("Spoofed author"), author: { login: "other" } },
+    { ...entry("Offsite link"), html_url: "https://example.org/" },
+  ];
+  let status = 200,
+    posted;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    if (url.startsWith("https://api.github.com/search/"))
+      return Response.json({ items: url.includes("commits") ? commits : [] });
+    if (url.startsWith("https://api.github.com/users/"))
+      return Response.json(activity("PushEvent"));
+    assert.equal(url, "/api/github");
+    posted = opts.body;
+    return Response.json(
+      {
+        id: "sre",
+        points: { sre: 8, slop: 3, adult: 2, hot: 4 },
+        first: 0,
+        second: 2,
+        headline: "You brought the test suite.",
+        reason: "You followed up with a fix.",
+      },
+      { status },
+    );
+  });
+  const load = () => github.compare(name, new AbortController().signal);
+  const read = await load();
+  assert.equal(read.id, "sre");
+  assert.equal(read.sampled, 3);
+  assert.equal(read.citations[1].url, commits[2].html_url);
+  assert.doesNotMatch(
+    posted,
+    /octocat|myrepo|abc|private body|github.com|Spoofed|Offsite/,
+  );
+  status = 429;
+  assert.equal((await load()).id, "slop");
 });

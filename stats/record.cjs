@@ -29,8 +29,7 @@ function snapshot(s) {
     if (q.kind === "chaos") {
       if (
         !a ||
-        !int(a.count, q.feed.length) ||
-        !a.count ||
+        a.count !== q.feed.length ||
         !Array.isArray(a.taps) ||
         a.taps.length > a.count
       )

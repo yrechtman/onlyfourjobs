@@ -579,6 +579,75 @@
     const head = add(dialog, "div", "review-head");
     add(head, "strong", "", "Your answers").id = "review-title";
     button(head, "", "Done", () => dialog.close());
+    const bonus = profile?.receipt;
+    if (page === 4 && bonus?.citations) {
+      head.firstChild.textContent = "The GitHub read";
+      add(dialog, "h2", "", roles[bonus.id].title);
+      for (const [label, key, explanation, proof] of [
+        ["What you work on", bonus.subject, bonus.evidence],
+        [
+          "How you work",
+          bonus.style,
+          bonus.process ||
+            "Too little timing or collaboration evidence to call this one.",
+          bonus.proof,
+        ],
+      ]) {
+        const row = add(dialog, "div", "decision");
+        add(row, "small", "", label.toUpperCase());
+        if (key)
+          add(
+            row,
+            "strong",
+            "github-lens",
+            roles[key].title,
+          ).style.borderColor = roles[key].color;
+        add(row, "p", "", explanation);
+        if (proof) add(row, "div", "earned", proof);
+      }
+      if (bonus.others?.length)
+        add(dialog, "p", "guide", bonus.others.join(" · "));
+      const scores = add(dialog, "div", "scores");
+      for (const key of ids) {
+        const score = add(scores, "div", "score");
+        score.style.borderColor = roles[key].color;
+        add(
+          score,
+          "strong",
+          "",
+          roles[key].title + " · " + bonus.points[key] + "/10",
+        );
+        add(score, "span", "", roles[key].trait);
+      }
+      add(
+        dialog,
+        "p",
+        "guide",
+        "AI read " +
+          bonus.sampled +
+          " public titles from 90 days. " +
+          (bonus.style
+            ? "Work habits count for " +
+              bonus.weight +
+              "% of the GitHub score, based on timing and 30-day activity. "
+            : "The score uses the work alone. ") +
+          "Each shape scales to its own strongest score. Your answers stay separate.",
+      );
+      for (const item of bonus.citations) {
+        const row = add(dialog, "div", "decision");
+        add(row, "small", "", item.kind.toUpperCase() + "  /  GITHUB");
+        credit(row, item.title + " ↗", item.url, "github-source");
+      }
+      add(
+        dialog,
+        "p",
+        "guide",
+        "These links stay off your share card. This is a guess from a public sample.",
+      );
+      dialog.onclose = () => dialog.remove();
+      dialog.showModal();
+      return;
+    }
     const { id, runner, points } = report;
     const leader = report.order[0];
     const gap = points[leader] - points[runner];
@@ -834,6 +903,11 @@
         if (bonus)
           compare.textContent =
             page === 4 ? "← Back to my result" : "See GitHub card →";
+        if ($("why"))
+          $("why").textContent =
+            page === 4 && bonus?.citations
+              ? "See evidence"
+              : "Why this result?";
         const card = getCard(page);
         img.onerror = null;
         img.style.backgroundImage = "";
@@ -896,8 +970,13 @@
       add(scene, "p", "", report.blind + " " + report.experiment);
     }
     credits(scene);
-    const why = button(back.parentElement, "why", "Why this result?", () =>
-      explain(report),
+    const why = button(
+      back.parentElement,
+      "why",
+      page === 4 && profile?.receipt?.citations
+        ? "See evidence"
+        : "Why this result?",
+      () => explain(report),
     );
     why.id = "why";
     back.after(why);

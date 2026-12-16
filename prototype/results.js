@@ -93,7 +93,8 @@ function renderCard(report, posters, index, bonus) {
   function capture(alt) {
     return { url: canvas.toDataURL("image/png"), alt };
   }
-  if (index === 4) {
+  const comparison = index === 4 && bonus?.points;
+  if (index === 4 && !comparison) {
     const peer = game.roles[bonus.id] || {
       title: "In stealth",
       color: "#deddd5",
@@ -132,7 +133,7 @@ function renderCard(report, posters, index, bonus) {
     rect(48, 1090, 984, 3);
     block(bonus.evidence, 1108, 76, 43);
     text(
-      "PUBLIC ACTIVITY   /   LAST 30 DAYS   /   " +
+      "COUNTS ONLY  /  LAST 30 DAYS  /  " +
         bonus.sampled +
         (bonus.sampled === 1 ? " EVENT SAMPLED" : " EVENTS SAMPLED"),
       48,
@@ -154,7 +155,7 @@ function renderCard(report, posters, index, bonus) {
         (bonus.id === id
           ? ". Active days: " + bonus.days + ". Repos: " + bonus.repos
           : "") +
-        ". Public events sampled in the last 30 days: " +
+        ". Counts only. Public events sampled in the last 30 days: " +
         bonus.sampled +
         ".",
     );
@@ -178,16 +179,47 @@ function renderCard(report, posters, index, bonus) {
       role.title + ". " + core + " " + receipts.join(". ") + ". " + pairing,
     );
   }
-  if (index === 2) {
-    frame(
-      "#141412",
-      "#f8f7ef",
-      2,
-      id === "smooth"
-        ? "All four"
-        : role.title + " × " + game.roles[report.runner].title,
-    );
-    text("YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", 240, "right");
+  if (index === 2 || comparison) {
+    if (comparison) {
+      const peer = game.roles[bonus.id];
+      const accent = "#52e3ff";
+      frame(
+        "#141412",
+        "#f8f7ef",
+        4,
+        bonus.id === id ? "GitHub agrees." : "GitHub disagrees.",
+      );
+      text(
+        bonus.proof?.toUpperCase() ||
+          "AI READ  /  " + bonus.sampled + " TITLES",
+        1032,
+        184,
+        31,
+        "800 Inter",
+        "#bdbdb8",
+        450,
+        "right",
+      );
+      [
+        [role, "QUIZ", ink],
+        [peer, "GITHUB", accent],
+      ].forEach(([r, label, color], i) => {
+        const x = 48 + i * 505;
+        rect(x, 236, 58, 9, color);
+        text(label, x + 76, 254, 36, "800 Inter", color);
+        text(r.title.toUpperCase(), x, 357, 100, "400 Anton", color, 478);
+      });
+    } else {
+      frame(
+        "#141412",
+        "#f8f7ef",
+        2,
+        id === "smooth"
+          ? "All four"
+          : role.title + " × " + game.roles[report.runner].title,
+      );
+      text("YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", 240, "right");
+    }
     // These positions never rotate, so two people's shapes can be compared.
     const axes = [
       ["slop", 0, -1, 540, 261, 490, "center"],
@@ -196,8 +228,8 @@ function renderCard(report, posters, index, bonus) {
       ["hot", -1, 0, 142, 539, 216, "center"],
     ];
     const cx = 540,
-      cy = 584,
-      radius = 236;
+      cy = comparison ? 679 : 584,
+      radius = comparison ? 205 : 236;
     const point = ([, dx, dy], ratio) => [
       cx + dx * radius * ratio,
       cy + dy * radius * ratio,
@@ -232,16 +264,107 @@ function renderCard(report, posters, index, bonus) {
     c.lineJoin = "round";
     // The pop-culture match, dashed, under the player's own shape.
     const { comp } = report;
-    const top = Math.max(...Object.values(comp.shape));
-    c.setLineDash([14, 12]);
-    poly(
-      axes.map((axis) => point(axis, comp.shape[axis[0]] / top)),
-      null,
-      "#bdbdb8",
-      4,
-    );
-    c.setLineDash([]);
-    poly(shape, role.color + "65", "#f8f7ef", 7);
+    if (!comparison) {
+      const top = Math.max(...Object.values(comp.shape));
+      c.setLineDash([14, 12]);
+      poly(
+        axes.map((axis) => point(axis, comp.shape[axis[0]] / top)),
+        null,
+        "#bdbdb8",
+        4,
+      );
+      c.setLineDash([]);
+    }
+    poly(shape, comparison ? "#f8f7ef33" : role.color + "65", "#f8f7ef", 7);
+    if (comparison) {
+      const strongest = Math.max(...Object.values(bonus.points));
+      const other = axes.map((axis) =>
+        point(axis, bonus.points[axis[0]] / strongest),
+      );
+      c.setLineDash([17, 9]);
+      poly(other, "#52e3ff30", "#52e3ff", 9);
+      c.setLineDash([]);
+      axes.forEach(([key], i) => {
+        const top = i === 0,
+          bottom = i === 2;
+        const [x, y] = shape[i];
+        circle(x, y, 12, ink);
+        const [u, v] = other[i];
+        circle(u, v, 9, "#52e3ff");
+        const r = game.roles[key];
+        text(
+          r.title.toUpperCase(),
+          top || bottom ? 540 : i === 1 ? 908 : 166,
+          top ? 444 : bottom ? 948 : 696,
+          47,
+          "400 Anton",
+          key === "sre" ? "#6995ff" : key === "hot" ? "#ff625b" : r.color,
+          top || bottom ? 460 : 285,
+          "center",
+        );
+      });
+      rect(48, 971, 984, 3, "#686865");
+      block(bonus.line, 987, 139, 60);
+      if (bonus.style) {
+        [
+          [48, "WHAT YOU WORK ON", bonus.subject],
+          [555, "HOW YOU WORK", bonus.style],
+        ].forEach(([x, label, job]) => {
+          text(label, x, 1160, 30, "800 Inter", "#bdbdb8", 456);
+          text(
+            game.roles[job].title.toUpperCase(),
+            x,
+            1230,
+            62,
+            "400 Anton",
+            job === "sre" ? "#6995ff" : game.roles[job].color,
+            467,
+          );
+        });
+      } else
+        text(
+          "BASED ON PUBLIC TITLES ONLY",
+          48,
+          1205,
+          35,
+          "800 Inter",
+          "#bdbdb8",
+        );
+
+      return capture(
+        "Quiz: " +
+          role.title +
+          ". GitHub says " +
+          game.roles[bonus.id].title +
+          ". " +
+          bonus.line +
+          " " +
+          bonus.evidence +
+          (bonus.style
+            ? " What you work on: " +
+              game.roles[bonus.subject].title +
+              ". How you work: " +
+              game.roles[bonus.style].title +
+              ". " +
+              bonus.proof +
+              "."
+            : "") +
+          " Relative strengths, quiz and GitHub respectively. " +
+          axes
+            .map(
+              ([k]) =>
+                game.roles[k].title +
+                " " +
+                Math.round((Math.max(0, points[k]) / max) * 100) +
+                "% and " +
+                Math.round((bonus.points[k] / strongest) * 100) +
+                "%",
+            )
+            .join(", ") +
+          ".",
+      );
+    }
+
     axes.forEach(([key, dx, dy, x, y, w, align], i) => {
       const { title, color } = game.roles[key];
       const accent =

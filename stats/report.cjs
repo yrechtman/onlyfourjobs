@@ -14,6 +14,7 @@ async function main() {
   try {
     if (init) {
       await client.query(fs.readFileSync(__dirname + "/schema.sql", "utf8"));
+      await client.query(fs.readFileSync(__dirname + "/github-limit.sql", "utf8"));
       console.log("Quiz schema ready");
     } else {
       for (const view of [

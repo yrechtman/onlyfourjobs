@@ -1408,6 +1408,12 @@ div.chat {
     transform: scale(0.96);
   }
 }
+/* Added lines can grow the draft. Anchor it so the next tap stays put. */
+@media (min-width: 761px) {
+  body:has(.mail-body) {
+    align-items: start;
+  }
+}
 /* Friday: the launch email. Every tappable thing looks like part of a draft. */
 .mail {
   margin-top: 10px;

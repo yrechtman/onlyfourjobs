@@ -145,3 +145,18 @@ footer .github-link {
     width: min(360px, 92vw);
   }
 }
+.github-source {
+  display: block;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+  color: var(--ink);
+}
+.github-lens {
+  display: block;
+  font: 400 30px var(--display);
+  text-transform: uppercase;
+  border-left: 7px solid;
+  padding-left: 9px;
+  margin: 6px 0;
+}

@@ -55,7 +55,7 @@ test("Only possible choices, durations and launch counts reach SQL", () => {
     { path: ["hello"] },
     { path: [["hot"]] },
     { path: [...s.path.slice(0, 7), ["hot"]] },
-    { path: [...s.path.slice(0, -1), { count: 1, taps: ["hot"] }] },
+    { path: [...s.path.slice(0, -1), { count: 1, taps: ["sre"] }] },
   ])
     assert.equal(snapshot({ ...s, ...patch }), null);
 });
@@ -159,4 +159,169 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
   assert.ok(sent.at(-2).replay);
   assert.notEqual(sent.at(-1).id, sent[0].id);
   assert.ok(sent.every(snapshot));
+});
+
+const githubModel = require("./github-model.cjs");
+const githubHandler = require("../api/github.js");
+const githubInput = {
+  counts: [9, 1, 1, 2, 0],
+  items: [
+    ["commit", 0, 1, "Stop duplicate writes"],
+    ["PR", 2, 1, "Add a regression check"],
+    ["issue", 3, 2, "Document the import steps"],
+  ],
+};
+const modelOutput = {
+  what: { hot: 2, slop: 3, adult: 4, sre: 8 },
+  first: 0,
+  second: 1,
+  headline: "You’d bring a backup cake to your own birthday.",
+  reason: "You stopped duplicate writes and added a regression check.",
+};
+
+test("GitHub model requests reject unexpected fields, identifiers and oversized samples", async () => {
+  assert.equal(githubModel.sample(githubInput).items.length, 3);
+  for (const patch of [
+    { login: "unwanted" },
+    { path: [] },
+    { counts: [0] },
+    { items: githubInput.items.slice(0, 2) },
+    { items: Array(21).fill(githubInput.items[0]) },
+    ...[
+      "@someone",
+      "https://example.com",
+      "x".repeat(111),
+      "one\ntwo",
+      "Stop duplicate writes",
+    ].map((t) => ({ items: [...githubInput.items, ["PR", 1, 1, t]] })),
+  ]) {
+    assert.equal(githubModel.sample({ ...githubInput, ...patch }), null);
+  }
+  const headers = {
+    "sec-fetch-site": "same-origin",
+    origin: "https://onlyfourjobs.com",
+    "content-type": "application/json",
+  };
+  for (const [options, expected] of [
+    [{ method: "GET" }, 405],
+    [{ headers: { ...headers, origin: "https://elsewhere.example" } }, 403],
+    [{ headers: { ...headers, "content-type": "text/plain" } }, 415],
+    [{ body: { quiz: "hot" } }, 400],
+    [{ body: "{" }, 400],
+    [{ body: { title: "x".repeat(5000) } }, 413],
+  ]) {
+    const res = { setHeader() {}, end() {} };
+    await githubHandler(
+      { method: "POST", headers, body: githubInput, ...options },
+      res,
+    );
+    assert.equal(res.statusCode, expected);
+  }
+});
+test("GitHub reads are tied to two genuine titles, with server-derived scores and no arbitrary links", async (t) => {
+  for (const patch of [
+    { first: 3 },
+    { first: 1 },
+    { what: { ...modelOutput.what, slop: 11 } },
+    { what: { ...modelOutput.what, sre: 0, adult: 1 } },
+    { reason: "Your account is @username" },
+    { reason: "See https://foo.com/" },
+  ]) {
+    assert.equal(
+      githubModel.verdict(
+        { ...modelOutput, ...patch },
+        githubModel.sample(githubInput),
+      ),
+      null,
+    );
+  }
+  const output = {
+    ...modelOutput,
+    first: githubInput.items[0][3],
+    second: githubInput.items[1][3],
+    id: "hot",
+  };
+  const mock = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      choices: [{ message: { content: JSON.stringify(output) } }],
+    }),
+  );
+  const run = () =>
+    githubModel.analyze(githubModel.sample(githubInput), "test");
+  const read = await run();
+  assert.equal(read.id, "sre");
+  assert.equal(read.first, 0);
+  assert.equal(read.second, 1);
+  assert.equal(mock.mock.callCount(), 1);
+  output.first = "not a real change";
+  assert.equal(await run(), null);
+});
+test("AI limits reserve before use, expire and stop at the network and monthly caps", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("CREATE SCHEMA quiz");
+  const sql = fs.readFileSync(__dirname + "/github-limit.sql", "utf8");
+  await db.exec(sql);
+  await db.exec(sql);
+  const allowed = async (bucket) =>
+    (await db.query("SELECT quiz.reserve_github_read($1) AS ok", [bucket]))
+      .rows[0].ok;
+  const key = "a".repeat(32);
+  assert.equal(await allowed("invalid"), false);
+  for (let i = 0; i < 8; i++) assert.equal(await allowed(key), true);
+  assert.equal(await allowed(key), false);
+  await db.exec(
+    "UPDATE quiz.github_budget SET expires_at=now()-interval '1 minute' WHERE bucket!='month'",
+  );
+  assert.equal(await allowed(key), true);
+  await db.exec(
+    "UPDATE quiz.github_budget SET attempts=1999 WHERE bucket='month'",
+  );
+  assert.equal(await allowed(key), true);
+  assert.equal(await allowed("b".repeat(32)), false);
+});
+
+test("The same work can have different rhythms, and caption text cannot change a score", async (t) => {
+  const sample = (step) =>
+    githubModel.sample({
+      counts: [6, 0, 0, 0, 0],
+      items: Array.from({ length: 6 }, (_, i) => [
+        "commit",
+        i * step,
+        1,
+        "Repair import case " + i,
+      ]),
+    });
+  const short = sample(7),
+    long = sample(12000);
+  const fast = githubModel.verdict(modelOutput, short);
+  const slow = githubModel.verdict(modelOutput, long);
+  assert.equal(fast.subject, slow.subject);
+  assert.equal(fast.style, "slop");
+  assert.equal(slow.style, "sre");
+  assert.equal(fast.proof, "6 commits in 35 min");
+  assert.match(slow.proof, /41 days/);
+  assert.equal(githubModel.verdict(modelOutput, sample(0)).style, null);
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (_, opts) => {
+    const request = JSON.parse(opts.body);
+    const data = JSON.parse(request.messages[1].content);
+    calls.push(data);
+    const output = Array.isArray(data)
+      ? { ...modelOutput, first: data[0].title, second: data[1].title }
+      : { proof: "Invented claim", headline: "Untrusted @username" };
+    return Response.json({
+      choices: [{ message: { content: JSON.stringify(output) } }],
+    });
+  });
+  const compared = await githubModel.analyze(short, "test");
+  assert.equal(calls.length, 2);
+  assert.doesNotMatch(
+    JSON.stringify(calls[0]),
+    /minutesAgo|burst|project|reviews/,
+  );
+  assert.doesNotMatch(JSON.stringify(calls[1]), /Repair import/);
+  assert.equal(compared.headline, fast.headline);
+  assert.doesNotMatch(compared.headline, /Untrusted/);
+  assert.deepEqual(compared.points, fast.points);
 });
