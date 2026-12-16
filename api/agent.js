@@ -35,14 +35,14 @@ p{margin:0 0 10px}small,.gray{color:#77756f}
 .copy button{border:0;border-left:1.5px solid #131311;background:#131311;color:#f8f7ef;font:800 13px Inter,system-ui,sans-serif;padding:0 14px;cursor:pointer}
 .action{display:block;text-align:center;background:#131311;color:#f8f7ef;font-weight:800;padding:15px;text-decoration:none;margin-top:18px}
 .action.light{background:none;color:#131311;border:1.5px solid #131311;margin-top:10px}
-img{display:block;width:100%;height:auto;margin-top:18px}`;
+img{display:block;width:100%;height:auto;margin-top:18px}main>img:first-child{margin-top:0}`;
 
 function copyBox(value) {
   return `<div class="copy"><code>${escape(value)}</code><button type="button" data-copy="${escape(value)}">Copy</button></div>`;
 }
 const script = `<script>document.addEventListener("click",function(e){var b=e.target.closest("[data-copy]");if(!b)return;navigator.clipboard.writeText(b.dataset.copy).then(function(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy"},1500)})})</script>`;
 
-function page({ title, description, image, url, body }) {
+function page({ title, description, image, url, body, brand = true }) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escape(title)}</title><meta name="description" content="${escape(description)}">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="canonical" href="${escape(url)}">
@@ -53,7 +53,7 @@ function page({ title, description, image, url, body }) {
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@yrechtman">
 <meta name="twitter:title" content="${escape(title)}"><meta name="twitter:description" content="${escape(description)}">
 <meta name="twitter:image" content="${escape(image)}"><style>${style}</style></head>
-<body><main><div class="brand"><a href="/">ONLY FOUR JOBS</a><span>AGENT MODE</span></div>${body}</main>${script}</body></html>`;
+<body><main>${brand ? '<div class="brand"><a href="/">ONLY FOUR JOBS</a><span>AGENT MODE</span></div>' : ""}${body}</main>${script}</body></html>`;
 }
 
 function setup() {
@@ -81,6 +81,8 @@ function share(r, code) {
     description: r.agentName + " took Only Four Jobs for me. " + r.mix,
     image: url + "/og.png",
     url,
+    // The card carries the masthead, so the page doesn't repeat it.
+    brand: false,
     body: `<img src="/a/${code}/card.png" width="1080" height="1350" alt="${escape(
       "Answered by " + r.agentName + ". " + verdict + ". " + r.subtype + ". " + r.mix + " " + r.receipts.join(". ") + ". Blind spot: " + r.blind,
     )}">
