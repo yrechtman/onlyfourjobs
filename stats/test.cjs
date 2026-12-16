@@ -342,46 +342,136 @@ test("The same work can have different rhythms, and caption text cannot change a
   assert.deepEqual(compared.points, fast.points);
 });
 
-const { readX, summarize } = require("./x-read.cjs");
+const { readX, samplePosts } = require("./x-read.cjs");
+const { analyzePosts, interpret } = require("./x-model.cjs");
 const xPosts = (lines) =>
   lines.map((text, i) => ({ id: String(i + 1), author_id: "42", text }));
-test("X counts work clues once per post and keeps ambiguous or sparse samples unclassified", () => {
-  const lines = [
-    "Built a prototype",
-    "Shipped and released",
-    "Live now!",
-    "Fixed the link",
-    "Thanks",
-  ];
-  const posts = xPosts(lines);
-  posts[3].in_reply_to_user_id = "42";
-  posts[4].in_reply_to_user_id = "99";
-  const res = summarize(
+const syntheticX = {
+  scores: { hot: 1, slop: 3, sre: 9, adult: 4 },
+  examples: [
+    { post: 1, observation: "You test a billing retry on a slow connection." },
+    {
+      post: 2,
+      observation: "You trace the duplicate to a lock that expires early.",
+    },
+  ],
+  caption: "Your default icebreaker is a failing test.",
+  habit: "Checks the failure path",
+};
+test("X separates conversation context from scoring and strips identifiers", async () => {
+  const posts = xPosts([
+    "@example Fixed this https://example.org/launch",
+    "Look at the worker timeouts",
+    "a@example.org email me",
+    "ok",
+    "hi",
+  ]);
+  posts[1].in_reply_to_user_id = "42";
+  posts[0].in_reply_to_user_id = "99";
+  const sample = samplePosts(
     [
       ...posts,
       posts[0],
-      { ...posts[1], id: "6", author_id: "88" },
+      { ...posts[0], id: "6", author_id: "88" },
       { ...posts[0], id: "7", referenced_tweets: [{ type: "retweeted" }] },
     ],
     "42",
   );
-  assert.deepEqual(res, {
-    id: "slop",
-    points: { slop: 3, sre: 1, hot: 1, adult: 0 },
+  assert.deepEqual(sample.counts, {
+    total: 5,
     replies: 1,
     threads: 1,
     quotes: 0,
-    total: 5,
   });
-  assert.equal(summarize(posts.slice(0, 4), "42").id, null);
-  assert.equal(summarize(xPosts([...lines, "Fixed login"]), "42").id, null);
-  for (const [line, id] of [
-    ["My advice is to wait", "adult"],
-    ["Fixed a regression", "sre"],
-    ["Join us", "hot"],
+  assert.deepEqual(sample.items[0], {
+    post: 1,
+    format: "reply",
+    text: "Fixed this",
+  });
+  assert.equal(sample.items[1].format, "thread");
+  assert.doesNotMatch(JSON.stringify(sample), /example|https|42|99/);
+  const verdict = await analyzePosts(
+    sample.items,
+    "example",
+    "fake",
+    async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      assert.equal(body.providerOptions.gateway.zeroDataRetention, true);
+      assert.equal(body.store, false);
+      assert.deepEqual(JSON.parse(body.messages[1].content), sample.items);
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify(syntheticX) } }],
+      });
+    },
+  );
+  assert.equal(verdict.id, "sre");
+  assert.equal(verdict.line, syntheticX.caption);
+  assert.equal(verdict.examples.length, 2);
+});
+test("X rejects unsupported evidence, ties, copied posts and unsafe model text", () => {
+  const items = [
+    { text: "We only found the bug after we restarted every worker" },
+    { text: "Another independent report" },
+  ];
+  for (const patch of [
+    { scores: { ...syntheticX.scores, hot: 9 } },
+    { scores: { ...syntheticX.scores, slop: 11 } },
+    { examples: [] },
+    { examples: [syntheticX.examples[0], syntheticX.examples[0]] },
+    {
+      examples: [
+        syntheticX.examples[0],
+        { post: 3, observation: "You made a demo." },
+      ],
+    },
+    { caption: "You copied @example." },
+    { caption: "You want example to see this." },
+    { habit: "We only found the bug after we restarted every worker" },
+    { habit: "Read https://example.org" },
   ]) {
-    assert.equal(summarize(xPosts(Array(5).fill(line)), "42").id, id);
+    assert.equal(
+      interpret({ ...syntheticX, ...patch }, items, "example"),
+      null,
+    );
   }
+});
+test("Replies alone never produce a verdict, even when the model fails", async () => {
+  const run = async (n, analyze) =>
+    readX(
+      "example",
+      "fake",
+      async (url) =>
+        Response.json({
+          data: url.includes("/tweets?")
+            ? xPosts(Array(n).fill("launched fixed advice!")).map((x) => ({
+                ...x,
+                in_reply_to_user_id: "99",
+              }))
+            : { id: "42", protected: false },
+        }),
+      analyze,
+    );
+  const noRead = await run(10, async () => null);
+  assert.equal(noRead.id, null);
+  assert.equal(noRead.replies, 10);
+  assert.equal(noRead.mode, "unclear");
+  let modelCalls = 0;
+  const sparse = await run(4, async () => {
+    modelCalls++;
+  });
+  assert.equal(sparse.mode, "sparse");
+  assert.equal(modelCalls, 0);
+  const failed = await run(9, async () => {
+    throw Error("no gateway");
+  });
+  assert.equal(failed.mode, "unavailable");
+  assert.equal(failed.id, null);
+  const verdict = await run(9, async (items) =>
+    interpret(syntheticX, items, "example"),
+  );
+  assert.equal(verdict.id, "sre");
+  assert.equal(verdict.replies, 9);
+  assert.doesNotMatch(JSON.stringify(verdict), /launched fixed/);
 });
 test("X requests one public timeline at most and never returns post content or identity", async () => {
   let calls = [];
@@ -476,9 +566,13 @@ test("X endpoint requires consent, production and a successful reservation befor
   const endpoint = { exports: {} };
   vm.runInNewContext(fs.readFileSync("api/x.js", "utf8"), {
     module: endpoint,
+    fetch: () => {
+      throw Error("network in test");
+    },
     process: { env },
     Headers,
     require(name) {
+      if (name.endsWith("x-model.cjs")) return { analyzePosts };
       if (name.endsWith("database.cjs"))
         return () => ({
           query: async (sql, params) => {
@@ -509,7 +603,11 @@ test("X endpoint requires consent, production and a successful reservation befor
     origin: "https://onlyfourjobs.com",
     "x-real-ip": "192.0.2.1",
   };
-  const body = { handle: "octocat", visit: crypto.randomUUID(), consent: true };
+  const body = {
+    handle: "octocat",
+    visit: crypto.randomUUID(),
+    consent: "x-ai-v1",
+  };
   const post = async (patch = {}, extra = {}) => {
     const res = { setHeader() {}, end() {} };
     await endpoint.exports(
@@ -519,6 +617,7 @@ test("X endpoint requires consent, production and a successful reservation befor
     return res.statusCode;
   };
   assert.equal(await post({ consent: false }), 400);
+  assert.equal(await post({ consent: true }), 400);
   assert.equal(await post({ handle: "../test" }), 400);
   assert.equal(await post({ answers: [] }), 400);
   assert.equal(

@@ -1280,13 +1280,20 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
     "handle",
     "visit",
   ]);
-  assert.equal(requests[0].consent, true);
+  assert.equal(requests[0].consent, "x-ai-v1");
   assert.equal(requests[0].handle, "example");
   reply(new Response(null, { status: 410 }));
   await first;
   assert.match($(".x-dialog .gh-error").textContent, /100/);
   assert.equal($$(".dots button").length, 5);
   const result = {
+    mode: "ai",
+    line: "You make the demo before lunch.",
+    evidence: "Quick prototypes",
+    examples: [
+      {post: 1, observation: "You tested a new checkout with buyers."},
+      {post: 3, observation: "You made a mockup to settle a debate."},
+    ],
     total: 8,
     replies: 1,
     threads: 1,
@@ -1302,6 +1309,8 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   assert.match($(".actions a").download, /-x\.png$/);
   $("#why").click();
   assert.match($(".breakdown").textContent, /The X read/);
+  assert.match($(".breakdown").textContent, /mockup to settle a debate/);
+  assert.match($(".breakdown").textContent, /Slop Cannon · 5\/10/);
   assert.equal(
     $(".breakdown .summary").textContent,
     "8 public posts · 1 reply to others · 1 reply to yourself · 0 quote posts",

@@ -1,5 +1,7 @@
 const { createHmac } = require("node:crypto");
 const { ipAddress } = require("@vercel/functions");
+const { getVercelOidcTokenSync } = require("@vercel/functions/oidc");
+const { analyzePosts } = require("../stats/x-model.cjs");
 const database = require("../stats/database.cjs");
 const { readX } = require("../stats/x-read.cjs");
 module.exports = async function x(req, res) {
@@ -24,7 +26,7 @@ module.exports = async function x(req, res) {
     if (
       !input ||
       Object.keys(input).sort().join() !== "consent,handle,visit" ||
-      input.consent !== true ||
+      input.consent !== "x-ai-v1" ||
       typeof input.handle !== "string" ||
       !/^[a-z0-9_]{1,15}$/i.test(input.handle) ||
       typeof input.visit !== "string" ||
@@ -63,7 +65,9 @@ module.exports = async function x(req, res) {
     if (status !== "ok") return end(503);
     let result;
     try {
-      result = await readX(input.handle, token);
+      result = await readX(input.handle, token, fetch, (items) =>
+        analyzePosts(items, input.handle, getVercelOidcTokenSync()),
+      );
     } catch {
       await db.query("SELECT quiz.pause_x_reads()");
       return end(503);

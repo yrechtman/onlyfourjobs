@@ -18,7 +18,7 @@ const xCompare = (() => {
       <p>See which job you do on the timeline.</p>
       <label for="x-user">Your X handle</label>
       <input id="x-user" placeholder="@username" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" required>
-      <small id="x-note">Compare up to 10 public posts, including replies. We don’t save your handle or posts. Neither appears on the card.</small>
+      <small id="x-note">AI reads up to 10 of your public posts, including replies. We strip handles and links first. We don’t save your posts. Your quiz answers stay separate.</small>
       <p class="gh-error" role="alert"></p>
       <button type="submit" aria-describedby="x-note" class="action dark">Compare my posts →</button>
       <button type="button" class="gh-clear">Remove X card</button>
@@ -56,7 +56,7 @@ const xCompare = (() => {
         return;
       }
       pending = new AbortController();
-      const timer = setTimeout(() => pending?.abort(), 17000);
+      const timer = setTimeout(() => pending?.abort(), 24500);
       submit.disabled = field.disabled = true;
       submit.textContent = "Reading your posts…";
       error.textContent = "";
@@ -68,7 +68,7 @@ const xCompare = (() => {
           referrerPolicy: "no-referrer",
           cache: "no-store",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ handle, consent: true, visit }),
+          body: JSON.stringify({ handle, consent: "x-ai-v1", visit }),
           signal: pending.signal,
         });
         if (closed) return;

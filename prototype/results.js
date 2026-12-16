@@ -13,12 +13,10 @@ const githubPage = cardNames.indexOf("The receipts");
 const xPage = cardNames.indexOf("The timeline");
 const xPost = (count) => (count === 1 ? "post" : "posts");
 const xReply = (count) => (count === 1 ? "reply" : "replies");
-const xClues = {
-  hot: "Replies to others, introductions and invitations.",
-  slop: "Demos, launches and things you built.",
-  sre: "Fixes, outages and how things broke.",
-  adult: "Decisions, tradeoffs and advice.",
-};
+function xFallbackLabel(receipt) {
+  if (receipt.mode === "unavailable") return "Counts only";
+  return receipt.total < 5 ? "Too few posts" : "Too close to call";
+}
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 function renderCard(report, posters, index, bonus) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment } =
@@ -116,7 +114,7 @@ function renderCard(report, posters, index, bonus) {
   const timeline = index === xPage;
   if (timeline && !bonus.id) {
     const { total, replies, threads, quotes } = bonus;
-    const label = total < 5 ? "Too few posts" : "Too close to call";
+    const label = xFallbackLabel(bonus);
     frame("#141412", "#f8f7ef", xPage, "Your posts on X");
     block(label.toUpperCase(), 215, 265, 148, true);
     rect(48, 515, 984, 3);
@@ -132,9 +130,11 @@ function renderCard(report, posters, index, bonus) {
       text(name.toUpperCase(), 240, y, 68, "400 Anton", ink, 780);
     });
     block(
-      total < 5
-        ? "Five posts minimum. Your quiz still counts."
-        : "Your timeline could go either way.",
+      bonus.mode === "unavailable"
+        ? "The AI read was unavailable. Your quiz still counts."
+        : total < 5
+          ? "Five posts minimum. Your quiz still counts."
+          : "No clear pattern across these posts.",
       1100,
       130,
       52,
@@ -147,30 +147,8 @@ function renderCard(report, posters, index, bonus) {
         ".",
     );
   }
-  if (timeline) {
-    const count = bonus.points[bonus.id];
-    const line = {
-      hot:
-        bonus.replies >= 3
-          ? "Your networking budget is the reply button."
-          : "You’re already working the room before anyone RSVPs.",
-      slop: "Your timeline doubles as a changelog.",
-      sre: "You post the fix before most of us notice the bug.",
-      adult: "You can fit a board meeting into 280 characters.",
-    }[bonus.id];
-    const label = {
-      hot: "replies or outreach",
-      slop: "building or shipping",
-      sre: "fixes or failures",
-      adult: "decisions or advice",
-    }[bonus.id];
-    bonus = {
-      ...bonus,
-      line,
-      proof: bonus.total + " public posts",
-      evidence: count + " of " + bonus.total + " posts · " + label,
-    };
-  }
+  if (timeline)
+    bonus = { ...bonus, proof: "AI READ  /  " + bonus.total + " POSTS" };
   const comparison = (index === githubPage || timeline) && bonus?.points;
   if (index === githubPage && !comparison) {
     const peer = game.roles[bonus.id] || {
