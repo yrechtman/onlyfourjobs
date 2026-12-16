@@ -25,12 +25,10 @@ function grade(c, out, withQuiz = true) {
   // A GitHub-only diagnostic has no quiz to break ties or supply a fallback.
   if (!withQuiz) return { c, out, pred: winners.length === 1 ? winners[0] : null };
 
+  // Apply the production guard before the quiz tie-break could hide a tie.
+  // A Smooth quiz has no single leader to protect, even at a four-point gap.
+  if (!game.acceptsProfile(q.scores, scores)) return fallback("lead");
   const { id } = game.result(q.answers, q.signals, scores);
-  const [leader, second] = q.order;
-  // Independently flag a model that broke the clear-lead rule, even if the
-  // quiz tie-break would mask a shared first place.
-  if (q.scores[leader] - q.scores[second] >= 4 && (id !== leader || winners.length !== 1))
-    return fallback("lead");
   return { c, out, pred: id };
 }
 

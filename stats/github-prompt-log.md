@@ -6,14 +6,14 @@ Offline only. Spends gateway tokens and GitHub search quota, never the player en
 
 Run `node stats/github-tune/sim.cjs` from the repository root. It uses the local quiz and the same 500 seeds per job at each bias. Run `node --test stats/github-tune/test.cjs` for synthetic scorer and X calibration checks. Neither command uses a network or requires a key.
 
-With the [0bf2deb quiz](https://github.com/yrechtman/onlyfourjobs/blob/0bf2deb02db33be17719b09dd072d595100825d0/prototype/game.js), the fixed-seed simulation gives these counts. The last column shows the older method for comparison.
+With the [e81f972 quiz](https://github.com/yrechtman/onlyfourjobs/blob/e81f9728deb9aecf1346d84e631e4c3536e23219/prototype/game.js), the fixed-seed simulation gives these counts. The last column shows the older method for comparison.
 
 | Bias | Runs | Smooth | Correct quiz verdict | Correct if forced into one of four jobs |
 |---|---:|---:|---:|---:|
 | 0.3 | 2,000 | 231 | 1,269 (63.45%) | 1,364 (68.20%) |
 | 0.5 | 2,000 | 72 | 1,731 (86.55%) | 1,764 (88.20%) |
 
-These are simulated quiz results. There are no new model results or player labels. The simulation, comparison and tuning logs identify the exact game and simulator files by SHA-256. To repeat this quiz version, set `GAME_SHA256=7175ab4785fa6b62d18adc54371c972f360b58501a590c09249513180c68b245` before running the commands. A mismatch stops the run before scoring. Rebuild the paired baseline and all candidate scores together after a change.
+These are simulated quiz results. There are no new model results or player labels. The simulation, comparison and tuning logs identify the exact game and simulator files by SHA-256. To repeat this quiz version, set `GAME_SHA256=dc9539c931e1a51c242514b053f0ec6a6eca85b2c77ad86ec781e29a6a19682f` before running the commands. A mismatch stops the run before scoring. Rebuild the paired baseline and all candidate scores together after a change.
 
 ## Paired release check
 
@@ -35,7 +35,7 @@ Run the following experiments from [`stats/github-tune/`](github-tune/). It need
 
 Cases pair each account with three simulated quiz runs for its label (bias 0.3 twice, 0.5 once) using the repo's biased-player simulation. Splits are by account, two thirds dev and one third test. Both the model comparison and reviewer use dev accounts only. Freeze the account list and extractor output before comparing runs. The starting prompt competes on dev. A change needs two more correct cases, no more than two percentage points of lost recall on any job and no increase in failures. The loop uses exact counts and stops after three consecutive rejections. Only the final prompt is scored on the held-out accounts, once against their paired quiz verdicts.
 
-The quiz baseline and fallbacks keep Smooth. The game resolves ties and combined Smooth from the original simulated answers and timing. A raw lead of four points or more must remain a unique win for that leader. An invalid response, a lost clear lead or a request failure falls back to the actual quiz result. Logs count each separately. In the GitHub-only comparison a tie or failure yields no prediction. The X `--whole` calibration separately credits explicit `unclear` responses and counts rejected replies as invalid.
+The quiz baseline and fallbacks keep Smooth. The game resolves ties and combined Smooth from the original simulated answers and timing. The production guard protects a named quiz winner with a lead of at least four raw points. A Smooth quiz can move even with that gap. An invalid response, a lost clear lead or a request failure falls back to the actual quiz result. Logs count each separately. In the GitHub-only comparison a tie or failure yields no prediction. The X `--whole` calibration separately credits explicit `unclear` responses and counts rejected replies as invalid.
 
 ## 2026-12-16 · Historical first run
 

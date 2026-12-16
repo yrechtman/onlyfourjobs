@@ -81,18 +81,22 @@ test("Close scores use the game's full tie-break and combined Smooth thresholds"
   assert.equal(grade(c, { ...hot, slop: 10 }, false).pred, null);
 });
 
-test("At a four-point lead, a tie, flip or combined Smooth falls back to the actual verdict", () => {
-  for (const c of [fixture(15), fixture(29)]) {
+test("Four points protect a named quiz winner, while a Smooth quiz can move", () => {
+  const clear = fixture(15), smooth = fixture(29);
+  for (const c of [clear, smooth]) {
     const [a, b] = c.quiz.order;
     assert.equal(c.quiz.scores[a] - c.quiz.scores[b], 4);
-    for (const out of [flat, { ...hot, slop: 10 }, { ...hot, hot: 0 }]) {
-      const row = grade(c, out);
-      assert.equal(row.pred, c.quiz.id);
-      assert.equal(row.failure, "lead");
-    }
     assert.equal(grade(c, hot).pred, "hot");
     assert.ok(!grade(c, hot).failure);
   }
+  assert.equal(clear.quiz.id, "hot");
+  assert.equal(smooth.quiz.id, "smooth");
+  for (const out of [flat, { ...hot, slop: 10 }, { ...hot, hot: 0 }]) {
+    assert.equal(grade(clear, out).pred, clear.quiz.id);
+    assert.equal(grade(clear, out).failure, "lead");
+    assert.ok(!grade(smooth, out).failure);
+  }
+  assert.equal(grade(smooth, { ...hot, hot: 0 }).pred, "slop");
 });
 
 test("Exact counts decide the two-hit gain and two-point per-job limit", () => {
