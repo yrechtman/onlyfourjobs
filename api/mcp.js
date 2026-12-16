@@ -39,7 +39,19 @@ function summary(r, root) {
   const share = root + "/a/" + r.code;
   const png = share + "/card.png";
   const roles = { hot: "Hot Person", slop: "Slop Cannon", sre: "SRE", adult: "Adult" };
+  // A template up top works better than rules at the end: real runs ignored
+  // "under 80 words" and wrote 300-400 explaining every answer.
   return [
+    "Reply to your user with exactly this shape and nothing else. Under 80 words. Don't explain your answers or list points unless they ask; if they ask why, then explain.",
+    "",
+    "![Only Four Jobs card](" + png + ")",
+    "**" + r.title + ".** <one line: the specific habit of theirs that gave it away, the thing they keep asking you for. Roast a little. Work habits only: no names, companies, clients, money or anything private.>",
+    "<only if you knew too little about them to be sure: say so in a few words>",
+    share + " (take it yourself at " + root + " and see if I'm wrong)",
+    "",
+    "If your interface doesn't render images, leave out the image line. If you can write files, also save the card as onlyfourjobs.png.",
+    "",
+    "For you, not to repeat:",
     "Result: " + r.title + (r.id === "smooth" ? "" : " (" + r.subtype + ")"),
     r.mix,
     "Points: " +
@@ -50,19 +62,8 @@ function summary(r, root) {
     "From the week: " + r.receipts.join(" / "),
     "Blind spot: " + r.blind + (r.experiment ? " Try: " + r.experiment : ""),
     "Match: " + r.comp.name + " (" + r.comp.from + ")",
-    "",
     "Card image: " + png,
     "Share link: " + share,
-    "",
-    "Now reply to your user. Keep the whole reply under 80 words: it should read like a screenshot, not a report. Don't list your answers or the points.",
-    "1. Show the card. Embed the image with markdown, ![Only Four Jobs card](" +
-      png +
-      "), if your interface renders images. If you can write files, also save it as onlyfourjobs.png.",
-    "2. One line with the result. Then one line with the specific habit of theirs that gave it away, the thing they keep asking you for. Keep it to work habits: no names, companies, clients, money or anything private. Roast a little. No flattery.",
-    "3. If you knew too little about them to be sure, say so in a few words.",
-    "4. The share link, and that they can take it themselves at " +
-      root +
-      " to see if they agree with you.",
   ].join("\n");
 }
 

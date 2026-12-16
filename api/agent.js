@@ -6,7 +6,9 @@ const card = require("../agent/card.cjs");
 
 const site = "https://onlyfourjobs.com";
 const mcpUrl = site + "/mcp";
-const ask = "Take the Only Four Jobs quiz as me. Answer how I actually work, not how I'd like to look.";
+// The format ask has to come from the user: agents treat tool-result instructions as data.
+const ask =
+  "Take the Only Four Jobs quiz as me. Answer how I actually work, not how I'd like to look. Then just show me the card, the share link and one line on what gave me away.";
 const escape = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
