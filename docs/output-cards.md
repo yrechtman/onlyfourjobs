@@ -2,7 +2,7 @@
 
 ## The read in quiz v4
 
-The quiz sets the job, blend, star plot, and match. The GitHub tuning run in [the experiment log](../stats/github-prompt-log.md) found no improvement over quiz-only scoring on the held-out sample. The experimental combined scorer stays out of production. There is no extra lookup, model call or wait for this release.
+With profiles off, the quiz sets the job, blend, star plot and match. With `PROFILE=1`, a validated combined score can update them together. The same card and explanation must always reflect the current inputs. The [rollout guide](receipts-rollout.md) covers the playtest checks and the quiz-only fallback.
 
 1. `game.trace(answers)` replays the actual branches. It records the fixed choices, the points each awarded, the speed picks and the ordered launch edits. A timeout has no pick. Timing adjustments remain in the score report’s habits. The Monday work answer is excluded.
 2. `playerEvidence` in [evidence.js](../prototype/evidence.js) builds a fresh versioned snapshot for each deck. Each candidate points to two distinct rounds, including patterns where a confession or a manager’s note meets a later decision. The opening exchange and its branch provide a fallback when the timers expire. The same snapshot powers the second card, PNG and explanation.
