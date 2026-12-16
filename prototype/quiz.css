@@ -1772,6 +1772,15 @@ div.chat {
 .intro-github .gh-error:empty {
   display: none;
 }
+.agent-link {
+  text-decoration: none;
+  text-align: center;
+  border: 2px solid var(--ink);
+}
+.agent-link:hover,
+.agent-link:focus-visible {
+  background: var(--lime);
+}
 @media (max-width: 360px) {
   .jobs li {
     grid-template-columns: 96px 1fr;
@@ -1782,7 +1791,7 @@ div.chat {
     font-size: 15px;
   }
 }
-@media (max-height: 760px) {
+@media (max-height: 800px) {
   #scene.intro {
     padding-top: 12px;
   }
@@ -1826,6 +1835,26 @@ div.chat {
   }
   #scene.intro .action {
     min-height: 50px;
+  }
+}
+@media (max-height: 660px) and (max-width: 760px) {
+  #stage:has(.intro) #track:empty {
+    display: none;
+  }
+  #scene.intro h2.big {
+    font-size: 30px;
+  }
+  #scene.intro .jobs {
+    margin-top: 8px;
+    gap: 3px;
+  }
+  #scene.intro form {
+    padding-top: 8px;
+    gap: 6px;
+  }
+  #scene.intro .action {
+    min-height: 46px;
+    padding-block: 9px;
   }
 }
 /* Monday, 8:58: what you actually do. */

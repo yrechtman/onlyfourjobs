@@ -1132,6 +1132,8 @@ const game = (() => {
     ids,
     questions,
     finals,
+    laptops,
+    email,
     total,
     day,
     current,

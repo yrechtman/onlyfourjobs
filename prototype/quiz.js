@@ -674,7 +674,7 @@
     pitch.append(
       "Play through launch week to find yours. From ",
     );
-    credit(pitch, "the post", links.post);
+    credit(pitch, "the world-historic post", links.post);
     pitch.append(" by ");
     credit(pitch, "@yrechtman", links.x);
     pitch.append(".");
@@ -685,7 +685,8 @@
       const title = add(box, "div", "bonus-title",
         unified
           ? "Bring receipts "
-          : xEnabled ? "Add a secret bonus " : "Add your GitHub for a secret bonus ");
+          : (xEnabled ? "Add your GitHub and X" : "Add your GitHub") +
+            " for best results on your truest self ");
       add(title, "span", "", "optional");
       const fields = add(box, "div", xEnabled ? "profile-fields" : "");
       function account(id, name, placeholder) {
@@ -696,7 +697,6 @@
         input.placeholder = placeholder;
         input.autocomplete = "off";
         input.setAttribute("autocapitalize", "none");
-        input.setAttribute("aria-describedby", "profile-note");
         input.spellcheck = false;
         input.maxLength = 120;
         return input;
@@ -728,13 +728,14 @@
       }
       error = add(box, "p", "gh-error");
       error.setAttribute("role", "alert");
-      add(box, "small", "", xEnabled
-        ? "Add either or both. On Start, AI reads up to 25 public X posts including replies and public GitHub commit, PR and issue titles, timing and activity counts."
-        : "No sign-in. AI reads public commit, PR and issue titles, timing and activity counts."
-      ).id = "profile-note";
     }
     const go = add(form, "button", "action dark", "Start →");
     go.type = "submit";
+    // Hosted only: agent mode runs on the server.
+    if (asks) {
+      const skip = add(form, "a", "action agent-link", "Let your AI agent take it →");
+      skip.href = "/agent";
+    }
     form.onsubmit = (e) => {
       e.preventDefault();
       if (!opening) return;
@@ -1006,7 +1007,9 @@
         dialog,
         "p",
         "guide",
-        "These links stay off your share card. This is a guess from a public sample.",
+        bonus.citations.length
+          ? "These links stay off your share card. This is a guess from a public sample."
+          : "Saved on this device. Source links and titles were left out for privacy.",
       );
       dialog.onclose = () => dialog.remove();
       dialog.showModal();

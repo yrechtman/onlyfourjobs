@@ -185,7 +185,7 @@ function quizPage(posters, faces, track = false, web = false, matches = null) {
     "game.js",
     "results.js",
     ...(track ? ["telemetry.js"] : []),
-    ...(web ? ["github.js"] : []),
+    ...(web ? ["stash.js", "github.js"] : []),
     ...(xPilot ? ["x.js"] : []),
     ...(unified ? ["profile.js"] : []),
     "quiz.js",

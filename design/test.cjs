@@ -1238,6 +1238,97 @@ test("A missing handle, a failed lookup and a quiet profile stay distinct", asyn
   assert.equal(profile.state, null);
 });
 
+class FakeStorage {
+  constructor() {
+    this.map = new Map();
+  }
+  get length() {
+    return this.map.size;
+  }
+  key(i) {
+    return [...this.map.keys()][i] ?? null;
+  }
+  getItem(k) {
+    return this.map.has(k) ? this.map.get(k) : null;
+  }
+  setItem(k, v) {
+    this.map.set(k, String(v));
+  }
+  removeItem(k) {
+    this.map.delete(k);
+  }
+}
+const stash = require("../prototype/stash.js");
+function withStorage(t, store = new FakeStorage()) {
+  globalThis.localStorage = store;
+  t.after(() => delete globalThis.localStorage);
+  return store;
+}
+
+test("Saved reads stay on the device under a hashed key and expire", (t) => {
+  assert.equal(stash.get("gh1", "octo"), null);
+  stash.set("gh1", "octo", { id: "sre" }, 1000);
+  const store = withStorage(t);
+  stash.set("gh1", "Octo", { id: "sre" }, 1000, 0);
+  assert.deepEqual(stash.get("gh1", "octo", 999), { id: "sre" });
+  assert.equal(stash.get("x1", "octo", 999), null);
+  assert.doesNotMatch([...store.map.keys()].join(), /octo/i);
+  assert.equal(stash.get("gh1", "octo", 1000), null);
+  assert.equal(store.length, 0);
+  // Writing prunes expired entries and leaves other sites' keys alone.
+  store.setItem("other", "keep");
+  stash.set("gh1", "old", { id: "hot" }, 10, 0);
+  store.setItem("ofj:gh1:broken", "{");
+  stash.set("x1", "new", { id: "slop" }, 1000, 50);
+  assert.deepEqual([...store.map.keys()].length, 2);
+  assert.equal(store.getItem("other"), "keep");
+  store.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  stash.set("gh1", "full", { id: "sre" }, 1000);
+});
+
+test("A replayed GitHub lookup reuses a saved read but never a failure", async (t) => {
+  const localStorage = withStorage(t);
+  let calls = 0,
+    answer = {
+      id: "sre", state: "read",
+      citations: [{ title: "Change login flow", url: "https://github.com/octo/demo/issues/1" }],
+    };
+  const load = async () => {
+    calls++;
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+  const profile = github.create(() => {}, load, stash);
+  await profile.start("octo");
+  assert.equal(profile.receipt.citations.length, 1);
+  assert.doesNotMatch([...localStorage.map.values()].join(), /octo|Change login flow|github\.com/i);
+  profile.reset();
+  await profile.start("OCTO");
+  assert.deepEqual(profile.receipt.citations, []);
+  stash.remove(profile.receipt);
+  assert.equal(stash.get("gh1", "octo"), null);
+  assert.equal(calls, 1);
+  assert.equal(profile.receipt.id, "sre");
+  assert.equal(profile.state, "read");
+  answer = Object.assign(new Error("GitHub is unavailable."), {
+    state: "failed",
+  });
+  await profile.start("ghost");
+  await profile.start("ghost");
+  assert.equal(calls, 3);
+  assert.equal(profile.state, "failed");
+  // Counts-only results keep for an hour, in case the model was only briefly down.
+  answer = { id: "smooth", state: "counts" };
+  await profile.start("quiet");
+  const [key] = [...localStorage.map.keys()].filter((k) =>
+    JSON.parse(localStorage.getItem(k)).value.state === "counts",
+  );
+  const { until } = JSON.parse(localStorage.getItem(key));
+  assert.ok(until - Date.now() <= 36e5 && until - Date.now() > 35e5);
+});
+
 test("Edits and replay discard late GitHub replies even if the fetch ignores abort", async (t) => {
   const pending = [];
   t.mock.method(
@@ -1247,7 +1338,8 @@ test("Edits and replay discard late GitHub replies even if the fetch ignores abo
       new Promise((resolve) => pending.push({ resolve, signal: opts.signal })),
   );
   const calls = [];
-  const profile = github.create((jump) => calls.push(jump), github.lookup);
+  withStorage(t);
+  const profile = github.create((jump) => calls.push(jump), github.lookup, stash);
   const old = profile.start("old", true);
   const current = profile.start("new", true);
   assert.ok(pending[0].signal.aborted);
@@ -1257,12 +1349,14 @@ test("Edits and replay discard late GitHub replies even if the fetch ignores abo
   await old;
   assert.equal(profile.receipt.id, "smooth");
   assert.equal(profile.label, "@new");
+  assert.equal(stash.get("gh1", "old"), null);
   assert.deepEqual(calls, [false, false, true]);
   const late = profile.start("late", true);
   profile.reset();
   assert.ok(pending[2].signal.aborted);
   pending[2].resolve(Response.json(activity("PushEvent")));
   await late;
+  assert.equal(stash.get("gh1", "late"), null);
   assert.equal(profile.receipt, null);
   assert.equal(profile.hasName, false);
 });
@@ -1383,10 +1477,11 @@ test("The intro explains the premise, credits the post and offers GitHub", async
     $("#scene.intro h2").textContent,
     "There will only be four jobs.",
   );
-  assert.match(
-    $(".intro-github small").textContent,
-    /AI reads .*public (GitHub )?commit, PR and issue titles/,
+  assert.equal(
+    $(".intro-github .bonus-title").textContent,
+    "Add your GitHub for best results on your truest self optional",
   );
+  assert.equal($(".intro-github small"), null);
   assert.deepEqual(
     $$(".jobs b").map((b) => b.textContent),
     ["Slop Cannon", "SRE", "Adult", "Hot Person"],
@@ -1525,6 +1620,7 @@ test("If the AI is unavailable the results are the regular ones", async () => {
 
 test("The offline file never asks what you do", () => {
   const { $ } = quiz(true, "dist/quiz.html", { keepIntro: true });
+  assert.equal($(".agent-link"), null);
   $("#scene.intro form").onsubmit({ preventDefault() {} });
   assert.ok($("#scene.chat"));
 });
@@ -1533,6 +1629,9 @@ test("Skipping GitHub on the intro starts Monday with the usual link", () => {
   const { $, start, answerWork } = quiz(true, "dist/web/index.html", {
     keepIntro: true,
   });
+  const link = $("#scene.intro a.action.agent-link");
+  assert.equal(link.getAttribute("href"), "/agent");
+  assert.equal(link.textContent, "Let your AI agent take it →");
   start();
   answerWork();
   assert.ok($("#scene.chat"));
@@ -1578,6 +1677,59 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   assert.equal($$(".dots button").length, 5);
   $('[aria-label="Previous card"]').click();
   assert.match($(".card").alt, /5 of 5/);
+});
+
+test("A repeated X lookup on the same device reuses the saved read", async () => {
+  const requests = [];
+  const result = {
+    mode: "ai",
+    line: "You make the demo before lunch.",
+    evidence: "Quick prototypes",
+    examples: [
+      { post: 1, observation: "You tested a new checkout with buyers." },
+      { post: 3, observation: "You made a mockup to settle a debate." },
+    ],
+    total: 8,
+    replies: 1,
+    threads: 1,
+    quotes: 0,
+    points: { slop: 5, sre: 1, hot: 1, adult: 0 },
+    id: "slop",
+  };
+  const localStorage = new FakeStorage();
+  const fetch = async (url, opts) => {
+    if (url !== "/api/x") return githubFetch(url);
+    requests.push(JSON.parse(opts.body));
+    return Response.json(result);
+  };
+  const { $, click, tick } = quiz(true, "dist/web/index.html", {
+    xPilot: true,
+    fetch,
+    localStorage,
+  });
+  for (let i = 0; i < 20; i++) click(0);
+  tick(25000);
+  click(0);
+  click(0);
+  const lookup = async (handle) => {
+    $(".x-link").click();
+    $("#x-user").value = handle;
+    await $(".x-dialog form").onsubmit({ preventDefault() {} });
+  };
+  await lookup("@example");
+  assert.match($(".card").alt, /X says Slop Cannon/);
+  assert.doesNotMatch([...localStorage.map.keys()].join(), /example/i);
+  await lookup("https://x.com/Example");
+  assert.equal(requests.length, 1);
+  assert.match($(".card").alt, /X says Slop Cannon/);
+  $(".x-link").click();
+  $(".x-dialog .gh-clear").click();
+  assert.doesNotMatch($(".card").alt, /X says/);
+  assert.equal(localStorage.length, 0);
+  await lookup("@example");
+  assert.equal(requests.length, 2);
+  await lookup("@someoneelse");
+  assert.equal(requests.length, 3);
 });
 
 test("X requires a deliberate lookup, keeps both optional cards and clears on replay", async () => {
@@ -1712,7 +1864,7 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
       return new Promise((resolve) => { reply = resolve; });
     },
   });
-  assert.match($("#profile-note").textContent, /25 public X posts including replies/);
+  assert.match($(".bonus-title").textContent, /^Add your GitHub and X for best results on your truest self/);
   $("#intro-x").value = "x.com/example/status/12";
   start("octocat");
   assert.match($(".gh-error").textContent, /X handle/);
@@ -1937,4 +2089,44 @@ test("Slow receipts wait four seconds, then a late answer updates the result onc
   // Replay clears the receipts and the note.
   q.$$("#note button").at(-1).click();
   assert.equal(q.$(".moved"), null);
+});
+
+test("X never saves an unavailable, rejected or canceled read", async () => {
+  const localStorage = new FakeStorage();
+  let calls = 0, respond;
+  const { read } = vm.runInNewContext(
+    fs.readFileSync("prototype/stash.js", "utf8") + "\n" +
+    fs.readFileSync("prototype/x.js", "utf8") + "\nxCompare",
+    {
+      localStorage, window: { crypto }, setTimeout, clearTimeout,
+      fetch() {
+        calls++;
+        return new Promise((resolve) => { respond = (data) => resolve(Response.json(data)); });
+      },
+    },
+  );
+  const good = {
+    mode: "ai", version: 2, total: 25, id: "adult", line: "You check the cost.",
+    examples: [
+      {post: 1, observation: "You ask who pays."},
+      {post: 4, observation: "You check whether the dates work."},
+    ],
+  };
+  for (const data of [
+    { mode: "unavailable", total: 25, id: null },
+    { mode: "unclear", reason: "copy", total: 25, id: null },
+    good,
+  ]) {
+    const controller = new AbortController();
+    const pending = read("test", controller);
+    if (data === good) controller.abort();
+    respond(data);
+    await pending;
+    assert.equal(localStorage.length, 0);
+  }
+  const retry = read("test", new AbortController());
+  respond(good);
+  await retry;
+  assert.equal((await read("TEST", new AbortController())).data.id, "adult");
+  assert.equal(calls, 4);
 });
