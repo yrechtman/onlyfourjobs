@@ -11,7 +11,7 @@ window.startQuizStats = function (answers, signals) {
     started = Date.now();
     finished = last = null;
     state = {
-      v: 2,
+      v: 3,
       id: crypto.randomUUID(),
       seen: false,
       saved: 0,
@@ -100,7 +100,7 @@ window.startQuizStats = function (answers, signals) {
     },
     card(kind, page) {
       // The optional GitHub comparison stays outside quiz analytics.
-      if (page >= 4) return;
+      if (page >= 5) return;
       state[kind] |= 1 << page;
       clearTimeout(queued);
       queued = setTimeout(send, 200);

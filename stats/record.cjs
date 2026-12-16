@@ -8,15 +8,15 @@ const uuid =
 function snapshot(s) {
   if (
     !s ||
-    s.v !== 2 ||
+    s.v !== 3 ||
     typeof s.id !== "string" ||
     !uuid.test(s.id) ||
     !int(s.seq, 1000000) ||
     !int(s.seconds, 86400) ||
     !int(s.undos, 999) ||
     !int(s.nudges, 999) ||
-    !int(s.saved, 15) ||
-    !int(s.shared, 15) ||
+    !int(s.saved, 31) ||
+    !int(s.shared, 31) ||
     !int(s.median, 86400000) ||
     ![s.seen, s.replay, s.fault].every((b) => typeof b === "boolean") ||
     !Array.isArray(s.path) ||

@@ -308,9 +308,34 @@ test("Every pop-culture match is reachable and fits its own shape", () => {
     "Miranda Hobbes",
   ])
     assert.ok(names.has(name), name);
-  // Results carry the closest shape. A flat Smooth player gets Michael Bluth.
-  assert.equal(game.result(balanced).comp.name, "Michael Bluth");
+  // Results carry the closest shape in their own type. Smooth gets a Smooth character.
+  assert.equal(game.result(balanced).comp.type, "smooth");
   for (const id of game.ids) assert.ok(game.result(consistent(id)).comp.why);
+});
+test("Every match type has a cluster, and every photo has a placed face", () => {
+  const { slug } = require("./match.cjs");
+  const focus = require("./art/comps/focus.json");
+  const types = new Set(game.comps.map((c) => c.type));
+  assert.equal(types.size, 13);
+  for (const type of types) assert.ok(game.typeName(type), type);
+  for (const c of game.comps) {
+    const file = "design/art/comps/" + slug(c.name) + ".jpg";
+    if (!fs.existsSync(file)) continue;
+    const [x, y, size] = focus[slug(c.name)];
+    for (const v of [x, y, size]) assert.ok(v > 0 && v < 1, c.name);
+  }
+  // Sex and the City: one woman per job.
+  const lead = (name) =>
+    game.comps.find((c) => c.name === name).type.split("/")[0];
+  assert.deepEqual(
+    [
+      "Samantha Jones",
+      "Carrie Bradshaw",
+      "Miranda Hobbes",
+      "Charlotte York",
+    ].map(lead),
+    ["hot", "slop", "sre", "adult"],
+  );
 });
 test("How you play adds a hidden point or two", () => {
   const a = consistent("hot");
@@ -615,7 +640,7 @@ test("All five results play through speed, launch, coverage, four PNGs, back and
       $(".actions a").href.split(",")[1],
       fs.readFileSync("dist/jobs/" + file + ".png", "base64"),
     );
-    for (const suffix of ["", "-read", "-split", "-blind-spot"]) {
+    for (const suffix of ["", "-read", "-split", "-match", "-blind-spot"]) {
       assert.equal(
         $(".actions a").download,
         "onlyfourjobs-" + file + suffix + ".png",
@@ -682,14 +707,21 @@ test("Hosted mobile quiz starts within 250 KiB of HTML and fonts, with no portra
   assert.doesNotMatch(html, /data:(image|font)\/[^;]+;base64,/);
   const assets = [...new Set(html.match(/assets\/[\w-]+\.(webp|woff2|png)/g))];
   assert.equal(assets.filter((f) => f.endsWith(".woff2")).length, 5);
-  assert.equal(assets.filter((f) => f.endsWith(".png")).length, 5);
+  // Five job posters plus one pre-rendered match card per character.
+  const matches = assets.filter((f) => f.startsWith("assets/match-"));
+  assert.equal(matches.length, game.comps.length);
+  assert.equal(
+    assets.filter((f) => f.endsWith(".png") && !f.startsWith("assets/match-"))
+      .length,
+    5,
+  );
   assert.equal(assets.filter((f) => f.endsWith(".webp")).length, 10);
   let bytes = require("node:zlib").gzipSync(html).length;
   for (const url of assets) {
     const data = fs.readFileSync("dist/web/" + url);
     assert.match(url, /-[a-f0-9]{12}\./);
     if (url.endsWith(".woff2")) bytes += data.length;
-    if (url.endsWith(".png")) {
+    if (url.endsWith(".png") && !url.startsWith("assets/match-")) {
       const original = url
         .slice("assets/".length)
         .replace(/-[a-f0-9]{12}\.png$/, ".png");

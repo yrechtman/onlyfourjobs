@@ -561,7 +561,7 @@ function smoothPortrait() {
     "</g>"
   );
 }
-function press(i, variant = "hot-person", art = null) {
+function press(i, variant = "hot-person", art = null, total = 4) {
   const night = i === 0 && variant === "signal";
   const smooth = variant === "smooth";
   const job = smooth
@@ -578,7 +578,7 @@ function press(i, variant = "hot-person", art = null) {
     t(s, "poster", x, y, size, color, "left", -size * 0.022, w, true);
   let s =
     t("ONLY FOUR JOBS", "heavy", 49, 80, 43, fg, "left", -2) +
-    t("0" + (i + 1) + " / 04", "heavy", 1030, 80, 41, fg, "right", -2) +
+    t("0" + (i + 1) + " / 0" + total, "heavy", 1030, 80, 41, fg, "right", -2) +
     rect(47, 108, 986, 6, fg);
   if (i === 0) {
     s +=

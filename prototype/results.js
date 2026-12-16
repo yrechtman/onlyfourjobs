@@ -1,3 +1,5 @@
+// Pre-rendered pop-culture match cards, keyed by character. Hosted builds only.
+const matchCards = /*MATCHES*/ null;
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 function renderCard(report, posters, index, bonus) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment } =
@@ -7,10 +9,15 @@ function renderCard(report, posters, index, bonus) {
     const poster = posters[role.title];
     return { url: poster.url, alt: role.title + ". " + poster.caption };
   }
+  if (index === 3 && matchCards?.[report.comp.name]) {
+    const { url, alt } = matchCards[report.comp.name];
+    return { url, alt };
+  }
   const names = [
     "The type",
     "The read",
     "The split",
+    "The match",
     "The blind spot",
     "The receipts",
   ];
@@ -44,7 +51,7 @@ function renderCard(report, posters, index, bonus) {
     rect(0, 0, 1080, 1350, bg);
     text("ONLY FOUR JOBS", 48, 80, 43);
     text(
-      i === 4 ? "BONUS" : "0" + (i + 1) + " / 04",
+      i === 5 ? "BONUS" : "0" + (i + 1) + " / 05",
       1032,
       80,
       41,
@@ -93,8 +100,8 @@ function renderCard(report, posters, index, bonus) {
   function capture(alt) {
     return { url: canvas.toDataURL("image/png"), alt };
   }
-  const comparison = index === 4 && bonus?.points;
-  if (index === 4 && !comparison) {
+  const comparison = index === 5 && bonus?.points;
+  if (index === 5 && !comparison) {
     const peer = game.roles[bonus.id] || {
       title: "In stealth",
       color: "#deddd5",
@@ -105,7 +112,7 @@ function renderCard(report, posters, index, bonus) {
       : bonus.id === id
         ? "GitHub agrees."
         : "GitHub disagrees.";
-    frame("#141412", "#f8f7ef", 4, verdict);
+    frame("#141412", "#f8f7ef", 5, verdict);
     if (bonus.id === id) {
       rect(48, 230, 984, 335, role.color);
       text("YOU BOTH SAY", 84, 302, 39, "800 Inter", role.ink);
@@ -186,7 +193,7 @@ function renderCard(report, posters, index, bonus) {
       frame(
         "#141412",
         "#f8f7ef",
-        4,
+        5,
         bonus.id === id ? "GitHub agrees." : "GitHub disagrees.",
       );
       text(
@@ -411,7 +418,18 @@ function renderCard(report, posters, index, bonus) {
         mix,
     );
   }
-  frame(role.color, role.ink, 3, role.title);
+  if (index === 3) {
+    // Without the pre-rendered art (the offline file), name the match in type.
+    const { comp } = report;
+    frame("#f8f7ef", "#131311", 3, "Your match");
+    block(comp.name.toUpperCase(), 240, 420, 170, true);
+    text(comp.from, 48, 760, 48, "800 Inter", "#77756f");
+    block(comp.why, 800, 200, 56);
+    return capture(
+      "Your match: " + comp.name + ", " + comp.from + ". " + comp.why,
+    );
+  }
+  frame(role.color, role.ink, 4, role.title);
   block(blind.toUpperCase(), 230, 505, 166, true);
   c.fillStyle = ink;
   c.beginPath();

@@ -9,7 +9,7 @@ const game = require("../prototype/game.js");
 const payload = () => ({
   id: crypto.randomUUID(),
   seq: 1,
-  v: 2,
+  v: 3,
   seconds: 0,
   undos: 0,
   nudges: 0,
@@ -46,11 +46,11 @@ test("Only possible choices, durations and launch counts reach SQL", () => {
   const s = complete();
   assert.ok(snapshot(s));
   for (const patch of [
-    { v: 1 },
+    { v: 2 },
     { seconds: -1 },
     { median: Infinity },
     { id: "x" },
-    { shared: 16 },
+    { shared: 32 },
     { path: [] },
     { path: ["hello"] },
     { path: [["hot"]] },
@@ -147,8 +147,8 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
   }
   stats.reveal();
   stats.card("saved", 1);
-  stats.card("saved", 4);
-  stats.card("shared", 4);
+  stats.card("saved", 5);
+  stats.card("shared", 5);
   events.pagehide();
   stats.replay();
   answers.length = 0;

@@ -621,26 +621,33 @@ const game = (() => {
     [
       "Samantha Jones",
       "Sex and the City",
-      [10, 7, 1, 2],
+      [10, 7, 1, 3],
       "Closes the deal before anyone drafts the pitch.",
     ],
     [
-      "Carrie Bradshaw",
-      "Sex and the City",
-      [7, 10, 1, 1],
-      "Finds out what she thinks by writing it on deadline.",
+      "Han Solo",
+      "Star Wars",
+      [10, 8, 4, 1],
+      "Never tell him the odds. He’s already talking.",
     ],
     [
-      "Charlotte York",
-      "Sex and the City",
-      [9, 1, 6, 6],
-      "Remembers everyone’s birthday and plans the party.",
+      "Sterling Archer",
+      "Archer",
+      [10, 8, 2, 0],
+      "Danger zone. Also, the client loves him.",
+    ],
+    ["Eames", "Inception", [10, 6, 3, 3], "Becomes whoever the room needs."],
+    [
+      "Dee Reynolds",
+      "Always Sunny",
+      [9, 7, 0, 2],
+      "Wants the spotlight. Will improvise to get it.",
     ],
     [
-      "Miranda Hobbes",
-      "Sex and the City",
-      [2, 2, 8, 10],
-      "Reads the contract. Wins the argument.",
+      "Bill Simmons",
+      "The Ringer",
+      [10, 7, 2, 4],
+      "Built a media company on taste, hustle and the mailbag.",
     ],
     [
       "Dennis Reynolds",
@@ -649,40 +656,22 @@ const game = (() => {
       "Has a system for everything. It’s called the D.E.N.N.I.S. System.",
     ],
     [
-      "Charlie Kelly",
-      "Always Sunny",
-      [2, 10, 6, 0],
-      "Wildcard ideas by day. Charlie work by night.",
+      "Rusty Ryan",
+      "Ocean’s Eleven",
+      [10, 4, 7, 3],
+      "Always eating. Always knows who’s on the crew.",
     ],
     [
-      "Liz Lemon",
-      "30 Rock",
-      [3, 7, 3, 10],
-      "Keeps the show on the air, one cut at a time.",
+      "Lana Kane",
+      "Archer",
+      [10, 2, 8, 4],
+      "The only competent agent in the building.",
     ],
     [
-      "Gob Bluth",
-      "Arrested Development",
-      [4, 10, 0, 0],
-      "Every launch is an illusion. Some of them even work.",
-    ],
-    [
-      "Michael Bluth",
-      "Arrested Development",
-      [8, 8, 8, 8],
-      "Holds the whole family business together. Every job is his job.",
-    ],
-    [
-      "Peter Sullivan",
-      "Margin Call",
-      [1, 2, 10, 7],
-      "Ran the numbers nobody checked. Found the hole.",
-    ],
-    [
-      "Cobb",
-      "Inception",
-      [3, 9, 2, 7],
-      "Improvises inside a plan only he understands.",
+      "Carmela Soprano",
+      "The Sopranos",
+      [10, 1, 6, 5],
+      "Runs the house, the dinner and the guilt trip.",
     ],
     [
       "Danny Ocean",
@@ -691,10 +680,142 @@ const game = (() => {
       "Charms the room. Already knows how it ends.",
     ],
     [
+      "Aragorn",
+      "Lord of the Rings",
+      [10, 2, 5, 8],
+      "Leads from the front. Waits until it matters.",
+    ],
+    [
+      "Leia",
+      "Star Wars",
+      [10, 4, 3, 9],
+      "Gives the orders, takes the shot, runs the rescue.",
+    ],
+    [
+      "Lando Calrissian",
+      "Star Wars",
+      [10, 4, 2, 6],
+      "Smooth enough to run a city in the clouds.",
+    ],
+    [
+      "Superman",
+      "Justice League",
+      [10, 1, 4, 7],
+      "Strongest person in the room. Nicest one too.",
+    ],
+    [
+      "Carrie Bradshaw",
+      "Sex and the City",
+      [7, 10, 1, 1],
+      "Finds out what she thinks by writing it on deadline.",
+    ],
+    [
+      "Tracy Jordan",
+      "30 Rock",
+      [8, 10, 0, 0],
+      "All gut, all charm, zero plan.",
+    ],
+    [
+      "The Flash",
+      "Justice League",
+      [7, 10, 2, 1],
+      "Fastest man alive. Still late, still joking.",
+    ],
+    [
+      "Christopher Moltisanti",
+      "The Sopranos",
+      [6, 10, 0, 2],
+      "Has a screenplay and a job to do. Picks the screenplay.",
+    ],
+    [
+      "Pam Poovey",
+      "Archer",
+      [6, 10, 3, 0],
+      "Says the quiet part loud, then wins the bar fight.",
+    ],
+    [
+      "Gob Bluth",
+      "Arrested Development",
+      [5, 10, 0, 0],
+      "Every launch is an illusion. Some of them even work.",
+    ],
+    [
+      "Chris Ryan",
+      "The Ringer",
+      [7, 10, 3, 2],
+      "Has the take and the playlist ready before the show starts.",
+    ],
+    [
+      "Charlie Kelly",
+      "Always Sunny",
+      [2, 10, 6, 0],
+      "Wildcard ideas by day. Charlie work by night.",
+    ],
+    [
+      "Ariadne",
+      "Inception",
+      [3, 10, 8, 3],
+      "Builds the maze, then asks the question that breaks it.",
+    ],
+    [
+      "Krieger",
+      "Archer",
+      [0, 10, 7, 1],
+      "Built it in the lab. Don’t ask what else is in the lab.",
+    ],
+    [
+      "Cobb",
+      "Inception",
+      [3, 10, 2, 7],
+      "Improvises inside a plan only he understands.",
+    ],
+    [
+      "Frank Reynolds",
+      "Always Sunny",
+      [3, 10, 1, 6],
+      "Bankrolls every bad idea and somehow comes out ahead.",
+    ],
+    [
+      "Hawkgirl",
+      "Justice League",
+      [4, 10, 2, 7],
+      "Swings first. Asks the right question second.",
+    ],
+    [
+      "Tobias Fünke",
+      "Arrested Development",
+      [5, 10, 0, 6],
+      "Tries every career at once. Commits to all of them.",
+    ],
+    [
       "Basher Tarr",
       "Ocean’s Eleven",
       [2, 7, 10, 1],
       "Said the job needed a pinch. Built the pinch.",
+    ],
+    [
+      "Chewbacca",
+      "Star Wars",
+      [3, 7, 10, 2],
+      "Fixes the hyperdrive with a wrench and a roar.",
+    ],
+    [
+      "R2-D2",
+      "Star Wars",
+      [2, 8, 10, 3],
+      "Hacks the door and fixes the ship. Says nothing you understand.",
+    ],
+    [
+      "Green Lantern",
+      "Justice League",
+      [3, 6, 10, 5],
+      "Builds whatever the moment needs, out of light.",
+    ],
+    [
+      "Mac",
+      "Always Sunny",
+      [4, 7, 10, 1],
+      "Self-appointed head of security. Has a protocol.",
     ],
     [
       "Samwise Gamgee",
@@ -703,30 +824,215 @@ const game = (() => {
       "Can’t carry it for you, but can carry you.",
     ],
     [
+      "Kenneth Parcell",
+      "30 Rock",
+      [8, 2, 10, 3],
+      "Knows where everything is and everyone’s name.",
+    ],
+    [
+      "C-3PO",
+      "Star Wars",
+      [7, 1, 10, 2],
+      "Fluent in six million forms of communication. Worried in all of them.",
+    ],
+    [
+      "Mallory Rubin",
+      "The Ringer",
+      [8, 3, 10, 4],
+      "Knows every detail of every universe and makes you care.",
+    ],
+    [
+      "Cyril Figgis",
+      "Archer",
+      [6, 2, 10, 3],
+      "Keeps the books. Wants to be liked. Gets the books right.",
+    ],
+    [
+      "Miranda Hobbes",
+      "Sex and the City",
+      [2, 2, 10, 8],
+      "Reads the contract. Wins the argument.",
+    ],
+    [
+      "Arthur",
+      "Inception",
+      [1, 3, 10, 6],
+      "Did the research. Brought the backup plan for the backup plan.",
+    ],
+    [
+      "Peter Sullivan",
+      "Margin Call",
+      [1, 2, 10, 7],
+      "Ran the numbers nobody checked. Found the hole.",
+    ],
+    [
+      "Batman",
+      "Justice League",
+      [2, 3, 10, 9],
+      "Has a contingency plan for everyone on the team.",
+    ],
+    [
+      "Martian Manhunter",
+      "Justice League",
+      [4, 1, 10, 7],
+      "Watches over everyone. Rarely misses a thing.",
+    ],
+    [
+      "Silvio Dante",
+      "The Sopranos",
+      [3, 2, 10, 5],
+      "Runs the club and the numbers. Fixes his hair. Fixes the problem.",
+    ],
+    [
+      "Liz Lemon",
+      "30 Rock",
+      [3, 7, 3, 10],
+      "Keeps the show on the air, one cut at a time.",
+    ],
+    [
+      "Tony Soprano",
+      "The Sopranos",
+      [6, 8, 2, 10],
+      "Runs the family business. Makes the call nobody else will.",
+    ],
+    [
+      "John Tuld",
+      "Margin Call",
+      [4, 7, 1, 10],
+      "Be first, be smarter, or cheat. He goes first.",
+    ],
+    [
+      "Andy Greenwald",
+      "The Ringer",
+      [4, 6, 3, 10],
+      "Reviews the whole season, then tells you exactly what to cut.",
+    ],
+    [
+      "Charlotte York",
+      "Sex and the City",
+      [8, 1, 4, 10],
+      "Has the plan, the manners and the right thing to say.",
+    ],
+    [
       "Gandalf",
       "Lord of the Rings",
       [7, 2, 3, 10],
       "Arrives precisely when he means to. Says the hard thing.",
     ],
-  ].map(([name, from, shape, why]) => ({
-    name,
-    from,
-    why,
-    shape: Object.fromEntries(ids.map((id, i) => [id, shape[i]])),
-  }));
+    [
+      "Jack Donaghy",
+      "30 Rock",
+      [8, 4, 1, 10],
+      "Mentors everyone, whether they asked or not.",
+    ],
+    [
+      "Lucille Bluth",
+      "Arrested Development",
+      [6, 1, 2, 10],
+      "Judges everyone. Is usually right.",
+    ],
+    [
+      "Malory Archer",
+      "Archer",
+      [7, 3, 1, 10],
+      "Runs the agency. Disapproves of you, specifically.",
+    ],
+    ["Yoda", "Star Wars", [6, 2, 5, 10], "Small. Old. Right about everything."],
+    [
+      "Obi-Wan Kenobi",
+      "Star Wars",
+      [7, 3, 4, 10],
+      "Trains the next one. Knows when to step aside.",
+    ],
+    [
+      "Dr. Melfi",
+      "The Sopranos",
+      [7, 1, 4, 10],
+      "Hears everything. Says the one thing you needed.",
+    ],
+    [
+      "Sam Rogers",
+      "Margin Call",
+      [2, 1, 7, 10],
+      "Hates the trade. Makes it anyway. Protects his people.",
+    ],
+    [
+      "Frodo Baggins",
+      "Lord of the Rings",
+      [5, 2, 6, 10],
+      "Takes the job nobody wants and finishes it.",
+    ],
+    [
+      "Darth Vader",
+      "Star Wars",
+      [1, 3, 8, 10],
+      "Runs a tight ship. Very tight.",
+    ],
+    [
+      "Craig Horlbeck",
+      "The Ringer",
+      [4, 3, 7, 10],
+      "Runs the board, keeps the show on time and won’t let a bad take slide.",
+    ],
+    [
+      "Michael Bluth",
+      "Arrested Development",
+      [8, 8, 8, 8],
+      "Holds the whole family business together. Every job is his job.",
+    ],
+    [
+      "Wonder Woman",
+      "Justice League",
+      [9, 8, 9, 8],
+      "Warrior, diplomat, engineer, judge. Somehow all at once.",
+    ],
+  ].map(([name, from, shape, why]) => {
+    const c = {
+      name,
+      from,
+      why,
+      shape: Object.fromEntries(ids.map((id, i) => [id, shape[i]])),
+    };
+    c.type = typeOf(c.shape);
+    return c;
+  });
+  // A shape's type is its two strongest jobs, or Smooth when it's nearly flat.
+  function typeOf(shape) {
+    const v = ids.map((id) => shape[id]);
+    if (Math.max(...v) - Math.min(...v) <= 2) return "smooth";
+    const [a, b] = ids.slice().sort((x, y) => shape[y] - shape[x]);
+    return a + "/" + b;
+  }
+  const typeName = (type) =>
+    type === "smooth"
+      ? "Smooth"
+      : blends[type.split("/")[0]][type.split("/")[1]][0];
   // Cosine similarity on the plotted shape. Negative scores plot at zero.
-  function comp(points) {
+  function similar(points, pool = comps) {
     const v = ids.map((id) => Math.max(0, points[id]));
     const norm = (a) => Math.hypot(...a) || 1;
-    let best = comps[0],
-      top = -1;
-    for (const c of comps) {
-      const w = ids.map((id) => c.shape[id]);
-      const sim = v.reduce((n, x, i) => n + x * w[i], 0) / (norm(v) * norm(w));
-      if (sim > top) ((top = sim), (best = c));
-    }
-    return best;
+    return pool
+      .map((c) => {
+        const w = ids.map((id) => c.shape[id]);
+        return [
+          v.reduce((n, x, i) => n + x * w[i], 0) / (norm(v) * norm(w)),
+          c,
+        ];
+      })
+      .sort((a, b) => b[0] - a[0])
+      .map(([, c]) => c);
   }
+  // Your match comes from your own type, so the card shows your cluster.
+  function comp(points, type) {
+    const pool = comps.filter((c) => c.type === type);
+    return similar(points, pool.length ? pool : comps)[0];
+  }
+  // Everyone else in a character's type, closest first.
+  const cluster = (c) =>
+    similar(
+      c.shape,
+      comps.filter((x) => x.type === c.type && x !== c),
+    );
   const smoothSpread = 7,
     smoothFloor = 4;
   function verdict({ order, points }) {
@@ -764,7 +1070,7 @@ const game = (() => {
       core,
       pairing,
       receipts: proof,
-      comp: comp(stats.points),
+      comp: comp(stats.points, smooth ? "smooth" : leader + "/" + runner),
       habits: habits(answers, signals),
     };
   }
@@ -785,6 +1091,8 @@ const game = (() => {
     result,
     comps,
     comp,
+    cluster,
+    typeName,
     smoothSpread,
     smoothFloor,
   };

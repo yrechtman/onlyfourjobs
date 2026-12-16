@@ -48,9 +48,16 @@ function buildWeb(dest, posters, fontFiles, quizPage) {
   const track =
     Boolean(process.env.DATABASE_URL) &&
     (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === "production");
+  // One pre-rendered match card per character. Only the player's is fetched.
+  const matches = {};
+  for (const m of require("./match.cjs").buildMatches())
+    matches[m.name] = {
+      url: asset("match-" + m.slug, "png", m.png),
+      alt: m.alt,
+    };
   fs.writeFileSync(
     path.join(dir, "index.html"),
-    quizPage(webPosters, faces, track, true),
+    quizPage(webPosters, faces, track, true, matches),
   );
   require("./brand.cjs")(dir);
 }
