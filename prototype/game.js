@@ -311,7 +311,7 @@ const game = (() => {
     kind: "chaos",
     prompt: "We’re live. Handle what you can.",
     seconds: 15,
-    every: 0.7,
+    every: 0.8,
   };
   const total = questions.length;
   // Resolve round i from the standings so far. The laptop and the final adapt.
@@ -579,6 +579,75 @@ const game = (() => {
       "Let Priya run the experiment.",
     ],
   };
+  // Card two: who you are, and three things from your week that prove it.
+  const cores = {
+    hot: "People do things because you asked.",
+    slop: "You’d rather show it than explain it.",
+    sre: "You fix it once so nobody fixes it again.",
+    adult: "You’re the call people make before they decide.",
+    smooth: "You can do all four. That’s the problem.",
+  };
+  const pairings = {
+    hot: "Best with an SRE. They make your promises true.",
+    sre: "Best with a Hot Person. They make people care.",
+    slop: "Best with an Adult. They ask why before you ship.",
+    adult: "Best with a Slop Cannon. They ship before you ask why.",
+    smooth: "Best with anyone. Then pick a lane.",
+  };
+  const said = {
+    chat: (t) => "You said “" + t + "”",
+    react: (t) => "You reacted " + t + " to Hacker News",
+    screen: (t) => "Your laptop: " + t,
+    review: (t) => "Your manager: “" + t + "”",
+    final: (t) => "On launch day you picked “" + t + "”",
+  };
+  // Only answers that scored for this job, strongest first.
+  function receipts(answers, id) {
+    const found = [];
+    const { rounds } = replay(answers);
+    answers.forEach((answer, i) => {
+      const q = rounds[i];
+      if (q.kind === "confess") {
+        if (answer && q.role === id)
+          found.push([2, i, "Guilty: “" + q.prompt + "”"]);
+      } else if (q.kind === "speed") {
+        const won = answer
+          .map((x, k) => [x, q.pairs[k]])
+          .filter(([x]) => x === id)
+          .map(([x, pair]) => {
+            const other = Object.keys(pair).find((key) => key !== x);
+            return "“" + pair[x] + "” over “" + pair[other] + "”";
+          });
+        if (won.length)
+          found.push([
+            won.length,
+            i,
+            "Speed round: " + won.slice(0, 2).join(", "),
+          ]);
+      } else if (q.kind === "chaos") {
+        const n = answer.handled[id] || 0;
+        const [verb, noun] = desks[id];
+        if (n)
+          found.push([
+            Math.min(n, 3) + (answer.first === id ? 1 : 0),
+            i,
+            "At launch: " +
+              verb +
+              " " +
+              count(n, noun) +
+              (answer.first === id ? ", first" : ""),
+          ]);
+      } else if (q.kind !== "calendar" && typeof answer === "string") {
+        const { text, weights } = q.choices[answer];
+        if ((weights[id] || 0) > 0 && said[q.kind])
+          found.push([weights[id], i, said[q.kind](text)]);
+      }
+    });
+    return found
+      .sort((a, b) => b[0] - a[0] || a[1] - b[1])
+      .slice(0, 3)
+      .map(([, , line]) => line);
+  }
   const smoothSpread = 7,
     smoothFloor = 4;
   function verdict({ order, points }) {
@@ -599,6 +668,9 @@ const game = (() => {
     const [blind, experiment] = smooth
       ? ["Pick one.", ""]
       : roasts[answers[10]];
+    const core = cores[id],
+      pairing = pairings[id],
+      proof = receipts(answers, leader);
     return {
       ...stats,
       id,
@@ -610,6 +682,9 @@ const game = (() => {
       mix,
       blind,
       experiment,
+      core,
+      pairing,
+      receipts: proof,
       habits: habits(answers, signals),
     };
   }

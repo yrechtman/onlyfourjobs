@@ -7,7 +7,7 @@ function renderCard(report, posters, index) {
     const poster = posters[role.title];
     return { url: poster.url, alt: role.title + ". " + poster.caption };
   }
-  const names = ["The type", "The headline", "The split", "The blind spot"];
+  const names = ["The type", "The read", "The split", "The blind spot"];
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1350;
@@ -53,7 +53,7 @@ function renderCard(report, posters, index) {
       "right",
     );
   }
-  function block(value, y, height, maxSize, display = false) {
+  function block(value, y, height, maxSize, display = false, x = 48, w = 974) {
     const family = display ? "400 Anton" : "800 Inter";
     const words = value.split(" ");
     let lines, step, size;
@@ -64,7 +64,7 @@ function renderCard(report, posters, index) {
       for (const word of words) {
         const current = lines[lines.length - 1];
         const next = current ? current + " " + word : word;
-        if (current && c.measureText(next).width > 974) lines.push(word);
+        if (current && c.measureText(next).width > w) lines.push(word);
         else lines[lines.length - 1] = next;
       }
       step = size * (display ? 1.12 : 1.09);
@@ -72,20 +72,29 @@ function renderCard(report, posters, index) {
     }
     const top =
       y + (height - lines.length * step) / 2 + size * (display ? 0.92 : 0.85);
-    lines.forEach((s, i) => text(s, 48, top + step * i, size, family));
+    lines.forEach((s, i) => text(s, x, top + step * i, size, family));
   }
   function capture(alt) {
     return { url: canvas.toDataURL("image/png"), alt };
   }
   if (index === 1) {
-    // A front page written by the player's week.
-    frame("#f8f7ef", "#131311", 1, "The Launch Wire   /   " + context);
-    rect(48, 232, 984, 22, role.color);
-    block(line.toUpperCase(), 290, 650, 150, true);
-    rect(48, 968, 984, 3);
-    block(sub, 990, 190, 50);
-    rect(48, 1200, 984, 22, role.color);
-    return capture("The Launch Wire. " + line + " " + sub);
+    // Who you are, then the receipts from your own week.
+    const { core, receipts, pairing } = report;
+    frame("#f8f7ef", "#131311", 1, role.title + "   /   The read");
+    rect(48, 228, 984, 500, role.color);
+    ink = role.ink;
+    block(core.toUpperCase(), 262, 432, 132, true, 88, 904);
+    ink = "#131311";
+    text("FROM YOUR WEEK", 48, 800, 32, "800 Inter", "#77756f");
+    receipts.forEach((line, i) => {
+      rect(48, 850 + i * 108, 24, 24, game.roles[report.order[0]].color);
+      block(line, 822 + i * 108, 104, 50, false, 96, 936);
+    });
+    rect(48, 1170, 984, 3);
+    block(pairing, 1180, 70, 40);
+    return capture(
+      role.title + ". " + core + " " + receipts.join(". ") + ". " + pairing,
+    );
   }
   if (index === 2) {
     frame(
