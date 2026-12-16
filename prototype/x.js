@@ -129,7 +129,7 @@ const xCompare = (() => {
       pending = null;
       if (result.data) {
         close();
-        onChange(result.data);
+        onChange(result.data, handle);
       } else {
         error.textContent = result.error;
         submit.disabled = field.disabled = false;

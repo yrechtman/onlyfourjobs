@@ -1660,6 +1660,7 @@ test("Adding, editing and removing GitHub always targets the last card", async (
       /Back to my result/,
     );
   }
+  assert.doesNotMatch($(".card").alt, /@octocat/);
   $("#github-results .github-link").click();
   await submit();
   $("#why").click();
@@ -1668,7 +1669,9 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   $('[aria-label="Previous card"]').click();
   assert.match($(".actions a").download, /-references\.png$/);
   assert.match($(".card").alt, /GitHub says SRE.+You put out the fire/);
-  assert.doesNotMatch($(".card").alt, /octocat|Fix regression/);
+  // The handle heads the player's cards once the read works. Titles never do.
+  assert.match($(".card").alt, /^8 of 9\. @octocat\. /);
+  assert.doesNotMatch($(".card").alt, /Fix regression/);
   assert.equal($("#why").textContent, "Why this result?");
   $("#github-results .github-link").click();
   assert.equal($("#why").textContent, "See evidence");
@@ -1677,6 +1680,7 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   $(".github-edit").click();
   $(".gh-clear").click();
   assert.match($(".card").alt, /1 of 7/);
+  assert.doesNotMatch($(".card").alt, /@octocat/);
   assert.equal($$(".dots button").length, 7);
   $('[aria-label="Previous card"]').click();
   assert.match($(".card").alt, /7 of 7/);
@@ -1792,7 +1796,8 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   reply(Response.json(result));
   await second;
   assert.match($(".card").alt, /9 of 9.+X says Slop Cannon/);
-  assert.doesNotMatch($(".card").alt, /example/);
+  // The handle goes on the player's cards once a read works, never before.
+  assert.match($(".card").alt, /^9 of 9\. @example\. /);
   assert.match($(".actions a").download, /-x\.png$/);
   $("#why").click();
   assert.match($(".breakdown").textContent, /The X read/);
@@ -1810,7 +1815,9 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   assert.match($(".card").alt, /9 of 10/);
   $('[aria-label="Reference check"]').click();
   assert.match($(".card").alt, /Quiz says .+GitHub says SRE.+X says Slop Cannon/);
-  assert.doesNotMatch($(".card").alt, /octocat|example|Fix regression/);
+  // With both reads, the X handle heads the card. GitHub titles never appear.
+  assert.match($(".card").alt, /^8 of 10\. @example\. /);
+  assert.doesNotMatch($(".card").alt, /octocat|Fix regression/);
   $('[aria-label="GitHub comparison"]').click();
   $('[aria-label="Next card"]').click();
   assert.match($(".card").alt, /10 of 10.+X says/);
