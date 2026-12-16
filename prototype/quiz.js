@@ -660,6 +660,11 @@
     }
     const go = add(form, "button", "action dark", "Start →");
     go.type = "submit";
+    // Hosted only: agent mode runs on the server.
+    if (asks) {
+      const skip = add(form, "a", "agent-link", "or skip it. let your agent take it →");
+      skip.href = "/agent";
+    }
     form.onsubmit = (e) => {
       e.preventDefault();
       if (!opening) return;

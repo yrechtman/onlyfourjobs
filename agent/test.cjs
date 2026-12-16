@@ -1,0 +1,273 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const agent = require("./quiz.cjs");
+const game = require("../prototype/game.js");
+const mcp = require("../api/mcp.js");
+const page = require("../api/agent.js");
+
+// A seeded generator so failures reproduce.
+function rng(seed) {
+  return () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+}
+function randomInput(r, lean) {
+  const one = (s) => s[Math.floor(r() * s.length)];
+  const shuffle = (a) => a.map((x) => [r(), x]).sort((p, q) => p[0] - q[0]).map(([, x]) => x);
+  const edits = shuffle([...Array(11)].map((_, i) => i + 1)).slice(0, Math.floor(r() * 12));
+  return {
+    agent: one(agent.agents.map(([k]) => k)),
+    monday: lean?.monday ?? one("abcd"),
+    confessions: [0, 1, 2, 3].map(() => (lean?.guilty ?? r() < 0.5) ? "guilty" : "not_me"),
+    hn_react: one("abcd"),
+    tuesday: one("ab"),
+    calendar_drop: one("abcd"),
+    deal: one("ab"),
+    speed: [...Array(6)].map(() => one("ab")),
+    laptop: shuffle(["a", "b", "c", "d"]),
+    review: one("abcd"),
+    finals: [...Array(6)].map(() => one("ab")),
+    email_edits: edits,
+    hit_send: r() < 0.5,
+  };
+}
+const sample = {
+  agent: "claude-code",
+  monday: "a",
+  confessions: ["guilty", "not_me", "guilty", "not_me"],
+  hn_react: "b",
+  tuesday: "a",
+  calendar_drop: "d",
+  deal: "b",
+  speed: ["a", "a", "a", "b", "a", "a"],
+  laptop: ["c", "a", "b", "d"],
+  review: "d",
+  finals: ["a", "b", "a", "a", "a", "b"],
+  email_edits: [8, 10],
+  hit_send: true,
+};
+function pngSize(buf) {
+  assert.equal(buf.subarray(1, 4).toString(), "PNG");
+  return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
+}
+
+test("Agent answers become the browser's 14 answers and score with game.js", () => {
+  const r = rng(7);
+  for (let n = 0; n < 2000; n++) {
+    const input = randomInput(r);
+    assert.deepEqual(agent.check(input), []);
+    const answers = agent.answersFrom(input);
+    assert.equal(answers.length, game.total);
+    // Every answer is one the quiz could have recorded at that point.
+    answers.forEach((a, i) => {
+      const q = game.current(answers.slice(0, i));
+      if (q.choices) assert.ok(a in q.choices, "round " + i);
+      if (q.kind === "speed") assert.equal(a.length, 6);
+    });
+    const c = answers[13];
+    const handled = Object.values(c.handled).reduce((x, y) => x + y, 0);
+    assert.equal(handled, input.email_edits.length + (input.hit_send ? 1 : 0));
+    assert.equal(c.sent, input.hit_send);
+    assert.ok(game.result(answers, {}).id);
+  }
+});
+
+test("Every result, Smooth included, is reachable in agent mode", () => {
+  const r = rng(11);
+  const seen = new Set();
+  for (let n = 0; n < 20000 && seen.size < 5; n++)
+    seen.add(agent.report(randomInput(r, n % 3 ? null : { guilty: true })).id);
+  assert.deepEqual([...seen].sort(), ["adult", "hot", "slop", "smooth", "sre"]);
+});
+
+test("The laptop and the final use the agent's answer for the rounds that actually appear", () => {
+  const answers = agent.answersFrom(sample);
+  const screen = game.current(answers.slice(0, 9));
+  const ranked = sample.laptop.map((l) => Object.keys(game.laptops)["abcd".indexOf(l)]);
+  assert.equal(answers[9], ranked.find((k) => k in screen.choices));
+  const final = game.current(answers.slice(0, 12));
+  const f = game.finals.indexOf(final);
+  assert.equal(answers[12], Object.keys(final.choices)["ab".indexOf(sample.finals[f])]);
+});
+
+test("Share codes round-trip and reject anything malformed", () => {
+  const r = rng(3);
+  for (let n = 0; n < 500; n++) {
+    const input = randomInput(r);
+    const code = agent.encode(input);
+    assert.match(code, agent.codePattern);
+    assert.deepEqual(agent.decode(code), input);
+  }
+  const code = agent.encode(sample);
+  for (const bad of [
+    "",
+    code + "h", // line 8 twice
+    "2" + code.slice(1),
+    code.replace(/^1./, "19"),
+    code + "z",
+    code.slice(0, 17) + "aaaa" + code.slice(21), // laptop ranks one screen four times
+    "<script>",
+    null,
+  ])
+    assert.equal(agent.decode(bad), null, String(bad));
+});
+
+test("Bad answers get a list of what to fix", () => {
+  const cases = [
+    [{ ...sample, monday: "e" }, /monday/],
+    [{ ...sample, confessions: ["guilty"] }, /confessions/],
+    [{ ...sample, laptop: ["a", "a", "b", "c"] }, /laptop/],
+    [{ ...sample, email_edits: [1, 1] }, /email_edits/],
+    [{ ...sample, email_edits: [12] }, /email_edits/],
+    [{ ...sample, hit_send: "yes" }, /hit_send/],
+    [{ ...sample, agent: "skynet" }, /agent/],
+    [{ ...sample, receipt: "hi" }, /Unknown fields: receipt/],
+  ];
+  for (const [input, pattern] of cases) assert.match(agent.check(input).join(" "), pattern);
+  assert.ok(agent.check(null).length);
+  assert.ok(agent.check({}).length >= 13);
+});
+
+test("The questionnaire shows every option and names the submit tool", () => {
+  const text = agent.questionnaire();
+  const plain = (s) => s.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  for (const i of [0, 2, 4, 10])
+    for (const { text: t } of Object.values(game.questions[i].choices)) assert.ok(text.includes(plain(t)), t);
+  for (const t of Object.values(game.laptops)) assert.ok(text.includes(plain(t)), t);
+  for (const f of game.finals) assert.ok(text.includes(plain(f.prompt)), f.prompt);
+  for (const e of game.email) if (e.kind !== "send") assert.ok(text.includes(plain(e.text)), e.text);
+  assert.match(text, /submit_answers/);
+  // The jobs' weights stay on the server.
+  assert.doesNotMatch(text, /slop:|sre:|weights/);
+});
+
+test("MCP: initialize, list, take the quiz, submit, and get a card", () => {
+  const root = "https://onlyfourjobs.com";
+  const init = mcp.handle(
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } },
+    root,
+  );
+  assert.equal(init.result.protocolVersion, "2025-03-26");
+  assert.ok(init.result.capabilities.tools);
+  assert.equal(
+    mcp.handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "1999-01-01" } }, root)
+      .result.protocolVersion,
+    "2025-06-18",
+  );
+  assert.equal(mcp.handle({ jsonrpc: "2.0", method: "notifications/initialized" }, root), null);
+  const list = mcp.handle({ jsonrpc: "2.0", id: 2, method: "tools/list" }, root);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ["take_quiz", "submit_answers"]);
+  const quiz = mcp.handle(
+    { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "take_quiz", arguments: {} } },
+    root,
+  );
+  assert.match(quiz.result.content[0].text, /LAUNCH WEEK/);
+  const bad = mcp.handle(
+    { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "submit_answers", arguments: { monday: "z" } } },
+    root,
+  );
+  assert.equal(bad.result.isError, true);
+  assert.match(bad.result.content[0].text, /monday/);
+  const done = mcp.handle(
+    { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "submit_answers", arguments: sample } },
+    root,
+  );
+  const [summary, image] = done.result.content;
+  const code = agent.encode(sample);
+  assert.match(summary.text, new RegExp("Share link: " + root + "/a/" + code));
+  assert.match(summary.text, /Result: Slop Cannon/);
+  assert.ok(summary.text.includes(agent.shareNotice));
+  assert.ok(list.result.tools[1].description.includes(agent.shareNotice));
+  assert.equal(image.mimeType, "image/png");
+  assert.deepEqual(pngSize(Buffer.from(image.data, "base64")), [1080, 1350]);
+  assert.equal(done.result.structuredContent.result, "slop");
+  assert.equal(mcp.handle({ jsonrpc: "2.0", id: 6, method: "nope" }, root).error.code, -32601);
+  assert.equal(
+    mcp.handle({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "nope" } }, root).error.code,
+    -32602,
+  );
+});
+
+function call(handler, req) {
+  return new Promise((resolve) => {
+    const headers = {};
+    const res = {
+      statusCode: 200,
+      setHeader: (k, v) => (headers[k.toLowerCase()] = v),
+      end: (body) => resolve({ status: res.statusCode, headers, body }),
+    };
+    handler({ headers: {}, ...req }, res);
+  });
+}
+
+test("MCP over HTTP: JSON replies, 202 for notifications, no GET stream", async () => {
+  const post = (body) => call(mcp, { method: "POST", body, headers: { host: "localhost:3000" } });
+  const ping = await post({ jsonrpc: "2.0", id: 9, method: "ping" });
+  assert.equal(ping.status, 200);
+  assert.equal(ping.headers["content-type"], "application/json");
+  assert.deepEqual(JSON.parse(ping.body), { jsonrpc: "2.0", id: 9, result: {} });
+  assert.equal((await post({ jsonrpc: "2.0", method: "notifications/initialized" })).status, 202);
+  const batch = await post([
+    { jsonrpc: "2.0", id: 1, method: "ping" },
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+  ]);
+  assert.equal(JSON.parse(batch.body).length, 1);
+  assert.equal((await post("{nope")).status, 400);
+  assert.equal((await call(mcp, { method: "GET" })).status, 405);
+  assert.equal((await call(mcp, { method: "OPTIONS" })).status, 204);
+  const local = await post({
+    jsonrpc: "2.0",
+    id: 2,
+    method: "tools/call",
+    params: { name: "submit_answers", arguments: sample },
+  });
+  assert.match(JSON.parse(local.body).result.content[0].text, /http:\/\/localhost:3000\/a\//);
+});
+
+test("Share page, card and link preview rebuild from the code alone", async () => {
+  const code = agent.encode(sample);
+  const get = (url) => call(page, { method: "GET", url });
+  const setup = await get("/api/agent");
+  assert.equal(setup.status, 200);
+  assert.match(setup.body, /Anyone with the link can recover every answer .*including the confessions/);
+  assert.match(setup.body, /Share just the PNG/);
+  assert.doesNotMatch(setup.body, /we keep nothing/i);
+  assert.match(setup.body, /claude mcp add --transport http onlyfourjobs https:\/\/onlyfourjobs.com\/mcp/);
+  const share = await get("/api/agent?c=" + code);
+  assert.equal(share.status, 200);
+  assert.match(share.body, new RegExp('og:image" content="https://onlyfourjobs.com/a/' + code + '/og.png'));
+  assert.match(share.body, /My agent says I&#39;m a Slop Cannon/);
+  assert.match(share.headers["cache-control"], /s-maxage=31536000/);
+  assert.deepEqual(pngSize((await get("/api/agent?c=" + code + "&f=card")).body), [1080, 1350]);
+  assert.deepEqual(pngSize((await get("/api/agent?c=" + code + "&f=og")).body), [1200, 630]);
+  const missing = await get("/api/agent?c=" + encodeURIComponent("<b>hi</b>"));
+  assert.equal(missing.status, 404);
+  assert.doesNotMatch(missing.body, /<b>/);
+  assert.equal((await call(page, { method: "POST", url: "/api/agent" })).status, 405);
+});
+
+test("MCP reports malformed JSON-RPC envelopes and still processes valid batch entries", async () => {
+  const post = (body) => call(mcp, { method: "POST", body: JSON.stringify(body) });
+  const ping = { jsonrpc: "2.0", id: 0, method: "ping" };
+  const invalid = {
+    jsonrpc: "2.0",
+    id: null,
+    error: { code: -32600, message: "Invalid request" },
+  };
+  for (const body of [
+    null, 42, true, "unknown", [], {}, { ...ping, id: {} },
+    { ...ping, method: 1 }, { ...ping, params: false },
+  ]) {
+    const response = await post(body);
+    assert.equal(response.status, 400);
+    assert.deepEqual(JSON.parse(response.body), invalid);
+  }
+  const batch = await post([
+    "unknown", ping, [], { jsonrpc: "2.0", method: "notifications/initialized" },
+  ]);
+  assert.equal(batch.status, 200);
+  assert.deepEqual(JSON.parse(batch.body), [
+    invalid, { jsonrpc: "2.0", id: 0, result: {} }, invalid,
+  ]);
+  const tool = await post({ ...ping, method: "tools/call", params: { name: {} } });
+  assert.equal(JSON.parse(tool.body).error.code, -32602);
+  assert.equal((await post({ jsonrpc: "2.0", id: 0, result: {} })).status, 202);
+});

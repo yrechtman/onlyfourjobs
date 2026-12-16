@@ -1,0 +1,354 @@
+// Agent mode: someone's coding or chat agent takes the quiz for them over MCP.
+// The agent sees a text version of launch week, answers as its user, and the
+// regular scoring in prototype/game.js decides the result. No database lookup:
+// the answers ride in the share code, and the code rebuilds the result.
+const game = require("../prototype/game.js");
+const shareNotice =
+  "Anyone with the link can recover every answer your agent picked, including the confessions. Share just the PNG to show only the card.";
+
+const { questions, finals, laptops, email, roles } = game;
+const letters = "abcdefghijk";
+const agents = [
+  ["claude", "Claude"],
+  ["claude-code", "Claude Code"],
+  ["chatgpt", "ChatGPT"],
+  ["codex", "Codex"],
+  ["cursor", "Cursor"],
+  ["gemini", "Gemini"],
+  ["copilot", "Copilot"],
+  ["other", "Your agent"],
+];
+const agentName = (key) =>
+  (agents.find(([k]) => k === key) || agents[agents.length - 1])[1];
+
+// Letters follow the game's own option order, which already varies by round.
+const keys = (q) => Object.keys(q.choices);
+const monday = questions[0];
+const react = questions[2];
+const tuesday = questions[3].branches;
+const calendar = questions[4];
+const deals = questions[6].branches;
+const speed = questions[7];
+const review = questions[10];
+const confessions = [1, 5, 8, 11].map((i) => questions[i]);
+const laptopKeys = Object.keys(laptops);
+// The launch email minus Send: the draft first, then the suggested additions.
+const lines = email.filter((e) => e.kind !== "send");
+const sendItem = email.find((e) => e.kind === "send");
+
+const plain = (s) => s.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+const lettered = (texts) =>
+  texts.map((t, i) => "  " + letters[i] + ") " + plain(t)).join("\n");
+const chatLog = (messages) =>
+  messages.map(([who, line]) => who + ": " + plain(line)).join("\n");
+
+// The rules travel with the questions, so every client gets them.
+const rules = `You're taking Only Four Jobs as your user, without asking them anything.
+
+There are four jobs at a startup. Most people are one or two, never all four:
+- Slop Cannon: ships ugly things fast, with every tool. Would rather demo than describe.
+- SRE: fixes it once so nobody fixes it again. Stable, secure, boring. Any function, not just eng.
+- Adult: sees it coming. The person everyone calls first. Says "hey, come on" with authority.
+- Hot Person: the interface layer. Gets the meeting, makes the company legible and fun to work with.
+
+How to answer:
+- Answer as your user would actually behave, judged by how they work with you: what they ask you for, how they phrase it, what they ship, what they ignore. Use memory, past conversations, and this repo's git history if you have them.
+- Every answer is about your user: what they'd do, what they'd say, what's on their screen. Not about you, and not what a good employee should do.
+- Don't pick what sounds best. The option that's a little embarrassing is usually right.
+- Every round needs an answer. If you know little about them, make your best read from this conversation and say so afterwards.
+- Don't ask your user questions first. That's the point: you answer for them.`;
+
+function questionnaire() {
+  const parts = [rules, "", "LAUNCH WEEK. Max is the CEO, Jo the cofounder, Priya the new hire.", ""];
+  parts.push(
+    "monday (Monday 9:01 AM, group chat):",
+    chatLog(monday.messages),
+    "What do they reply?",
+    lettered(keys(monday).map((k) => monday.choices[k].text)),
+    "",
+    "confessions: four statements. For each, \"guilty\" or \"not_me\", in this order:",
+    confessions.map((q, i) => "  " + (i + 1) + ". " + plain(q.prompt)).join("\n"),
+    "",
+    "hn_react (Monday 4:20 PM):",
+    chatLog(react.messages),
+    "Which emoji do they react with?",
+    lettered(keys(react).map((k) => react.choices[k].text)),
+    "",
+    "tuesday: the crisis depends on their Monday reply. Answer only the scenario under the Monday letter you picked, with a or b.",
+  );
+  keys(monday).forEach((m, i) => {
+    const q = tuesday[m];
+    parts.push(
+      "  If monday was " + letters[i] + ":",
+      chatLog(q.messages).replace(/^/gm, "    "),
+      lettered(keys(q).map((k) => q.choices[k].text)).replace(/^/gm, "  "),
+    );
+  });
+  const deal = deals[keys(monday)[0]];
+  parts.push(
+    "",
+    "calendar_drop (Tuesday): the calendar's full. Which meeting do they cancel?",
+    lettered(keys(calendar).map((k) => calendar.choices[k].text)),
+    "",
+    "deal (Wednesday 3:42 PM):",
+    "Jo: a lead will pay $100k for a custom feature",
+    chatLog(deal.messages.slice(1)),
+    lettered(keys(deal).map((k) => deal.choices[k].text)),
+    "",
+    "speed: six gut calls. Which would they reach for? a or b each, in order:",
+    speed.pairs
+      .map(
+        (pair, i) =>
+          "  " + (i + 1) + ". " + Object.values(pair).map((t, k) => letters[k] + ") " + t).join("  vs  "),
+      )
+      .join("\n"),
+    "",
+    "laptop (Thursday): rank these four screens from most to least like their laptop right now. All four letters, closest first.",
+    lettered(laptopKeys.map((k) => laptops[k])),
+    "",
+    "review: the one piece of criticism their own manager gave them this quarter. Which flaw fits them?",
+    lettered(keys(review).map((k) => review.choices[k].text)),
+    "",
+    "finals: six last calls on launch day. What would they pick? a or b each, in order:",
+    finals
+      .map(
+        (f, i) =>
+          "  " +
+          (i + 1) +
+          ". " +
+          plain(f.prompt) +
+          "  " +
+          keys(f)
+            .map((k, j) => letters[j] + ") " + plain(f.choices[k].text))
+            .join("  "),
+      )
+      .join("\n"),
+    "",
+    "email_edits and hit_send (Friday): Max is sending the launch email to 4,812 customers in 25 seconds.",
+    "Tapping a draft line fixes or cuts it. Tapping a suggestion adds it. List the numbers they'd tap, in order (or none). Then hit_send: true if they hit Send themselves, false if they let Max send it on the timer.",
+    "  The draft:",
+    lines
+      .map((l, i) => (l.kind === "add" ? null : "    " + (i + 1) + ". " + plain(l.text)))
+      .filter(Boolean)
+      .join("\n"),
+    "  Suggestions:",
+    lines
+      .map((l, i) => (l.kind === "add" ? "    " + (i + 1) + ". " + plain(l.text) : null))
+      .filter(Boolean)
+      .join("\n"),
+    "",
+    "When you're done, call submit_answers.",
+  );
+  return parts.join("\n");
+}
+
+const ab = { type: "string", enum: ["a", "b"] };
+const abcd = { type: "string", enum: ["a", "b", "c", "d"] };
+const schema = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "agent",
+    "monday",
+    "confessions",
+    "hn_react",
+    "tuesday",
+    "calendar_drop",
+    "deal",
+    "speed",
+    "laptop",
+    "review",
+    "finals",
+    "email_edits",
+    "hit_send",
+  ],
+  properties: {
+    agent: {
+      type: "string",
+      enum: agents.map(([k]) => k),
+      description: "Which agent you are. Printed on the card.",
+    },
+    monday: abcd,
+    confessions: {
+      type: "array",
+      items: { type: "string", enum: ["guilty", "not_me"] },
+      minItems: 4,
+      maxItems: 4,
+    },
+    hn_react: abcd,
+    tuesday: ab,
+    calendar_drop: abcd,
+    deal: ab,
+    speed: { type: "array", items: ab, minItems: 6, maxItems: 6 },
+    laptop: {
+      type: "array",
+      items: abcd,
+      minItems: 4,
+      maxItems: 4,
+      uniqueItems: true,
+      description: "All four letters, closest match first.",
+    },
+    review: abcd,
+    finals: { type: "array", items: ab, minItems: 6, maxItems: 6 },
+    email_edits: {
+      type: "array",
+      items: { type: "integer", minimum: 1, maximum: lines.length },
+      maxItems: lines.length,
+      uniqueItems: true,
+      description: "Line numbers they'd tap, in order. Empty if none.",
+    },
+    hit_send: { type: "boolean" },
+  },
+};
+
+// Strict, because clients don't all enforce the schema. Returns the problems.
+function check(input) {
+  const errors = [];
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    return ["Send the answers as an object."];
+  const one = (name, allowed) => {
+    if (!allowed.includes(input[name]))
+      errors.push(name + " must be one of " + allowed.join(", ") + ".");
+  };
+  const list = (name, allowed, n) => {
+    const v = input[name];
+    if (!Array.isArray(v) || v.length !== n || !v.every((x) => allowed.includes(x)))
+      errors.push(name + " must be " + n + " answers, each one of " + allowed.join(", ") + ".");
+  };
+  one("agent", agents.map(([k]) => k));
+  one("monday", ["a", "b", "c", "d"]);
+  list("confessions", ["guilty", "not_me"], 4);
+  one("hn_react", ["a", "b", "c", "d"]);
+  one("tuesday", ["a", "b"]);
+  one("calendar_drop", ["a", "b", "c", "d"]);
+  one("deal", ["a", "b"]);
+  list("speed", ["a", "b"], 6);
+  list("laptop", ["a", "b", "c", "d"], 4);
+  if (Array.isArray(input.laptop) && new Set(input.laptop).size !== input.laptop.length)
+    errors.push("laptop must rank all four letters, each once.");
+  one("review", ["a", "b", "c", "d"]);
+  list("finals", ["a", "b"], 6);
+  const edits = input.email_edits;
+  if (
+    !Array.isArray(edits) ||
+    edits.length > lines.length ||
+    !edits.every((n) => Number.isInteger(n) && n >= 1 && n <= lines.length) ||
+    new Set(edits).size !== edits.length
+  )
+    errors.push("email_edits must be distinct line numbers from 1 to " + lines.length + ".");
+  if (typeof input.hit_send !== "boolean") errors.push("hit_send must be true or false.");
+  const extra = Object.keys(input).filter((k) => !(k in schema.properties));
+  if (extra.length) errors.push("Unknown fields: " + extra.join(", ") + ".");
+  return errors;
+}
+
+const pick = (q, letter) => keys(q)[letters.indexOf(letter)];
+
+// The same 14 answers the browser quiz records, rebuilt from the text answers.
+function answersFrom(input) {
+  const a = [];
+  const mon = pick(monday, input.monday);
+  const guilty = input.confessions.map((x) => x === "guilty");
+  a[0] = mon;
+  a[1] = guilty[0];
+  a[2] = pick(react, input.hn_react);
+  a[3] = pick(tuesday[mon], input.tuesday);
+  a[4] = pick(calendar, input.calendar_drop);
+  a[5] = guilty[1];
+  a[6] = pick(deals[mon], input.deal);
+  a[7] = input.speed.map((x, i) => Object.keys(speed.pairs[i])[letters.indexOf(x)]);
+  a[8] = guilty[2];
+  // The laptop offers your second and third jobs so far. Take whichever they ranked higher.
+  const screen = game.current(a.slice(0, 9));
+  const ranked = input.laptop.map((x) => laptopKeys[letters.indexOf(x)]);
+  a[9] = ranked.find((k) => k in screen.choices);
+  a[10] = pick(review, input.review);
+  a[11] = guilty[3];
+  // The final pits your top two. Use their answer to that pair's dilemma.
+  const final = game.current(a.slice(0, 12));
+  const f = finals.indexOf(final);
+  a[12] = pick(final, input.finals[f]);
+  const handled = {},
+    shown = {},
+    taps = [];
+  for (const item of email) shown[item.role] = (shown[item.role] || 0) + 1;
+  const tap = (item) => {
+    handled[item.role] = (handled[item.role] || 0) + 1;
+    taps.push(item.role);
+  };
+  input.email_edits.forEach((n) => tap(lines[n - 1]));
+  if (input.hit_send) tap(sendItem);
+  a[13] = { first: taps[0] || null, taps, handled, shown, sent: input.hit_send };
+  return a;
+}
+
+// The share code carries every answer, so any server can rebuild the card.
+// Version, agent, then each round in a fixed order.
+const codePattern = /^1[0-7][a-d][gn]{4}[a-d][ab][a-d][ab][ab]{6}[a-d]{4}[a-d][ab]{6}[yn][a-k]{0,11}$/;
+function encode(input) {
+  return (
+    "1" +
+    agents.findIndex(([k]) => k === input.agent) +
+    input.monday +
+    input.confessions.map((x) => (x === "guilty" ? "g" : "n")).join("") +
+    input.hn_react +
+    input.tuesday +
+    input.calendar_drop +
+    input.deal +
+    input.speed.join("") +
+    input.laptop.join("") +
+    input.review +
+    input.finals.join("") +
+    (input.hit_send ? "y" : "n") +
+    input.email_edits.map((n) => letters[n - 1]).join("")
+  );
+}
+function decode(code) {
+  if (typeof code !== "string" || !codePattern.test(code)) return null;
+  let i = 1;
+  const take = (n = 1) => code.slice(i, (i += n));
+  const input = {
+    agent: agents[Number(take())][0],
+    monday: take(),
+    confessions: [...take(4)].map((x) => (x === "g" ? "guilty" : "not_me")),
+    hn_react: take(),
+    tuesday: take(),
+    calendar_drop: take(),
+    deal: take(),
+    speed: [...take(6)],
+    laptop: [...take(4)],
+    review: take(),
+    finals: [...take(6)],
+    hit_send: take() === "y",
+    email_edits: [...code.slice(i)].map((x) => letters.indexOf(x) + 1),
+  };
+  return check(input).length ? null : input;
+}
+
+// Everything the card, the share page and the agent's reply need.
+function report(input) {
+  const answers = answersFrom(input);
+  const r = game.result(answers, {});
+  return {
+    ...r,
+    agent: input.agent,
+    agentName: agentName(input.agent),
+    title: roles[r.id].title,
+    code: encode(input),
+  };
+}
+
+module.exports = {
+  shareNotice,
+  agents,
+  agentName,
+  rules,
+  questionnaire,
+  schema,
+  check,
+  answersFrom,
+  encode,
+  decode,
+  report,
+  codePattern,
+};

@@ -543,3 +543,101 @@ function renderCard(report, posters, index, bonus) {
   if (last) block(last, 1001, 235, 56);
   return capture(who(role.title) + ". " + blind + " " + last);
 }
+// Agent mode: one card for a quiz someone's agent took for them. Drawn on the
+// server (agent/card.cjs) onto a canvas it passes in, so the browser never runs
+// it. "card" is the 1080 × 1350 share image, "og" the 1200 × 630 link preview.
+function renderAgentCard(canvas, report, format = "card") {
+  const c = canvas.getContext("2d");
+  const role = game.roles[report.id];
+  const paper = "#f8f7ef",
+    dark = "#131311",
+    gray = "#77756f";
+  const by =
+    report.agent === "other" ? "MY AGENT" : report.agentName.toUpperCase();
+  const title = role.title.toUpperCase();
+  // Servers have no emoji font, so the reactions become words.
+  const reactions = {
+    "🔥": "hyped up",
+    "🫡": "saluted",
+    "👀": "side-eyed",
+    "🤔": "squinted at",
+  };
+  const words = (line) =>
+    line
+      .replace(/You reacted (\S+) to/u, (all, e) =>
+        reactions[e] ? "You " + reactions[e] : all,
+      )
+      .replace(/\s*\p{Extended_Pictographic}\uFE0F?/gu, "");
+  function text(value, x, y, size, font = "800 Inter", color = dark, max, align = "left") {
+    c.fillStyle = color;
+    c.font = font.replace(/(\d+) /, "$1 " + size + "px ");
+    c.textAlign = align;
+    c.letterSpacing = (font.includes("Inter") ? -size * 0.045 : 0) + "px";
+    c.fillText(value, x, y, max);
+  }
+  function rect(x, y, w, h, color) {
+    c.fillStyle = color;
+    c.fillRect(x, y, w, h);
+  }
+  // Wrap to the box, shrinking until it fits. Same approach as renderCard.
+  function block(value, x, y, w, height, maxSize, display, color) {
+    const family = display ? "400 Anton" : "800 Inter";
+    const words = value.split(" ");
+    let lines, step, size;
+    for (size = maxSize; size >= 24; size -= 2) {
+      c.font = family.replace(/(\d+) /, "$1 " + size + "px ");
+      c.letterSpacing = (display ? 0 : -size * 0.045) + "px";
+      lines = [""];
+      for (const word of words) {
+        const current = lines[lines.length - 1];
+        const next = current ? current + " " + word : word;
+        if (current && c.measureText(next).width > w) lines.push(word);
+        else lines[lines.length - 1] = next;
+      }
+      step = size * (display ? 1.02 : 1.12);
+      if (
+        step * lines.length <= height &&
+        lines.every((l) => c.measureText(l).width <= w)
+      )
+        break;
+    }
+    const top =
+      y + (height - lines.length * step) / 2 + size * (display ? 0.9 : 0.85);
+    lines.forEach((s, i) => text(s, x, top + step * i, size, family, color));
+  }
+  if (format === "og") {
+    rect(0, 0, 1200, 630, paper);
+    rect(0, 0, 560, 630, role.color);
+    text("MY AGENT SAYS", 48, 92, 34, "800 Inter", role.ink);
+    block(title, 48, 120, 464, 360, 190, true, role.ink);
+    text(report.subtype.toUpperCase(), 48, 570, 40, "400 Anton", role.ink, 464);
+    text("ONLY FOUR JOBS", 608, 92, 34);
+    rect(608, 116, 544, 5, dark);
+    block("My agent took the quiz for me.", 608, 150, 544, 210, 64);
+    block(report.mix, 608, 380, 544, 130, 34, false, gray);
+    rect(608, 536, 544, 3, dark);
+    text("ANSWERED BY " + by, 608, 588, 28, "800 Inter", dark, 544);
+    return;
+  }
+  rect(0, 0, 1080, 1350, paper);
+  text("ONLY FOUR JOBS", 48, 80, 43);
+  text("AGENT MODE", 1032, 80, 41, "800 Inter", dark, 330, "right");
+  rect(48, 108, 984, 6, dark);
+  text("ANSWERED BY " + by, 48, 184, 38, "800 Inter", dark, 984);
+  rect(48, 228, 984, 520, role.color);
+  text("MY AGENT SAYS", 88, 300, 39, "800 Inter", role.ink);
+  block(title, 84, 318, 912, 250, 230, true, role.ink);
+  text(report.subtype.toUpperCase(), 88, 624, 54, "400 Anton", role.ink, 904);
+  block(report.mix, 88, 640, 904, 96, 38, false, role.ink);
+  text("WHAT IT PICKED FOR ME", 48, 820, 32, "800 Inter", gray);
+  report.receipts.forEach((line, i) => {
+    rect(48, 876 + i * 100, 24, 24, report.id === "smooth" ? dark : role.color);
+    block(words(line), 96, 840 + i * 100, 936, 96, 46);
+  });
+  rect(48, 1162, 984, 3, dark);
+  block("Blind spot: " + report.blind, 48, 1172, 984, 80, 42);
+  rect(48, 1259, 984, 6, dark);
+  text("onlyfourjobs.com/agent", 48, 1320, 39);
+  text("@yrechtman", 1032, 1320, 39, "800 Inter", dark, 420, "right");
+}
+if (typeof module !== "undefined") module.exports = { renderAgentCard };
