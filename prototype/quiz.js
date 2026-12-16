@@ -269,6 +269,17 @@
     bar.setAttribute("aria-hidden", "true");
     const fill = add(bar, "i");
     fill.style.animationDuration = seconds + "s";
+    if (reduced()) {
+      // No sliding bar: step it down and show the seconds left.
+      const left = add(bar, "span", "left");
+      const steps = Math.ceil(seconds);
+      const show = (k) => {
+        fill.style.transform = "scaleX(" + Math.max(0, 1 - k / seconds) + ")";
+        left.textContent = Math.max(0, Math.ceil(seconds - k)) + "s";
+      };
+      show(0);
+      for (let k = 1; k < steps; k++) later(() => show(k), k * 1000);
+    }
     return bar;
   }
   // Six gut calls. A pair that times out counts for nobody.
@@ -317,7 +328,8 @@
     const list = add(scene, "div", "pings");
     list.setAttribute("aria-live", "polite");
     const handled = {},
-      shown = {};
+      shown = {},
+      taps = [];
     let first = null,
       done = 0,
       k = 0;
@@ -334,6 +346,7 @@
         if (locked || b.classList.contains("handled")) return;
         b.classList.add("handled");
         handled[item.role] = (handled[item.role] || 0) + 1;
+        taps.push(item.role);
         first = first || item.role;
         status.textContent = ++done + " handled";
         window.setTimeout(() => b.remove(), reduced() ? 0 : 180);
@@ -346,7 +359,12 @@
     arrive();
     later(() => {
       bar.classList.add("over");
-      commit({ first, handled: { ...handled }, shown: { ...shown } });
+      commit({
+        first,
+        taps: taps.slice(),
+        handled: { ...handled },
+        shown: { ...shown },
+      });
     }, q.seconds * 1000);
     info.textContent = "Tap to handle";
   }
@@ -520,7 +538,9 @@
         row,
         "div",
         "earned",
-        report.habits.map(([key, n]) => "+" + n + " " + roles[key].title).join("  ·  "),
+        report.habits
+          .map(([key, n]) => "+" + n + " " + roles[key].title)
+          .join("  ·  "),
       );
     }
     dialog.onclose = () => dialog.remove();
@@ -592,9 +612,12 @@
         const b = button(dots, "", "", () => go(i - page));
         b.setAttribute(
           "aria-label",
-          ["Your type", "Your headline", "Your working style", "Your blind spot"][
-            i
-          ],
+          [
+            "Your type",
+            "Your headline",
+            "Your working style",
+            "Your blind spot",
+          ][i],
         );
         add(b, "i");
       });
@@ -638,10 +661,7 @@
     }
     const arrows = ["ArrowLeft", "ArrowRight"];
     const idx = arrows.indexOf(e.key);
-    if (
-      idx !== -1 &&
-      (!q || ["confess", "final", "speed"].includes(q.kind))
-    ) {
+    if (idx !== -1 && (!q || ["confess", "final", "speed"].includes(q.kind))) {
       const buttons = body.querySelectorAll(
         q ? ".actions button, .versus" : ".controls > button",
       );

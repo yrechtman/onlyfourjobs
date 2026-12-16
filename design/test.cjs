@@ -73,7 +73,12 @@ function launch(answers, role) {
     shown[item.role] = (shown[item.role] || 0) + 1;
     if (item.role === role) handled[role] = (handled[role] || 0) + 1;
   }
-  return { first: role, handled, shown };
+  return {
+    first: role,
+    taps: Array(handled[role] || 0).fill(role),
+    handled,
+    shown,
+  };
 }
 const leaning = (id) => (pair) => (pair[id] ? id : Object.keys(pair)[0]);
 function consistent(id, answers = []) {
@@ -186,6 +191,89 @@ test("Signed scores, split replies, speed picks, launch taps and ties", () => {
     ["sre", 4],
     ["adult", 2],
   ]);
+});
+test("Ties after a timed round go to the most recent tap, not the first", () => {
+  let speedTies = 0,
+    launchTies = 0,
+    seed = 99;
+  const random = () =>
+    (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32;
+  // Varied weeks, so plenty of rounds end level.
+  const week = (n) => {
+    const a = [];
+    while (a.length < n) {
+      const q = game.current(a);
+      const keys = Object.keys(q.choices || {});
+      if (q.kind === "confess") a.push(random() < 0.5);
+      else if (q.kind === "speed")
+        a.push(q.pairs.map((p) => Object.keys(p)[random() < 0.5 ? 0 : 1]));
+      else a.push(keys[Math.floor(random() * keys.length)]);
+    }
+    return a;
+  };
+  for (let trial = 0; trial < 200; trial++) {
+    const before = week(SPEED);
+    const pairs = game.questions[SPEED].pairs;
+    for (let mask = 0; mask < 64; mask++) {
+      const picks = pairs.map((p, k) => Object.keys(p)[(mask >> k) & 1]);
+      const { order, points } = game.standings([...before, picks]);
+      const [a, b] = order;
+      const last = (x) => picks.lastIndexOf(x);
+      if (points[a] !== points[b] || (last(a) < 0 && last(b) < 0)) continue;
+      speedTies++;
+      assert.ok(last(a) > last(b), "speed tie went to " + a);
+    }
+    const friday = week(CHAOS);
+    for (const taps of [
+      ["sre", "hot", "slop", "adult"],
+      ["adult", "slop"],
+      ["slop", "adult", "hot"],
+      ["hot", "sre", "sre", "adult", "slop"],
+    ]) {
+      const handled = {};
+      for (const t of taps) handled[t] = (handled[t] || 0) + 1;
+      const run = [...friday, { first: taps[0], taps, handled, shown: {} }];
+      const { order, points } = game.standings(run);
+      const [a, b] = order;
+      const last = (x) => taps.lastIndexOf(x);
+      if (points[a] !== points[b] || (last(a) < 0 && last(b) < 0)) continue;
+      launchTies++;
+      assert.ok(last(a) > last(b), "launch tie went to " + a);
+    }
+  }
+  assert.ok(speedTies > 0 && launchTies > 0, speedTies + " / " + launchTies);
+});
+test("Awards and headlines only claim what was recorded", () => {
+  const a = consistent("hot");
+  const award = (chaos, signals = { ms: [4000] }) => {
+    const run = [...a.slice(0, CHAOS), chaos];
+    return game.epilogue(run, signals).messages[3][1];
+  };
+  const shown = { hot: 5, slop: 5, sre: 5, adult: 6 };
+  const two = {
+    first: "hot",
+    taps: ["hot", "sre"],
+    handled: { hot: 1, sre: 1 },
+    shown,
+  };
+  assert.doesNotMatch(award(two), /every|all /);
+  assert.match(award(two), /1 (dm|alert) mid-launch/);
+  const quiet = { hot: 5, slop: 5, sre: 3, adult: 6 };
+  const allHot = { first: "hot", taps: [], handled: { hot: 5 }, shown: quiet };
+  assert.match(award(allHot), /answering all 5 dms/);
+  // Slow answers alone never claim Max had to nudge.
+  assert.doesNotMatch(award(two, { ms: [7100] }), /hello/);
+  assert.match(award(two, { ms: [7100] }), /sweet time/);
+  assert.match(award(two, { ms: [4000], nudged: 3 }), /hello\?\?” 3 times/);
+  const one = { first: "sre", taps: ["sre"], handled: { sre: 1 }, shown };
+  assert.match(
+    game.headline([...a.slice(0, CHAOS), one])[1],
+    /handled 1 thing /,
+  );
+  // The Google Form only grows between the launch and 6 pm.
+  const form = consistent("sre", ["sre", true, "sre", "slop"]);
+  assert.match(game.current(form.slice(0, CHAOS)).feed[1].text, /800 rows/);
+  assert.match(game.epilogue(form).messages[1][1], /10,000 rows/);
 });
 test("How you play adds a hidden point or two", () => {
   const a = consistent("hot");

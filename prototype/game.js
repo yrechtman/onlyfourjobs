@@ -276,12 +276,16 @@ const game = (() => {
       sre: ["hot", "Mentions", "@jen: when do signups reopen??"],
     },
     hot: {
-      hot: ["hot", "Mentions", "@reporter: piece goes live at 6. one more quote?"],
+      hot: [
+        "hot",
+        "Mentions",
+        "@reporter: piece goes live at 6. one more quote?",
+      ],
       adult: ["adult", "Legal", "she wants to quote the off-record part"],
     },
     sre: {
       sre: ["sre", "pagerbot", "signup error rate back to 0.1%"],
-      slop: ["slop", "Sam", "the google form hit 10,000 rows"],
+      slop: ["slop", "Sam", "the google form just hit 800 rows"],
     },
     adult: {
       hot: ["hot", "Mentions", "@screenshot_guy: ok this is actually cool"],
@@ -347,9 +351,7 @@ const game = (() => {
     return Object.entries(q.choices[answer].weights);
   }
   const rank = (points, latest) =>
-    ids
-      .slice()
-      .sort((a, b) => points[b] - points[a] || latest[b] - latest[a]);
+    ids.slice().sort((a, b) => points[b] - points[a] || latest[b] - latest[a]);
   // One pass through the week. Each round sees only the answers before it.
   function replay(answers) {
     const points = { hot: 0, slop: 0, sre: 0, adult: 0 },
@@ -362,7 +364,16 @@ const game = (() => {
       // Only a deliberate positive pick breaks ties. Canceled meetings never do.
       if (typeof answer === "string" && q.kind !== "calendar")
         latest[answer] = i + 1;
-      if (q.kind === "chaos" && answer.first) latest[answer.first] = i + 1;
+      // Inside a timed round, each tap is more recent than the one before it.
+      const taps =
+        q.kind === "speed"
+          ? answer
+          : q.kind === "chaos"
+            ? answer.taps || [answer.first]
+            : [];
+      taps.forEach((id, k) => {
+        if (id) latest[id] = i + 1 + (k + 1) / 100;
+      });
     });
     return { points, latest, rounds };
   }
@@ -399,7 +410,7 @@ const game = (() => {
       adult: "good news. the first half was off the record",
     },
     sre: {
-      slop: "the google form has 800 rows",
+      slop: "the google form has 10,000 rows",
       sre: "signup works. i could cry",
     },
     adult: {
@@ -425,13 +436,20 @@ const game = (() => {
       sre: "Startup’s “breach” traced to CEO on JetBlue Wi-Fi",
     },
   };
+  const count = (n, word) => n + " " + word + (n === 1 ? "" : "s");
   function launch(answers) {
     const c = answers[13] || { handled: {}, shown: {} };
     const handled = ids.reduce((n, id) => n + (c.handled[id] || 0), 0);
     const shown = ids.reduce((n, id) => n + (c.shown?.[id] || 0), 0);
     return { handled, missed: Math.max(0, shown - handled), c };
   }
-  // The award reads your week back to you, including how you played.
+  // The award reads your week back to you. It only claims what was recorded.
+  const desks = {
+    hot: ["answering", "dm"],
+    slop: ["taking", "feature request"],
+    sre: ["fixing", "alert"],
+    adult: ["fielding", "hard question"],
+  };
   function award(answers, signals = {}) {
     const { handled, missed, c } = launch(answers);
     const guilty = [1, 5, 8, 11].every((i) => answers[i] === true);
@@ -444,18 +462,25 @@ const game = (() => {
     if (alerts >= 4 && !c.handled.sre)
       return "ignoring " + alerts + " error alerts with a straight face";
     if (habit.includes("undo")) return "changing your mind on the record";
-    if (habit.includes("slow")) return "making max say “hello??” more than once";
+    if ((signals.nudged || 0) >= 2)
+      return "making max say “hello??” " + signals.nudged + " times";
+    if (habit.includes("slow")) return "taking your sweet time";
     if (habit.includes("fast")) return "replying before anyone finished typing";
     if (slow >= 3) return "freezing during the speed round";
     const top = ids
       .slice()
       .sort((a, b) => (c.handled[b] || 0) - (c.handled[a] || 0))[0];
-    return {
-      hot: "answering every single @mention",
-      slop: "shipping three features during the launch",
-      sre: "fixing prod while everyone else posted",
-      adult: "reading the terms page during the launch",
-    }[top] + (missed ? ". and letting " + missed + " things slide" : "");
+    const n = c.handled[top],
+      [verb, noun] = desks[top];
+    const all = n === c.shown?.[top] ? "all " : "";
+    return (
+      verb +
+      " " +
+      all +
+      count(n, noun) +
+      " mid-launch" +
+      (missed ? ". and letting " + count(missed, "thing") + " slide" : "")
+    );
   }
   function epilogue(answers, signals) {
     return {
@@ -475,13 +500,13 @@ const game = (() => {
       ? "One employee reportedly watched the whole thing."
       : missed > handled
         ? "Sources say one employee handled " +
-          handled +
-          " things and let " +
+          count(handled, "thing") +
+          " and let " +
           missed +
           " slide."
         : "Sources say one employee handled " +
-          handled +
-          " things at once.";
+          count(handled, "thing") +
+          " at once.";
     return [headlines[answers[0]][answers[3]], sub];
   }
   const blends = {
@@ -504,10 +529,7 @@ const game = (() => {
         "The Improviser",
         "You take the meeting to find out what you think.",
       ],
-      sre: [
-        "The Tinkerer",
-        "One of your weekend projects now runs payroll.",
-      ],
+      sre: ["The Tinkerer", "One of your weekend projects now runs payroll."],
       adult: [
         "The Scout",
         "You’ll try anything once. Very little makes it to Tuesday.",
@@ -574,7 +596,9 @@ const game = (() => {
     const [subtype, mix] = smooth
       ? ["Smooth", "To be spiky in all things is to be smooth."]
       : blends[leader][runner];
-    const [blind, experiment] = smooth ? ["Pick one.", ""] : roasts[answers[10]];
+    const [blind, experiment] = smooth
+      ? ["Pick one.", ""]
+      : roasts[answers[10]];
     return {
       ...stats,
       id,

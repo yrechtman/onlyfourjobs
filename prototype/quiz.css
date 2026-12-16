@@ -1272,10 +1272,17 @@ div.chat {
 }
 /* Timed rounds share one draining bar. */
 .timer {
+  position: relative;
   height: 6px;
   background: var(--rule);
   margin: 14px 0 10px;
-  overflow: hidden;
+}
+.timer .left {
+  position: absolute;
+  right: 0;
+  top: -18px;
+  font: 500 12px var(--mono);
+  color: var(--gray);
 }
 .timer i {
   display: block;
