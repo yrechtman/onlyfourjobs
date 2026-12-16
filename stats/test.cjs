@@ -1274,6 +1274,10 @@ test("A four-point raw lead survives every accepted profile, including the Smoot
       assert.equal(accepts(raw, scores(9, 9, 2, 3)), true);
       assert.equal(accepts(raw, scores(6, 5, 5, 5)), true);
     }
+    // A Smooth quiz can still lead by four. It has no single job to protect.
+    const smooth = scores(12, 8, 6, 5);
+    assert.equal(game.verdict({ order: [leader, runner, third, last], points: smooth }), "smooth");
+    assert.equal(game.acceptsProfile(smooth, scores(3, 9, 2, 3)), true);
   }
 });
 test("The profile scorer sends numbers only and falls back on bad output", async (t) => {
