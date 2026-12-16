@@ -16,15 +16,23 @@ npm test
 
 Open `dist/quiz.html` in a browser. The single file includes all four portraits, fonts, questions, and result cards. It works offline. Answers stay in memory and reset on reload. The [source page](prototype/quiz.html) runs with text-only results before a build.
 
-A playthrough has ten rounds. Tap a reply in the group chat, swipe a confession left or right, or rank two choices by tapping them in order. Your first move determines the problem in round five. Your two strongest types determine the final dilemma. Back undoes one pick. On a keyboard, use 1–4 to answer, Backspace to undo, and the left and right arrows for confessions, dilemmas and results.
+**Launch Week** follows Max, Jo and a new hire named Priya from Monday’s accidental launch announcement to Friday at 6 pm. The 13 decisions include three group chats, four swipeable confessions, a DM inbox, a calendar, a laptop screen, a performance review and two dilemmas. Monday changes Tuesday’s crisis and Wednesday’s lead. Jo's final message remembers how you handled Tuesday.
 
-Swipe through four 1080 × 1350 cards. The first is your poster. The second interprets how you took a reporter’s call and handled the follow-up. The third shows a radar plot and a reading of your leading pair. The last describes a potential blind spot based on your overall style and how you handled a deadline. Choose **Why this result?** for an answer-by-answer breakdown. Save the current PNG or share it through the browser’s native share sheet when supported.
+Tap a meeting or drag it to the trash. Swipe a confession left for Not me or right for Guilty. On a keyboard use 1–4 to answer, Backspace to undo, and the left and right arrows for confessions, dilemmas and results. Chat nudges have no effect on scores.
+
+Swipe through four 1080 × 1350 cards. The poster gives your job. The tell quotes an answer you picked. The split names the combination of your two leading styles and shows your star plot. The blind spot comes from your review. Choose **Why this result?** for all 13 decisions and their signed points. Save the current PNG or share it through the browser’s native share sheet when supported.
 
 ## Scoring
 
-[Questions and scoring](prototype/game.js) are separate from the [interactions](prototype/quiz.js) and [card renderer](prototype/results.js). The quiz asks how you act in a situation shared by all four styles. Taking a reporter’s call can reflect improvisation, rapport, verification or judgment. A chat reply or final choice earns three points for the primary style. In rounds five and nine each reply also gives one point to a second style. Rankings earn three points for first place and one for second. Agreeing to a confession adds two points and disagreeing adds zero. Ties favor the most recent choice in a chat, ranking or final dilemma.
+[Questions and scoring](prototype/game.js), [interactions](prototype/quiz.js) and [card rendering](prototype/results.js) are separate. Some answers score two styles. Guilty adds two points, Not me subtracts one, and canceling a meeting subtracts two from its style. Friday pits your two leading styles against each other and gives the chosen one three points. Ties favor the latest direct positive choice. Neither a confession nor a canceled meeting breaks a tie.
 
-The tests enumerate all 294,912 paths. Each result is equally reachable when every answer is equally likely. This tests the scoring logic. It does not establish how the results are distributed among real people. The radar plot divides each score by the player’s highest score. Its four axes stay in the same positions for every player. The numbers are points on this run, not population percentiles. The quiz has no account connections or analytics.
+The four axes stay fixed across players. Each radius is relative to the highest score, with negative scores plotted at the center. The labels retain the actual scores. The 12 ordered pairs have distinct names and one-liners. Smooth overrides the pair when all four scores are at least 2 and their spread is 7 or less. Its cover combines all four portraits in grayscale.
+
+## Balance checks
+
+The tests enumerate 1,048,576 paths, check all six finals and five results, and verify that no single earlier answer guarantees a verdict. A separate seeded simulation plays 20,000 runs per style. On half of decisions the player favors that style, when available. On the rest they pick uniformly at random. Favoring a style means admitting its confession, denying the others, and sparing its meeting. The test prints a confusion matrix with intended styles in rows and actual results in columns.
+
+These are synthetic checks. The next step is a playtest with about ten people to check pacing and how often the results feel right. The quiz has no account connections or analytics.
 
 ## Earlier visual studies
 

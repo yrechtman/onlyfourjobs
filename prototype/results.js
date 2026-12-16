@@ -1,6 +1,6 @@
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 function renderCards(report, posters) {
-  const { id, points, line, read, context, mix, blind, experiment } = report;
+  const { id, points, line, subtype, context, mix, blind, experiment } = report;
   const role = game.roles[id];
   const all = [
     {
@@ -8,7 +8,7 @@ function renderCards(report, posters) {
       alt: role.title + ". " + posters[role.title].caption,
     },
   ];
-  const names = ["The type", "The tell", "The mix", "The blind spot"];
+  const names = ["The type", "The tell", "The split", "The blind spot"];
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1350;
@@ -79,29 +79,21 @@ function renderCards(report, posters) {
     all.push({ url: canvas.toDataURL("image/png"), alt });
   }
   frame("#f8f7ef", "#131311", 1, role.title + "   /   " + context);
-  block(line.toUpperCase(), 222, 545, 174, true);
-  for (let j = 0; j < 90; j++) {
-    const h =
-      10 +
-      Math.pow(Math.sin(j * 0.14 + game.ids.indexOf(id)), 4) *
-        94 *
-        (0.6 + 0.4 * Math.cos(j * 0.85));
-    rect(48 + j * 11, 835 - h / 2, 8, h, role.color);
-  }
-  block(read, 922, 287, 55);
-  capture(role.title + ". " + context + ". " + line + " " + read);
+  // Print the actual words the player picked, without rewriting their answer.
+  rect(48, 232, 984, 22, role.color);
+  block("“" + line + "”", 289, 880, 148, true);
+  rect(48, 1200, 984, 22, role.color);
+  capture(role.title + ". " + context + ". “" + line + "”");
 
-  frame("#141412", "#f8f7ef", 2, "Your working style");
-  text(
-    "RELATIVE STRENGTH",
-    1032,
-    182,
-    28,
-    "800 Inter",
-    "#bdbdb8",
-    385,
-    "right",
+  frame(
+    "#141412",
+    "#f8f7ef",
+    2,
+    id === "smooth"
+      ? "All four"
+      : role.title + " × " + game.roles[report.runner].title,
   );
+  text("YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", 240, "right");
   // These positions never rotate, so two people's shapes can be compared.
   const axes = [
     ["slop", 0, -1, 540, 261, 490, "center"],
@@ -109,12 +101,6 @@ function renderCards(report, posters) {
     ["adult", 0, 1, 540, 950, 384, "center"],
     ["hot", -1, 0, 142, 571, 216, "center"],
   ];
-  const labels = {
-    slop: "Speed",
-    sre: "Reliability",
-    adult: "Judgment",
-    hot: "Trust",
-  };
   const cx = 540,
     cy = 616,
     radius = 268;
@@ -144,7 +130,11 @@ function renderCards(report, posters) {
   }
   rect(cx - radius, cy - 1, radius * 2, 3, "#767670");
   rect(cx - 1, cy - radius, 3, radius * 2, "#767670");
-  const shape = axes.map((axis) => point(axis, points[axis[0]] / points[id]));
+  // Below-zero scores stop at the center, never on the opposite axis.
+  const max = Math.max(...Object.values(points));
+  const shape = axes.map((axis) =>
+    point(axis, Math.max(0, points[axis[0]]) / max),
+  );
   c.lineJoin = "round";
   poly(shape, role.color + "65", "#f8f7ef", 7);
   axes.forEach(([key, dx, dy, x, y, w, align], i) => {
@@ -152,13 +142,13 @@ function renderCards(report, posters) {
     const accent =
       key === "sre" ? "#6995ff" : key === "hot" ? "#ff625b" : color;
     const [vx, vy] = shape[i];
-    if (points[key]) {
+    if (points[key] > 0) {
       circle(vx, vy, 19, "#141412");
       circle(vx, vy, 13, accent);
     }
     text(title.toUpperCase(), x, y, 56, "400 Anton", accent, w, align);
     text(
-      labels[key] + " · " + points[key],
+      game.roles[key].trait + " · " + points[key],
       x,
       y + 44,
       35,
@@ -169,9 +159,11 @@ function renderCards(report, posters) {
     );
   });
   circle(cx, cy, 6, ink);
-  block(mix, 1020, 203, 55);
+  text(subtype.toUpperCase(), 48, 1103, 96, "400 Anton");
+  block(mix, 1118, 123, 48);
   capture(
-    "Working style, relative to your strongest score. " +
+    subtype +
+      ". Relative to your strongest score. " +
       axes
         .map(([key]) => game.roles[key].title + " " + points[key] + " points")
         .join(", ") +
@@ -195,7 +187,7 @@ function renderCards(report, posters) {
   circle(540, 865, 110, role.color);
   circle(540, 865, 69, ink);
   circle(568, 830, 18, role.color);
-  block(experiment, 1001, 235, 56);
+  if (experiment) block(experiment, 1001, 235, 56);
   capture(role.title + ". " + blind + " " + experiment);
   return all;
 }
