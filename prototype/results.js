@@ -191,13 +191,13 @@ function renderCard(report, posters, index, bonus) {
     // These positions never rotate, so two people's shapes can be compared.
     const axes = [
       ["slop", 0, -1, 540, 261, 490, "center"],
-      ["sre", 1, 0, 937, 571, 201, "center"],
-      ["adult", 0, 1, 540, 950, 384, "center"],
-      ["hot", -1, 0, 142, 571, 216, "center"],
+      ["sre", 1, 0, 937, 539, 201, "center"],
+      ["adult", 0, 1, 540, 884, 384, "center"],
+      ["hot", -1, 0, 142, 539, 216, "center"],
     ];
     const cx = 540,
-      cy = 616,
-      radius = 268;
+      cy = 584,
+      radius = 236;
     const point = ([, dx, dy], ratio) => [
       cx + dx * radius * ratio,
       cy + dy * radius * ratio,
@@ -230,6 +230,17 @@ function renderCard(report, posters, index, bonus) {
       point(axis, Math.max(0, points[axis[0]]) / max),
     );
     c.lineJoin = "round";
+    // The pop-culture match, dashed, under the player's own shape.
+    const { comp } = report;
+    const top = Math.max(...Object.values(comp.shape));
+    c.setLineDash([14, 12]);
+    poly(
+      axes.map((axis) => point(axis, comp.shape[axis[0]] / top)),
+      null,
+      "#bdbdb8",
+      4,
+    );
+    c.setLineDash([]);
     poly(shape, role.color + "65", "#f8f7ef", 7);
     axes.forEach(([key, dx, dy, x, y, w, align], i) => {
       const { title, color } = game.roles[key];
@@ -253,14 +264,26 @@ function renderCard(report, posters, index, bonus) {
       );
     });
     circle(cx, cy, 6, ink);
-    text(subtype.toUpperCase(), 48, 1103, 96, "400 Anton");
-    block(mix, 1118, 123, 48);
+    text(subtype.toUpperCase(), 48, 1018, 96, "400 Anton");
+    text(
+      "Same shape as " + comp.name + " (" + comp.from + ")",
+      48,
+      1072,
+      38,
+      "800 Inter",
+      "#f8f7ef",
+    );
+    block(mix, 1098, 140, 46);
     return capture(
       subtype +
         ". Relative to your strongest score. " +
         axes
           .map(([key]) => game.roles[key].title + " " + points[key] + " points")
           .join(", ") +
+        ". Same shape as " +
+        comp.name +
+        ", " +
+        comp.from +
         ". " +
         mix,
     );

@@ -614,6 +614,106 @@ const game = (() => {
       .slice(0, 3)
       .map(([, , line]) => line);
   }
+  // Pop-culture shapes on the same four axes: hot, slop, sre, adult.
+  // Each result gets whoever's shape is closest to the player's star plot.
+  const comps = [
+    [
+      "Samantha Jones",
+      "Sex and the City",
+      [10, 7, 1, 2],
+      "Closes the deal before anyone drafts the pitch.",
+    ],
+    [
+      "Carrie Bradshaw",
+      "Sex and the City",
+      [7, 10, 1, 1],
+      "Finds out what she thinks by writing it on deadline.",
+    ],
+    [
+      "Charlotte York",
+      "Sex and the City",
+      [9, 1, 7, 4],
+      "Remembers everyone’s birthday and plans the party.",
+    ],
+    [
+      "Miranda Hobbes",
+      "Sex and the City",
+      [2, 2, 8, 10],
+      "Reads the contract. Wins the argument.",
+    ],
+    [
+      "Ted Lasso",
+      "Ted Lasso",
+      [10, 3, 2, 8],
+      "Says the hard thing kindly. Gets invited back.",
+    ],
+    [
+      "Olivia Pope",
+      "Scandal",
+      [7, 3, 3, 10],
+      "The first call when it goes wrong. It’s handled.",
+    ],
+    [
+      "Monica Geller",
+      "Friends",
+      [6, 2, 10, 4],
+      "Hosts everyone, then labels the cabinets.",
+    ],
+    [
+      "Hermione Granger",
+      "Harry Potter",
+      [2, 2, 10, 8],
+      "Read the manual. Wrote a better one.",
+    ],
+    [
+      "Q",
+      "James Bond",
+      [1, 6, 10, 3],
+      "Built it, tested it, begged you not to break it.",
+    ],
+    [
+      "Tony Stark",
+      "Iron Man",
+      [4, 10, 7, 1],
+      "The weekend project became the whole company.",
+    ],
+    [
+      "Ms. Frizzle",
+      "The Magic School Bus",
+      [4, 10, 1, 7],
+      "Take chances, make mistakes, get messy. Then teach it.",
+    ],
+    [
+      "Miranda Priestly",
+      "The Devil Wears Prada",
+      [3, 7, 2, 10],
+      "Cuts six weeks of work with one look.",
+    ],
+    [
+      "Leslie Knope",
+      "Parks and Recreation",
+      [8, 8, 8, 8],
+      "Does all four jobs. Has a binder for each.",
+    ],
+  ].map(([name, from, shape, why]) => ({
+    name,
+    from,
+    why,
+    shape: Object.fromEntries(ids.map((id, i) => [id, shape[i]])),
+  }));
+  // Cosine similarity on the plotted shape. Negative scores plot at zero.
+  function comp(points) {
+    const v = ids.map((id) => Math.max(0, points[id]));
+    const norm = (a) => Math.hypot(...a) || 1;
+    let best = comps[0],
+      top = -1;
+    for (const c of comps) {
+      const w = ids.map((id) => c.shape[id]);
+      const sim = v.reduce((n, x, i) => n + x * w[i], 0) / (norm(v) * norm(w));
+      if (sim > top) ((top = sim), (best = c));
+    }
+    return best;
+  }
   const smoothSpread = 7,
     smoothFloor = 4;
   function verdict({ order, points }) {
@@ -651,6 +751,7 @@ const game = (() => {
       core,
       pairing,
       receipts: proof,
+      comp: comp(stats.points),
       habits: habits(answers, signals),
     };
   }
@@ -669,6 +770,8 @@ const game = (() => {
     headline,
     verdict,
     result,
+    comps,
+    comp,
     smoothSpread,
     smoothFloor,
   };

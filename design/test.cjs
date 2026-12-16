@@ -294,6 +294,24 @@ test("Card two reads your personality and only cites answers that scored for it"
     "You can do all four. That’s the problem.",
   );
 });
+test("Every pop-culture match is reachable and fits its own shape", () => {
+  const names = new Set();
+  for (const c of game.comps) {
+    assert.equal(game.comp(c.shape), c, c.name);
+    names.add(c.name);
+  }
+  assert.equal(names.size, game.comps.length);
+  for (const name of [
+    "Samantha Jones",
+    "Carrie Bradshaw",
+    "Charlotte York",
+    "Miranda Hobbes",
+  ])
+    assert.ok(names.has(name), name);
+  // Results carry the closest shape. A flat Smooth player gets Leslie Knope.
+  assert.equal(game.result(balanced).comp.name, "Leslie Knope");
+  for (const id of game.ids) assert.ok(game.result(consistent(id)).comp.why);
+});
 test("How you play adds a hidden point or two", () => {
   const a = consistent("hot");
   const base = game.standings(a).points;
