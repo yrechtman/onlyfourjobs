@@ -9,7 +9,7 @@ const game = require("../prototype/game.js");
 const payload = () => ({
   id: crypto.randomUUID(),
   seq: 1,
-  v: 1,
+  v: 2,
   seconds: 0,
   undos: 0,
   nudges: 0,
@@ -46,7 +46,7 @@ test("Only possible choices, durations and launch counts reach SQL", () => {
   const s = complete();
   assert.ok(snapshot(s));
   for (const patch of [
-    { v: 2 },
+    { v: 1 },
     { seconds: -1 },
     { median: Infinity },
     { id: "x" },

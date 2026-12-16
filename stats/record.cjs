@@ -8,7 +8,7 @@ const uuid =
 function snapshot(s) {
   if (
     !s ||
-    s.v !== 1 ||
+    s.v !== 2 ||
     typeof s.id !== "string" ||
     !uuid.test(s.id) ||
     !int(s.seq, 1000000) ||
