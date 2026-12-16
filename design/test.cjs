@@ -338,6 +338,30 @@ test("Every match type has a cluster, and every photo has a placed face", () => 
     ["hot", "slop", "sre", "adult"],
   );
 });
+test("The match card shows the three closest in its type, and Why lists the rest", () => {
+  const { peers } = require("./match.cjs");
+  for (const c of game.comps)
+    assert.deepEqual(peers(c), game.cluster(c).slice(0, 3), c.name);
+  const { $, $$, click, tick } = quiz(true, "dist/web/index.html");
+  for (let i = 0; i < 20; i++) click(0);
+  tick(game.current(balanced.slice(0, 13)).seconds * 1000);
+  click(0);
+  click(0);
+  for (let i = 0; i < 3; i++) $('[aria-label="Next card"]').click();
+  const alt = $(".card").alt;
+  const comp = game.comps.find((c) => alt.includes("Your match: " + c.name + ","));
+  assert.ok(comp, alt);
+  const crew = game.cluster(comp);
+  // The card's alt text names only the tiles it shows.
+  for (const o of crew) assert.equal(alt.includes(o.name), crew.indexOf(o) < 3, o.name);
+  $("#why").click();
+  const line = $$("dialog p.summary")
+    .map((p) => p.textContent)
+    .find((t) => t.startsWith("Also "));
+  if (!crew.length) return assert.equal(line, undefined);
+  for (const o of crew) assert.ok(line.includes(o.name + " (" + o.from + ")"), o.name);
+});
+
 test("How you play adds a hidden point or two", () => {
   const a = consistent("hot");
   const base = game.standings(a).points;

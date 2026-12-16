@@ -768,6 +768,19 @@
       "summary",
       "Same shape as " + comp.name + " (" + comp.from + "). " + comp.why,
     );
+    // The card has room for three. Everyone else in the type is here.
+    const crew = game.cluster(comp);
+    if (crew.length)
+      add(
+        dialog,
+        "p",
+        "summary",
+        (comp.type === "smooth"
+          ? "Also Smooth: "
+          : "Also " + game.typeName(comp.type) + ": ") +
+          crew.map((o) => o.name + " (" + o.from + ")").join(", ") +
+          ".",
+      );
     const grid = add(dialog, "div", "scores");
     report.order.forEach((key) => {
       const score = add(grid, "div", "score");
