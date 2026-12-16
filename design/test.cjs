@@ -214,3 +214,61 @@ test("The exported quiz runs offline with embedded styles and type", () => {
   assert.match(html, /data:font\/woff2;base64,/);
   assert.match(html, /data:image\/png;base64,/);
 });
+
+test("Taking the reporter call can signal any working style", () => {
+  for (const key of game.ids) {
+    const points = game.standings([key]).points;
+    assert.equal(points[key], 3);
+    assert.equal(
+      Object.values(points).reduce((a, b) => a + b),
+      3,
+    );
+  }
+  const answers = [
+    "slop",
+    true,
+    ["slop", "hot"],
+    false,
+    "slop",
+    true,
+    ["hot", "slop"],
+    false,
+    "hot",
+    "slop",
+  ];
+  assert.match(game.current([]).choices.slop, /wing it/);
+  assert.deepEqual(game.credits(answers, 4), [
+    ["slop", 3],
+    ["hot", 1],
+  ]);
+  assert.equal(game.result(answers).id, "slop");
+  const rapport = [...answers];
+  rapport[0] = "hot";
+  rapport[4] = "hot";
+  rapport[9] = "hot";
+  assert.equal(game.result(rapport).id, "hot");
+  assert.notEqual(game.result(answers).read, game.result(rapport).read);
+});
+
+test("Two people with the same primary style can get different reads and blind spots", () => {
+  const first = [
+    "slop",
+    false,
+    ["slop", "adult"],
+    false,
+    "slop",
+    true,
+    ["slop", "adult"],
+    true,
+    "adult",
+    "slop",
+  ];
+  const other = first.slice();
+  other[4] = "sre";
+  other[8] = "slop";
+  const a = game.result(first),
+    b = game.result(other);
+  assert.equal(a.id, b.id);
+  assert.notEqual(a.line, b.line);
+  assert.notEqual(a.blind, b.blind);
+});

@@ -42,8 +42,8 @@
     if (locked) return;
     locked = true;
     btn?.classList.add("chosen");
-    if (btn?.classList.contains("reply"))
-      btn.lastElementChild.textContent = "✓";
+    const sending = btn?.classList.contains("reply");
+    if (sending) btn.parentElement.classList.add("sent");
     const next = () => {
       answers.push(value);
       first = null;
@@ -53,7 +53,7 @@
       render();
     };
     if (reduced()) next();
-    else window.setTimeout(next, 160);
+    else window.setTimeout(next, sending ? 300 : 160);
   }
   function undo() {
     if (locked) return;
@@ -100,6 +100,7 @@
     document.body.classList.toggle("result", !q);
     body.replaceChildren();
     info.replaceChildren();
+    $("why")?.remove();
     $("track").replaceChildren();
     $("count").textContent = q ? pad(i + 1) + " / " + pad(total) : "Complete";
     for (let k = 0; k < total; k++)
@@ -127,23 +128,29 @@
       info.textContent = "Swipe or tap";
     } else {
       if (q.kind === "chat") {
-        label.textContent = "Group chat  /  #" + q.channel;
+        label.className = "thread-title";
+        const people = add(label, "div", "people");
+        people.setAttribute("aria-hidden", "true");
+        for (const name of ["Max", "Jo"])
+          add(people, "span", "avatar " + name.toLowerCase(), name[0]);
+        add(label, "strong", "", q.subject);
+        add(
+          label,
+          "span",
+          "stamp",
+          ["Today 9:01 AM", "Today 10:14 AM", "Today 4:11 PM"][i / 4],
+        );
         const chat = add(scene, "div", "chat");
         q.messages.forEach(([name, msg], k) => {
           const row = add(chat, "div", "bubble");
-          add(row, "div", "avatar " + name.toLowerCase(), name[0]).setAttribute(
-            "aria-hidden",
-            "true",
-          );
-          const copy = add(row, "div");
-          const who = add(copy, "div", "who");
-          add(who, "strong", "", name === "Max" ? "Max · CEO" : name);
           add(
-            who,
+            row,
             "span",
-            "time",
-            ["9:0", "11:4", "4:1"][i / 4] + (k + 1) + (i === 8 ? " pm" : " am"),
-          );
+            "avatar " + name.toLowerCase(),
+            name[0],
+          ).setAttribute("aria-hidden", "true");
+          const copy = add(row, "div", "incoming");
+          add(copy, "div", "who", name);
           add(copy, k === 0 ? "h2" : "p", "msg", msg);
         });
       } else {
@@ -158,7 +165,7 @@
           "div",
           "hint",
           q.kind === "chat"
-            ? "What do you reply?"
+            ? "Tap to reply"
             : first
               ? "Now pick your second choice"
               : "Pick your first choice",
@@ -192,13 +199,88 @@
           add(b, "span", "mark", id === first ? "1" : "");
         }
         add(b, "span", "", text);
-        if (q.kind === "chat")
-          add(b, "span", "send", "↗").setAttribute("aria-hidden", "true");
       });
       if (q.kind === "rank")
         info.textContent = first ? "Tap 1 to undo" : "In order";
       if (q.kind === "final") info.textContent = "Go with your gut";
     }
+  }
+  function explain(report) {
+    const dialog = add(document.body, "dialog", "review");
+    dialog.setAttribute("aria-labelledby", "review-title");
+    const head = add(dialog, "div", "review-head");
+    add(head, "strong", "", "Your answers").id = "review-title";
+    button(head, "", "Done", () => dialog.close());
+    const { id, runner, points } = report;
+    const gap = points[id] - points[runner];
+    add(dialog, "h2", "", roles[id].title);
+    add(
+      dialog,
+      "p",
+      "summary",
+      gap
+        ? "You put " +
+            roles[id].trait.toLowerCase() +
+            " first. " +
+            roles[id].title +
+            " beat " +
+            roles[runner].title +
+            " by " +
+            gap +
+            " point" +
+            (gap === 1 ? "" : "s") +
+            "."
+        : "You tied with " +
+            roles[runner].title +
+            ". Your final choice gave " +
+            roles[id].title +
+            " the edge.",
+    );
+    const grid = add(dialog, "div", "scores");
+    report.order.forEach((key) => {
+      const score = add(grid, "div", "score");
+      score.style.borderColor = roles[key].color;
+      add(score, "strong", "", roles[key].title + " · " + points[key]);
+      add(score, "span", "", roles[key].trait);
+    });
+    add(
+      dialog,
+      "p",
+      "guide",
+      "A reply can show two instincts. The main one gets 3 points and the second gets 1. Agreeing with a confession adds 2.",
+    );
+    answers.forEach((answer, i) => {
+      const q = game.current(answers.slice(0, i));
+      const row = add(dialog, "div", "decision");
+      add(
+        row,
+        "small",
+        "",
+        pad(i + 1) + " / " + (q.kind === "chat" ? q.context : q.prompt),
+      );
+      const text =
+        q.kind === "confess"
+          ? answer
+            ? "Agree"
+            : "Disagree"
+          : Array.isArray(answer)
+            ? answer.map((k) => q.choices[k]).join(" → ")
+            : q.choices[answer];
+      add(row, "p", "", text);
+      const earned = game.credits(answers, i);
+      add(
+        row,
+        "div",
+        "earned",
+        earned.length
+          ? earned
+              .map(([key, n]) => "+" + n + " " + roles[key].title)
+              .join("  ·  ")
+          : "No points",
+      );
+    });
+    dialog.onclose = () => dialog.remove();
+    dialog.showModal();
   }
   function showResult(scene) {
     const report = game.result(answers);
@@ -266,7 +348,9 @@
         const b = button(dots, "", "", () => go(i - page));
         b.setAttribute(
           "aria-label",
-          ["Your type", "Your tell", "Your split", "Your blind spot"][i],
+          ["Your type", "Your tell", "Your working style", "Your blind spot"][
+            i
+          ],
         );
         add(b, "i");
       });
@@ -274,8 +358,13 @@
       go(0);
     } else {
       add(scene, "p", "", report.line);
-      add(scene, "p", "", role.tell);
+      add(scene, "p", "", report.read);
     }
+    const why = button(back.parentElement, "why", "Why this result?", () =>
+      explain(report),
+    );
+    why.id = "why";
+    back.after(why);
     button(info, "", "Play again ↻", () => {
       answers.length = 0;
       first = null;
@@ -285,6 +374,7 @@
     });
   }
   document.addEventListener("keydown", (e) => {
+    if (document.querySelector("dialog[open]")) return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || locked) return;
     if (e.key === "Backspace") {
       e.preventDefault();

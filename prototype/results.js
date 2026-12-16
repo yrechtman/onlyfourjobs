@@ -1,6 +1,6 @@
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 function renderCards(report, posters) {
-  const { id, runner, order, points, line, context } = report;
+  const { id, points, line, read, context, mix, blind, experiment } = report;
   const role = game.roles[id];
   const all = [
     {
@@ -8,7 +8,7 @@ function renderCards(report, posters) {
       alt: role.title + ". " + posters[role.title].caption,
     },
   ];
-  const names = ["The type", "The tell", "The split", "The blind spot"];
+  const names = ["The type", "The tell", "The mix", "The blind spot"];
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1350;
@@ -79,65 +79,107 @@ function renderCards(report, posters) {
     all.push({ url: canvas.toDataURL("image/png"), alt });
   }
   frame("#f8f7ef", "#131311", 1, role.title + "   /   " + context);
-  block(
-    "“" + line.replace(/[“”]/g, "").toUpperCase() + "”",
-    228,
-    610,
-    182,
-    true,
-  );
+  block(line.toUpperCase(), 222, 545, 174, true);
   for (let j = 0; j < 90; j++) {
     const h =
       10 +
       Math.pow(Math.sin(j * 0.14 + game.ids.indexOf(id)), 4) *
         94 *
         (0.6 + 0.4 * Math.cos(j * 0.85));
-    rect(48 + j * 11, 918 - h / 2, 8, h, role.color);
+    rect(48 + j * 11, 835 - h / 2, 8, h, role.color);
   }
-  block(role.tell, 987, 245, 56);
-  capture(role.title + ". " + context + ". " + line + " " + role.tell);
-  frame("#141412", "#f8f7ef", 2, "Your mix");
-  order.forEach((key, i) => {
-    const job = game.roles[key],
-      y = 310 + i * 192;
-    text(job.title.toUpperCase(), 48, y, 102, "400 Anton", ink, 810);
-    text(points[key] + " PT", 1032, y, 43, "800 Inter", ink, 160, "right");
-    rect(48, y + 28, 984, 37, "#353533");
-    rect(48, y + 28, (984 * points[key]) / points[id], 37, job.color);
-  });
-  const mixes = {
-    hot: {
-      slop: "You promise it over dinner and build it on the way home.",
-      sre: "You get the intro. Then you make sure the handoff actually happens.",
-      adult: "You know exactly who to call and when to walk away.",
-    },
-    slop: {
-      hot: "You send the prototype to a customer before you send it to the team.",
-      sre: "You ship at midnight and stay up to watch the logs.",
-      adult: "You can build it in a day. You still want to know who’ll pay.",
-    },
-    sre: {
-      hot: "You can fix the outage and talk the customer off the ledge.",
-      slop: "Every time the team hits the same snag, you build a tool.",
-      adult: "You’ve read both the incident report and the contract.",
-    },
-    adult: {
-      hot: "You can say no and still get invited to dinner.",
-      slop: "You kill the big project and have a smaller one live by Friday.",
-      sre: "You turn a hard lesson into a check that runs every time.",
-    },
+  block(read, 922, 287, 55);
+  capture(role.title + ". " + context + ". " + line + " " + read);
+
+  frame("#141412", "#f8f7ef", 2, "Your working style");
+  text(
+    "RELATIVE STRENGTH",
+    1032,
+    182,
+    28,
+    "800 Inter",
+    "#bdbdb8",
+    385,
+    "right",
+  );
+  // These positions never rotate, so two people's shapes can be compared.
+  const axes = [
+    ["slop", 0, -1, 540, 261, 490, "center"],
+    ["sre", 1, 0, 937, 571, 201, "center"],
+    ["adult", 0, 1, 540, 950, 384, "center"],
+    ["hot", -1, 0, 142, 571, 216, "center"],
+  ];
+  const labels = {
+    slop: "Speed",
+    sre: "Reliability",
+    adult: "Judgment",
+    hot: "Trust",
   };
-  const mix = mixes[id][runner];
-  block(mix, 1022, 214, 56);
+  const cx = 540,
+    cy = 616,
+    radius = 268;
+  const point = ([, dx, dy], ratio) => [
+    cx + dx * radius * ratio,
+    cy + dy * radius * ratio,
+  ];
+  function poly(coords, fill, stroke, width) {
+    c.beginPath();
+    coords.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.closePath();
+    if (fill) {
+      c.fillStyle = fill;
+      c.fill();
+    }
+    c.lineWidth = width;
+    c.strokeStyle = stroke;
+    c.stroke();
+  }
+  for (let j = 1; j <= 4; j++) {
+    poly(
+      axes.map((axis) => point(axis, j / 4)),
+      null,
+      j === 4 ? "#787875" : "#484846",
+      j === 4 ? 4 : 3,
+    );
+  }
+  rect(cx - radius, cy - 1, radius * 2, 3, "#767670");
+  rect(cx - 1, cy - radius, 3, radius * 2, "#767670");
+  const shape = axes.map((axis) => point(axis, points[axis[0]] / points[id]));
+  c.lineJoin = "round";
+  poly(shape, role.color + "65", "#f8f7ef", 7);
+  axes.forEach(([key, dx, dy, x, y, w, align], i) => {
+    const { title, color } = game.roles[key];
+    const accent =
+      key === "sre" ? "#6995ff" : key === "hot" ? "#ff625b" : color;
+    const [vx, vy] = shape[i];
+    if (points[key]) {
+      circle(vx, vy, 19, "#141412");
+      circle(vx, vy, 13, accent);
+    }
+    text(title.toUpperCase(), x, y, 56, "400 Anton", accent, w, align);
+    text(
+      labels[key] + " · " + points[key],
+      x,
+      y + 44,
+      35,
+      "800 Inter",
+      ink,
+      w,
+      align,
+    );
+  });
+  circle(cx, cy, 6, ink);
+  block(mix, 1020, 203, 55);
   capture(
-    order
-      .map((k) => game.roles[k].title + " " + points[k] + " points")
-      .join(", ") +
+    "Working style, relative to your strongest score. " +
+      axes
+        .map(([key]) => game.roles[key].title + " " + points[key] + " points")
+        .join(", ") +
       ". " +
       mix,
   );
   frame(role.color, role.ink, 3, role.title);
-  block(role.blind.toUpperCase(), 230, 505, 166, true);
+  block(blind.toUpperCase(), 230, 505, 166, true);
   c.fillStyle = ink;
   c.beginPath();
   c.moveTo(48, 865);
@@ -153,7 +195,7 @@ function renderCards(report, posters) {
   circle(540, 865, 110, role.color);
   circle(540, 865, 69, ink);
   circle(568, 830, 18, role.color);
-  block(role.test, 1010, 220, 57);
-  capture(role.title + ". " + role.blind + " " + role.test);
+  block(experiment, 1001, 235, 56);
+  capture(role.title + ". " + blind + " " + experiment);
   return all;
 }
