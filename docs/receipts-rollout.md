@@ -19,7 +19,7 @@ Where the build differs from this brief:
 
 - **No source stamp on card 1.** The poster is a pre-rendered image. The stamp is on card 3 instead.
 - **X starts at Start, not Friday.** That's the live X pilot's behavior (`docs/x-comparison.md`), kept as is.
-- **X contributes counts only.** The live timeline read has no axis vector, and the handoff says not to invent one.
+- **X features come from the separate extractor.** With `PROFILE=1`, `api/x.js` runs `extractSignals` from `stats/x-signals.cjs` on the same scrubbed posts, in parallel with the card, as `docs/x-integration.md` describes. That's one extra model call per X read. Only counts and the four axes reach the browser. Taste and the rubric stay server-side. If extraction fails, X contributes counts only and the card is untouched.
 - **Analytics unchanged.** Snapshots still record the quiz only. Logging the final result, source states and prompt version waits for the rollout disclosure, per the handoff.
 - **Smooth on combined scores is untuned:** floor 5, spread 1. It needs real data.
 - **The GitHub and X dialogs keep their bonus-card copy.** The receipts dialog opens them for entry.

@@ -1266,3 +1266,28 @@ test("Profile limits reserve before use and stop at the network and monthly caps
   assert.equal(await allowed("d".repeat(32)), true);
   assert.equal(await allowed("e".repeat(32)), false);
 });
+test("The profile client maps every live source state and never invents an X vector", () => {
+  const p = require("../prototype/profile.js");
+  assert.deepEqual(p.github(null, null, false), { state: "skipped" });
+  assert.deepEqual(p.github("read", null, true), { state: "opt_out" });
+  assert.deepEqual(p.github("stealth", null, false), { state: "quiet" });
+  for (const s of ["missing", "invalid", "failed"]) assert.deepEqual(p.github(s, null, false), { state: "failed" });
+  const counts = p.github("counts", { features: { signals: ghSignals, subject: null } }, false);
+  assert.equal(counts.state, "read");
+  assert.equal(counts.features.subject, null);
+  assert.deepEqual(p.x(null, "", false), { state: "skipped" });
+  assert.deepEqual(p.x(null, "X didn't respond", false), { state: "failed" });
+  assert.deepEqual(p.x({ mode: "sparse", total: 3 }, "", false), { state: "quiet" });
+  assert.deepEqual(p.x({ mode: "unavailable", total: 9, replies: 1, threads: 0, quotes: 0 }, "", false), { state: "failed" });
+  // A card winner alone is counts, never 10/0/0/0.
+  const card = p.x({ mode: "ai", id: "adult", total: 9, replies: 4, threads: 1, quotes: 1 }, "", false);
+  assert.deepEqual(card.features, { counts: { total: 9, originals: 3, replies: 4, threads: 1, quotes: 1 }, axes: null });
+  // The extractor's numbers win when present and consistent. Taste never reaches the scorer.
+  const sig = { version: "x-signals-v1", counts: { total: 25, originals: 2, replies: 20, threads: 2, quotes: 1 }, axes: { hot: 3, slop: 2, sre: 1, adult: 3 }, taste: 3 };
+  const read = p.x({ mode: "ai", id: "hot", total: 25, replies: 20, threads: 2, quotes: 1, signals: sig }, "", false);
+  assert.deepEqual(read.features.axes, sig.axes);
+  assert.equal(JSON.stringify(read).includes("taste"), false);
+  assert.ok(profileModel.input({ ...profileBody, x: read }));
+  const broken = p.x({ mode: "ai", total: 25, replies: 20, threads: 2, quotes: 1, signals: { ...sig, counts: { ...sig.counts, originals: 9 } } }, "", false);
+  assert.equal(broken.features.axes, null);
+});

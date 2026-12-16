@@ -30,6 +30,28 @@ const receiptsProfile = (() => {
     if (problem) return { state: "failed" };
     if (!data) return { state: "skipped" };
     if (data.mode === "sparse") return { state: "quiet" };
+    // Numeric features from the separate extractor, when the server ran it.
+    const sig = data.signals;
+    if (sig?.version === "x-signals-v1" && vector(sig.axes) && sig.counts) {
+      const c = sig.counts;
+      const ok = ["total", "originals", "replies", "threads", "quotes"].every(
+        (k) => Number.isInteger(c[k]) && c[k] >= 0 && c[k] <= 100,
+      );
+      if (ok && c.originals + c.replies + c.threads + c.quotes === c.total)
+        return {
+          state: "read",
+          features: {
+            counts: {
+              total: c.total,
+              originals: c.originals,
+              replies: c.replies,
+              threads: c.threads,
+              quotes: c.quotes,
+            },
+            axes: vector(sig.axes),
+          },
+        };
+    }
     if (data.mode === "unavailable") return { state: "failed" };
     const n = (k) => (Number.isInteger(data[k]) && data[k] >= 0 ? data[k] : 0);
     const total = Math.min(n("total"), 100),
