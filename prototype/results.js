@@ -7,8 +7,16 @@ const cardNames = [
   "The match",
   "The blind spot",
   "The receipts",
+  "The timeline",
 ];
-const githubPage = cardNames.length - 1;
+const githubPage = cardNames.indexOf("The receipts");
+const xPage = cardNames.indexOf("The timeline");
+const xClues = {
+  hot: "Replies to others, introductions and invitations.",
+  slop: "Demos, launches and things you built.",
+  sre: "Fixes, outages and how things broke.",
+  adult: "Decisions, tradeoffs and advice.",
+};
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 function renderCard(report, posters, index, bonus) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment } =
@@ -52,7 +60,7 @@ function renderCard(report, posters, index, bonus) {
     rect(0, 0, 1080, 1350, bg);
     text("ONLY FOUR JOBS", 48, 80, 43);
     text(
-      i === githubPage
+      i >= githubPage
         ? "BONUS"
         : "0" + (i + 1) + " / " + String(githubPage).padStart(2, "0"),
       1032,
@@ -103,7 +111,65 @@ function renderCard(report, posters, index, bonus) {
   function capture(alt) {
     return { url: canvas.toDataURL("image/png"), alt };
   }
-  const comparison = index === githubPage && bonus?.points;
+  const timeline = index === xPage;
+  if (timeline && !bonus.id) {
+    const { total, replies, threads, quotes } = bonus;
+    const label = total < 5 ? "Too few posts" : "Too close to call";
+    frame("#141412", "#f8f7ef", xPage, "Your posts on X");
+    block(label.toUpperCase(), 215, 265, 148, true);
+    rect(48, 515, 984, 3);
+    const rows = [
+      [total, "PUBLIC POSTS"],
+      [replies, "REPLIES TO OTHERS"],
+      [threads, "SELF-REPLIES"],
+      [quotes, "QUOTE POSTS"],
+    ];
+    rows.forEach(([count, name], i) => {
+      const y = 640 + 134 * i;
+      text(String(count), 48, y, 110, "400 Anton", "#52e3ff", 165);
+      text(name, 240, y, 68, "400 Anton", ink, 780);
+    });
+    block(
+      total < 5
+        ? "Five posts minimum. Your quiz still counts."
+        : "Your timeline could go either way.",
+      1100,
+      130,
+      52,
+    );
+    return capture(
+      "X. " +
+        label +
+        ". " +
+        rows.map(([n, name]) => name.toLowerCase() + " " + n).join(". ") +
+        ".",
+    );
+  }
+  if (timeline) {
+    const count = bonus.points[bonus.id];
+    const line = {
+      hot:
+        bonus.replies >= 3
+          ? "Your networking budget is the reply button."
+          : "You’re already working the room before anyone RSVPs.",
+      slop: "Your timeline doubles as a changelog.",
+      sre: "You post the fix before most of us notice the bug.",
+      adult: "You can fit a board meeting into 280 characters.",
+    }[bonus.id];
+    const label = {
+      hot: "replies or outreach",
+      slop: "building or shipping",
+      sre: "fixes or failures",
+      adult: "decisions or advice",
+    }[bonus.id];
+    bonus = {
+      ...bonus,
+      line,
+      proof: bonus.total + " public posts",
+      evidence: count + " of " + bonus.total + " posts · " + label,
+    };
+  }
+  const comparison = (index === githubPage || timeline) && bonus?.points;
   if (index === githubPage && !comparison) {
     const peer = game.roles[bonus.id] || {
       title: "In stealth",
@@ -196,8 +262,9 @@ function renderCard(report, posters, index, bonus) {
       frame(
         "#141412",
         "#f8f7ef",
-        5,
-        bonus.id === id ? "GitHub agrees." : "GitHub disagrees.",
+        index,
+        (timeline ? "X" : "GitHub") +
+          (bonus.id === id ? " agrees." : " disagrees."),
       );
       text(
         bonus.proof?.toUpperCase() ||
@@ -212,7 +279,7 @@ function renderCard(report, posters, index, bonus) {
       );
       [
         [role, "QUIZ", ink],
-        [peer, "GITHUB", accent],
+        [peer, timeline ? "X" : "GITHUB", accent],
       ].forEach(([r, label, color], i) => {
         const x = 48 + i * 505;
         rect(x, 236, 58, 9, color);
@@ -320,7 +387,9 @@ function renderCard(report, posters, index, bonus) {
         });
       } else
         text(
-          "BASED ON PUBLIC TITLES ONLY",
+          timeline
+            ? bonus.evidence.toUpperCase()
+            : "BASED ON PUBLIC TITLES ONLY",
           48,
           1205,
           35,
@@ -331,7 +400,7 @@ function renderCard(report, posters, index, bonus) {
       return capture(
         "Quiz: " +
           role.title +
-          ". GitHub says " +
+          (timeline ? ". X says " : ". GitHub says ") +
           game.roles[bonus.id].title +
           ". " +
           bonus.line +
@@ -346,7 +415,9 @@ function renderCard(report, posters, index, bonus) {
               bonus.proof +
               "."
             : "") +
-          " Relative strengths, quiz and GitHub respectively. " +
+          (timeline
+            ? ". Relative strengths, quiz and X respectively. "
+            : " Relative strengths, quiz and GitHub respectively. ") +
           axes
             .map(
               ([k]) =>

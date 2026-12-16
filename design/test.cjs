@@ -476,7 +476,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
 });
 
 function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
-  const { keepIntro, ...globals } = options;
+  const { keepIntro, xPilot, ...globals } = options;
   const { document, window } = parseHTML(fs.readFileSync(file, "utf8"));
   window.matchMedia = () => ({ matches: reduce });
   const timers = new Map();
@@ -528,7 +528,10 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
     }
     return el;
   };
-  vm.runInNewContext(document.querySelector("script").textContent, {
+  let script = document.querySelector("script").textContent;
+  if (xPilot && !script.includes("const xCompare ="))
+    script = fs.readFileSync("prototype/x.js", "utf8") + "\n" + script;
+  vm.runInNewContext(script, {
     window,
     document,
     navigator: {},
@@ -801,6 +804,8 @@ test("Hosted mobile quiz starts within 250 KiB of HTML and fonts, with no portra
     Boolean(process.env.DATABASE_URL) &&
     (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === "production");
   assert.equal(html.includes("/api/runs"), tracked);
+  assert.equal(html.includes("/api/x"), tracked && process.env.VERCEL_ENV === "production" &&
+    process.env.X_PILOT === "1" && Boolean(process.env.X_BEARER_TOKEN));
   assert.doesNotMatch(html, /data:(image|font)\/[^;]+;base64,/);
   const assets = [...new Set(html.match(/assets\/[\w-]+\.(webp|woff2|png)/g))];
   assert.equal(assets.filter((f) => f.endsWith(".woff2")).length, 5);
@@ -1241,4 +1246,93 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   assert.equal($$(".dots button").length, 5);
   $('[aria-label="Previous card"]').click();
   assert.match($(".card").alt, /5 of 5/);
+});
+
+test("X requires a deliberate lookup, keeps both optional cards and clears on replay", async () => {
+  const requests = [];
+  let reply;
+  const fetch = (url, opts) => {
+    if (url !== "/api/x") return githubFetch(url);
+    requests.push(JSON.parse(opts.body));
+    return new Promise((resolve) => {
+      reply = resolve;
+    });
+  };
+  const { $, $$, click, tick } = quiz(true, "dist/web/index.html", {
+    xPilot: true,
+    fetch,
+  });
+  for (let i = 0; i < 20; i++) click(0);
+  tick(25000);
+  click(0);
+  click(0);
+  $(".x-link").click();
+  const submit = () => $(".x-dialog form").onsubmit({ preventDefault() {} });
+  $("#x-user").value = "x.com/example/status/123";
+  await submit();
+  assert.equal(requests.length, 0);
+  $("#x-user").value = "https://x.com/example";
+  const first = submit();
+  await submit();
+  assert.equal(requests.length, 1);
+  assert.deepEqual(Object.keys(requests[0]).sort(), [
+    "consent",
+    "handle",
+    "visit",
+  ]);
+  assert.equal(requests[0].consent, true);
+  assert.equal(requests[0].handle, "example");
+  reply(new Response(null, { status: 410 }));
+  await first;
+  assert.match($(".x-dialog .gh-error").textContent, /100/);
+  assert.equal($$(".dots button").length, 5);
+  const result = {
+    total: 8,
+    replies: 1,
+    threads: 1,
+    quotes: 0,
+    points: { slop: 5, sre: 1, hot: 1, adult: 0 },
+    id: "slop",
+  };
+  const second = submit();
+  reply(Response.json(result));
+  await second;
+  assert.match($(".card").alt, /6 of 6.+X says Slop Cannon/);
+  assert.doesNotMatch($(".card").alt, /example/);
+  assert.match($(".actions a").download, /-x\.png$/);
+  $("#why").click();
+  assert.match($(".breakdown").textContent, /The X read/);
+  $(".review-head button").click();
+  $("#github-results .github-link").click();
+  $("#gh-user").value = "octocat";
+  $(".github-dialog form").onsubmit({ preventDefault() {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match($(".card").alt, /6 of 7/);
+  $('[aria-label="Next card"]').click();
+  assert.match($(".card").alt, /7 of 7.+X says/);
+  $(".github-edit").click();
+  $(".gh-clear").click();
+  assert.match($(".card").alt, /6 of 6.+X says/);
+  $(".x-link").click();
+  $(".x-dialog .gh-clear").click();
+  assert.match($(".card").alt, /1 of 5/);
+  $(".x-link").click();
+  $("#x-user").value = "@example";
+  const late = submit();
+  $(".x-dialog .gh-close").click();
+  reply(Response.json(result));
+  await late;
+  assert.equal($$(".dots button").length, 5);
+  $(".x-link").click();
+  $("#x-user").value = "@example";
+  const third = submit();
+  reply(Response.json({ ...result, id: null }));
+  await third;
+  assert.match($(".card").alt, /Too close to call/);
+  $("#note button").click();
+  for (let i = 0; i < 20; i++) click(0);
+  tick(25000);
+  click(0);
+  click(0);
+  assert.equal($$(".dots button").length, 5);
 });

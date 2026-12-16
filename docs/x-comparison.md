@@ -1,34 +1,35 @@
 # Does X agree?
 
-Proposal only. No X calls, app credentials or billing changes are part of this release.
+## The pilot
 
-## Start on the results screen
+The optional comparison starts on the results screen. Players submit their own handle or profile URL using **Compare my posts**. No automatic lookup, sign-in, follow or posting. A handle does not verify ownership. The five quiz cards and the optional GitHub card work independently. Both bonus cards stay out of quiz analytics.
 
-Offer **Compare with X** once someone has their quiz result. Ask for their own handle and show what will happen before submission. Suggested copy is “Compare my result with my last 10 public posts. Leave my handle off the card.” Keep the four quiz cards available throughout. No automatic lookup, post, follow or account linking.
+The server [looks up the public account](https://docs.x.com/x-api/users/get-user-by-username), then reads [up to ten recent posts](https://docs.x.com/x-api/users/get-posts) in a single request, excluding reposts and skipping protected accounts. No retries, expansions or pagination. English phrase matching and reply metadata give each post at most one point per style. Replies to the author’s own thread do not count as outreach. The call requires five usable posts, three matches for the winner and a lead of two. Otherwise players see counts. This is a playful read of posting patterns. It can miss context, jokes, other languages and work never posted publicly.
 
-Use one optional bonus card. For example, **You say Adult. X says Hot Person.** Underneath, show “8 of 10 posts were replies” and “You call it networking. Everyone else calls it the replies.” Never quote posts or include other users. Test this joke with real volunteers before paying for traffic.
+Only counts and a style label return to the browser. No model calls. Keep handles, post text and IDs out of logs, storage and quiz snapshots. The image contains the site credit, never the player's handle or quotes. Review [X’s restricted uses](https://docs.x.com/developer-terms/more-on-restricted-use-cases) before enabling. Keep the comparison voluntary and separate from employment decisions.
 
-## Pilot costs
+## Cost and controls
 
-[X’s published rates](https://docs.x.com/x-api/getting-started/pricing) are $0.010 per user read and $0.005 per post read. Budget at the standard rate with one user and ten returned posts per request. The app owner's discounted reads do not apply to ordinary players.
+At [X’s published rates](https://docs.x.com/x-api/getting-started/pricing), one user read at $0.01 plus ten post reads at $0.005 each comes to about $0.06 per full lookup or $6 for 100, excluding any taxes and hosting. Actual credit purchase minimums and prices may differ. The cap counts attempts, including missing and protected accounts and provider failures. It does not guarantee a dollar amount.
 
-| Completed comparisons | Estimated X fees |
-| ---: | ---: |
-| 1 | $0.06 |
-| 100 | $6 |
-| 1,000 | $60 |
-| 10,000 | $600 |
+The database locks one pilot row and reserves the attempt before either X request. No reset on a new month, deployment or schema update. The same page can use two attempts per ten minutes and a network can use four. These temporary counters use keyed hashes, separate from quiz IDs. Expired entries are removed on the next reservation. The last reservation clears all windows. A provider failure pauses new lookups for 15 minutes. Loss of database access blocks calls. Only an operator can change the cap.
 
-These estimates exclude hosting and assume no model calls, expansions, retries or extra pages. At 10% opt-in, 10,000 quiz completions would cost about $60. Confirm prices and the minimum credit purchase in the developer console before funding. Ask for approval first.
+## Activation
 
-Limit a first pilot to 100 attempts. Reserve an attempt atomically on the server before any provider call, including invalid handles. Fail closed if the counter is down. Add short-lived rate limits per session and IP, suppress double taps and set a separate $10 provider spending limit if available. Disable auto-recharge. Pause the feature on budget exhaustion or provider errors.
+1. Apply the schema with the owner connection using `npm run db:init`. On a fresh database grant the runtime role only the additional function access below.
+2. Before enabling paid traffic, confirm the use case, prices and prepaid balance in the [X developer console](https://developer.x.com/). Set a provider spending limit, keep auto-recharge off and use a dedicated [app-only bearer token](https://docs.x.com/fundamentals/authentication/oauth-2-0/application-only).
+3. In Vercel Production, set sensitive `X_BEARER_TOKEN` and `X_PILOT=1`, then deploy main. Both the build and the API require these settings, Production and the existing database connection. The only allowed browser origin is https://onlyfourjobs.com. Neither the token nor the database connection is embedded in the page.
+4. Verify the first consenting tester’s card and the counter. This consumes one of the 100 slots. Use the pause statement for an immediate stop across all deployments. To hide the button, remove the flag and redeploy.
 
-## Implementation
+```sql
+GRANT EXECUTE ON FUNCTION quiz.reserve_x_read(text,text), quiz.pause_x_reads() TO quiz_writer;
+SELECT attempts, 100 - attempts AS remaining, paused_until FROM quiz.x_pilot;
+```
 
-1. Validate the handle, require explicit consent, and POST it in the body to a server endpoint. Keep the [app-only bearer token](https://docs.x.com/fundamentals/authentication/oauth-2-0/application-only) on the server. Avoid query-string logs and mark responses private and no-store.
-2. [Resolve the user](https://docs.x.com/x-api/users/get-user-by-username) with the protected flag. Skip protected or missing accounts. [Read up to ten posts](https://docs.x.com/x-api/users/get-posts) in one page, excluding reposts. Request referenced post types and timestamps. Skip expansions, replies from others and private content.
-3. Start with descriptive counts. Distinguish original threads from replies to others, then count launches, fixes and decisions only where the post gives clear evidence. Test classifications against volunteers’ own interpretations. If fewer than five usable posts or the evidence is ambiguous, show the counts and skip the verdict. Keep the quiz score independent.
-4. Return only aggregate counts and a short label. Discard handles, IDs and text after the request. Keep them out of logs, analytics, storage and the PNG. Review [X’s restricted uses and off-platform matching rules](https://docs.x.com/developer-terms/more-on-restricted-use-cases) before launch. Never infer sensitive traits or use the result for hiring.
-5. A handle cannot establish ownership. If proof becomes important, use [OAuth with PKCE](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code) and read-only scopes for a one-time comparison. Avoid refresh tokens. Verify permissions and billing again before enabling it.
+Emergency stop, owner only
 
-A zero-API-cost playtest could ask volunteers to paste a few of their own posts for analysis in the browser. Label that card as a self-selected sample.
+```sql
+UPDATE quiz.x_pilot SET paused_until = 'infinity' WHERE singleton;
+```
+
+Resume only after resolving the issue by setting paused_until to now(). This leaves attempts intact. Run `npm test` for synthetic data, API checks, mobile deck behavior and the embedded Postgres limit test. No X credentials or live requests are needed for the suite.

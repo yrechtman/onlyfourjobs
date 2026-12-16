@@ -341,3 +341,210 @@ test("The same work can have different rhythms, and caption text cannot change a
   assert.equal(compared.headline, "You build the guardrails at full speed.");
   assert.deepEqual(compared.points, fast.points);
 });
+
+const { readX, summarize } = require("./x-read.cjs");
+const xPosts = (lines) =>
+  lines.map((text, i) => ({ id: String(i + 1), author_id: "42", text }));
+test("X counts work clues once per post and keeps ambiguous or sparse samples unclassified", () => {
+  const lines = [
+    "Built a prototype",
+    "Shipped and released",
+    "Live now!",
+    "Fixed the link",
+    "Thanks",
+  ];
+  const posts = xPosts(lines);
+  posts[3].in_reply_to_user_id = "42";
+  posts[4].in_reply_to_user_id = "99";
+  const res = summarize(
+    [
+      ...posts,
+      posts[0],
+      { ...posts[1], id: "6", author_id: "88" },
+      { ...posts[0], id: "7", referenced_tweets: [{ type: "retweeted" }] },
+    ],
+    "42",
+  );
+  assert.deepEqual(res, {
+    id: "slop",
+    points: { slop: 3, sre: 1, hot: 1, adult: 0 },
+    replies: 1,
+    threads: 1,
+    quotes: 0,
+    total: 5,
+  });
+  assert.equal(summarize(posts.slice(0, 4), "42").id, null);
+  assert.equal(summarize(xPosts([...lines, "Fixed login"]), "42").id, null);
+  for (const [line, id] of [
+    ["My advice is to wait", "adult"],
+    ["Fixed a regression", "sre"],
+    ["Join us", "hot"],
+  ]) {
+    assert.equal(summarize(xPosts(Array(5).fill(line)), "42").id, id);
+  }
+});
+test("X requests one public timeline at most and never returns post content or identity", async () => {
+  let calls = [];
+  const fetchX = async (url, options) => {
+    assert.equal(options.headers.Authorization, "Bearer fake");
+    assert.equal(options.redirect, "error");
+    calls.push(url);
+    return Response.json({
+      data:
+        calls.length === 1
+          ? { id: "42", protected: false }
+          : xPosts(Array(12).fill("Shipped privateexample")),
+    });
+  };
+  const result = await readX("testhandle", "fake", fetchX);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0], /username\/testhandle\?user.fields=protected/);
+  assert.match(calls[1], /users\/42\/tweets\?max_results=10&exclude=retweets/);
+  assert.equal(result.total, 10);
+  assert.doesNotMatch(JSON.stringify(result), /42|testhandle|privateexample/);
+  for (const response of [
+    { data: { id: "42", protected: true } },
+    { data: { id: "42" } },
+    {},
+  ]) {
+    let n = 0;
+    assert.equal(
+      await readX("testhandle", "fake", async () => {
+        n++;
+        return Response.json(response);
+      }),
+      null,
+    );
+    assert.equal(n, 1);
+  }
+  await assert.rejects(
+    readX(
+      "testhandle",
+      "fake",
+      async () => new Response(null, { status: 429 }),
+    ),
+  );
+});
+test("X reservation is lifetime-limited across redeploys with independent visit and network checks", async () => {
+  const db = new PGlite();
+  try {
+    const schema = fs.readFileSync("stats/x-limit.sql", "utf8");
+    await db.exec("CREATE SCHEMA quiz;" + schema);
+    const reserve = async (n, v) =>
+      (
+        await db.query(
+          "SELECT quiz.reserve_x_read($1,$2) AS status",
+          [n, v].map((i) => String(i).padStart(32, "0")),
+        )
+      ).rows[0].status;
+    assert.equal(await reserve(1, 1), "ok");
+    assert.equal(await reserve(1, 1), "ok");
+    assert.equal(await reserve(2, 1), "limited");
+    assert.equal(await reserve(1, 2), "ok");
+    assert.equal(await reserve(1, 2), "ok");
+    assert.equal(await reserve(1, 3), "limited");
+    await db.exec("select quiz.pause_x_reads()");
+    assert.equal(await reserve(3, 3), "paused");
+    await db.exec(
+      "update quiz.x_pilot set paused_until = now() - interval '1 second'; update quiz.x_windows set expires_at=now() - interval '1 second'",
+    );
+    assert.equal(await reserve(1, 1), "ok");
+    const batch = await Promise.all(
+      Array.from({ length: 105 }, (_, i) => reserve(i + 10, i + 10)),
+    );
+    assert.equal(batch.filter((v) => v === "ok").length, 95);
+    assert.equal(batch.filter((v) => v === "full").length, 10);
+    await db.exec(schema);
+    assert.equal(await reserve(444, 444), "full");
+    assert.equal(
+      (await db.query("select attempts from quiz.x_pilot")).rows[0].attempts,
+      100,
+    );
+  } finally {
+    await db.close();
+  }
+});
+test("X endpoint requires consent, production and a successful reservation before every provider read", async () => {
+  const env = {
+    X_BEARER_TOKEN: "not-a-secret",
+    X_PILOT: "1",
+    VERCEL_ENV: "production",
+    DATABASE_URL: "local",
+  };
+  let status = "ok",
+    calls = [];
+  const endpoint = { exports: {} };
+  vm.runInNewContext(fs.readFileSync("api/x.js", "utf8"), {
+    module: endpoint,
+    process: { env },
+    Headers,
+    require(name) {
+      if (name.endsWith("database.cjs"))
+        return () => ({
+          query: async (sql, params) => {
+            if (sql.includes("pause_x_reads")) {
+              calls.push("pause");
+              return;
+            }
+            assert(params.every((x) => /^[a-f0-9]{32}$/.test(x)));
+            calls.push("reserve");
+            if (status === "offline") throw Error();
+            return { rows: [{ status }] };
+          },
+        });
+      if (name.endsWith("x-read.cjs"))
+        return {
+          readX: async (handle) => {
+            calls.push("X");
+            if (handle === "down") throw Error();
+            return { total: 5 };
+          },
+        };
+      return require(name);
+    },
+  });
+  const headers = {
+    "content-type": "application/json",
+    "sec-fetch-site": "same-origin",
+    origin: "https://onlyfourjobs.com",
+    "x-real-ip": "192.0.2.1",
+  };
+  const body = { handle: "octocat", visit: crypto.randomUUID(), consent: true };
+  const post = async (patch = {}, extra = {}) => {
+    const res = { setHeader() {}, end() {} };
+    await endpoint.exports(
+      { method: "POST", headers, body: { ...body, ...patch }, ...extra },
+      res,
+    );
+    return res.statusCode;
+  };
+  assert.equal(await post({ consent: false }), 400);
+  assert.equal(await post({ handle: "../test" }), 400);
+  assert.equal(await post({ answers: [] }), 400);
+  assert.equal(
+    await post({}, { headers: { ...headers, origin: "https://example.org" } }),
+    403,
+  );
+  env.X_PILOT = "0";
+  assert.equal(await post(), 503);
+  env.X_PILOT = "1";
+  assert.deepEqual(calls, []);
+  for (const [s, code] of [
+    ["full", 410],
+    ["limited", 429],
+    ["offline", 503],
+    ["paused", 503],
+  ]) {
+    status = s;
+    calls = [];
+    assert.equal(await post(), code);
+    assert.deepEqual(calls, ["reserve"]);
+  }
+  status = "ok";
+  calls = [];
+  assert.equal(await post(), 200);
+  assert.deepEqual(calls, ["reserve", "X"]);
+  calls = [];
+  assert.equal(await post({ handle: "down" }), 503);
+  assert.deepEqual(calls, ["reserve", "X", "pause"]);
+});

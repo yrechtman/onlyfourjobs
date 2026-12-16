@@ -17,6 +17,7 @@ async function main() {
       await client.query(
         fs.readFileSync(__dirname + "/github-limit.sql", "utf8"),
       );
+      await client.query(fs.readFileSync(__dirname + "/x-limit.sql", "utf8"));
       console.log("Quiz schema ready");
     } else {
       for (const view of [

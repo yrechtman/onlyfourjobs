@@ -1,0 +1,75 @@
+const { createHmac } = require("node:crypto");
+const { ipAddress } = require("@vercel/functions");
+const database = require("../stats/database.cjs");
+const { readX } = require("../stats/x-read.cjs");
+module.exports = async function x(req, res) {
+  res.setHeader("Cache-Control", "private, no-store");
+  function end(code, body) {
+    res.statusCode = code;
+    if (body) res.setHeader("Content-Type", "application/json");
+    res.end(body ? JSON.stringify(body) : undefined);
+  }
+  if (req.method !== "POST") return end(405);
+  if (
+    req.headers.origin !== "https://onlyfourjobs.com" ||
+    req.headers["sec-fetch-site"] !== "same-origin"
+  )
+    return end(403);
+  if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] || ""))
+    return end(415);
+  if (Number(req.headers["content-length"]) > 400) return end(413);
+  let input;
+  try {
+    input = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+    if (
+      !input ||
+      Object.keys(input).sort().join() !== "consent,handle,visit" ||
+      input.consent !== true ||
+      typeof input.handle !== "string" ||
+      !/^[a-z0-9_]{1,15}$/i.test(input.handle) ||
+      typeof input.visit !== "string" ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(input.visit)
+    )
+      return end(400);
+  } catch {
+    return end(400);
+  }
+  const {
+    X_BEARER_TOKEN: token,
+    X_PILOT,
+    VERCEL_ENV,
+    DATABASE_URL,
+  } = process.env;
+  if (!token || X_PILOT !== "1" || VERCEL_ENV !== "production" || !DATABASE_URL)
+    return end(503);
+  try {
+    const ip =
+      ipAddress(new Headers(req.headers)) ||
+      req.headers["x-vercel-forwarded-for"]?.split(",")[0];
+    if (!ip) return end(503);
+    const key = (value) =>
+      createHmac("sha256", DATABASE_URL)
+        .update(value)
+        .digest("hex")
+        .slice(0, 32);
+    const db = database();
+    const { rows } = await db.query(
+      "SELECT quiz.reserve_x_read($1,$2) AS status",
+      [key("ip:" + ip), key("visit:" + input.visit)],
+    );
+    const status = rows[0]?.status;
+    if (status === "limited") return end(429);
+    if (status === "full") return end(410);
+    if (status !== "ok") return end(503);
+    let result;
+    try {
+      result = await readX(input.handle, token);
+    } catch {
+      await db.query("SELECT quiz.pause_x_reads()");
+      return end(503);
+    }
+    return result?.total ? end(200, result) : end(404);
+  } catch {
+    return end(503);
+  }
+};
