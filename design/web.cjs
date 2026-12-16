@@ -55,10 +55,14 @@ function buildWeb(dest, posters, fontFiles, quizPage) {
       url: asset("match-" + m.slug, "png", m.png),
       alt: m.alt,
     };
+  // A new preview gets a new URL on the next crawl. Keep /og.png for old links.
+  const wide = require("./brand.cjs")(dir);
+  const preview = asset("only-four-jobs", "png", wide);
+  const html = quizPage(webPosters, faces, track, true, matches);
   fs.writeFileSync(
     path.join(dir, "index.html"),
-    quizPage(webPosters, faces, track, true, matches),
+    html.replaceAll("https://onlyfourjobs.com/og.png", "https://onlyfourjobs.com/" + preview),
   );
-  require("./brand.cjs")(dir);
+  fs.writeFileSync(path.join(dir, "robots.txt"), "User-agent: *\nAllow: /\n");
 }
 module.exports = buildWeb;
