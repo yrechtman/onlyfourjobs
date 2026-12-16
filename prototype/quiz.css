@@ -1942,3 +1942,40 @@ div.chat {
   font: 600 13px/1.3 var(--mono);
   color: var(--blue);
 }
+/* Replies read as choices until one is sent: outlined chips, no tail.
+   The tapped one fills in and gets its tail, like a sent message. */
+.reply:not(.chosen) {
+  --bubble: #fff;
+  color: #0576ed;
+  box-shadow: inset 0 0 0 1.5px #0576ed;
+}
+.reply:not(.chosen)::before,
+.reply:not(.chosen)::after {
+  display: none;
+}
+.reply:not(.chosen):active {
+  --bubble: #e6f0fd;
+}
+.reply.chosen {
+  --bubble: #0576ed;
+  color: white;
+}
+@media (hover: hover) {
+  .reply:not(.chosen):hover {
+    --bubble: #eef5ff;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #scene.chat .choices .reply {
+    animation: chip-in 0.28s ease-out backwards;
+  }
+  #scene.chat .choices .reply:nth-child(2) { animation-delay: 0.06s; }
+  #scene.chat .choices .reply:nth-child(3) { animation-delay: 0.12s; }
+  #scene.chat .choices .reply:nth-child(4) { animation-delay: 0.18s; }
+}
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
