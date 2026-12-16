@@ -33,21 +33,79 @@ function xExplanation(receipt) {
     return "We couldn’t verify the wording, so we left it off the card.";
   return "No clear pattern across these posts.";
 }
+// Pre-rendered cards (1 and 4) are images. A handle can only go on them once
+// they've loaded, so the first paint shows the plain card and notify redraws it.
+const loadedCards = new Map();
+function loadedCard(url, notify) {
+  let entry = loadedCards.get(url);
+  if (!entry) {
+    if (typeof Image === "undefined") return null;
+    const image = new Image();
+    entry = { image, waiting: new Set() };
+    image.onload = () => {
+      const waiting = [...entry.waiting];
+      entry.waiting.clear();
+      waiting.forEach((f) => f());
+    };
+    image.src = url;
+    loadedCards.set(url, entry);
+  }
+  if (entry.image.complete && entry.image.naturalWidth) return entry.image;
+  if (notify) entry.waiting.add(notify);
+  return null;
+}
+// The player's handle replaces the page counter, top right, in the header's type.
+function stampHandle(c, player, color) {
+  c.fillStyle = color;
+  c.font = "800 41px Inter";
+  c.textAlign = "right";
+  c.letterSpacing = -41 * 0.045 + "px";
+  c.fillText(player, 1032, 80, 420);
+}
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
-function renderCard(report, posters, index, bonus) {
+// player: "@handle" from a GitHub or X read that worked, or "".
+function renderCard(report, posters, index, bonus, player = "", onImage) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment, work } =
     report;
   const role = game.roles[id];
   // Your job, plus what you do at work when the AI read it.
   const who = (title) => (work?.label ? title + "  ·  " + work.label : title);
   const roast = work?.roasts?.[id] || null;
-  if (index === 0) {
+  if (index === 0 || (index === 3 && matchCards?.[report.comp.name])) {
     const poster = posters[role.title];
-    return { url: poster.url, alt: role.title + ". " + poster.caption };
-  }
-  if (index === 3 && matchCards?.[report.comp.name]) {
-    const { url, alt } = matchCards[report.comp.name];
-    return { url, alt };
+    const plain =
+      index === 0
+        ? { url: poster.url, alt: role.title + ". " + poster.caption }
+        : {
+            url: matchCards[report.comp.name].url,
+            alt: matchCards[report.comp.name].alt,
+          };
+    const image = player && loadedCard(plain.url, onImage);
+    if (!image) return plain;
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1080;
+      canvas.height = 1350;
+      const c = canvas.getContext("2d");
+      c.drawImage(image, 0, 0, 1080, 1350);
+      // Cover the printed page counter with the card's own background, and
+      // write the handle in the color of the header rule.
+      const pixel = (x, y) => {
+        const [r, g, b] = c.getImageData(x, y, 1, 1).data;
+        return "rgb(" + r + "," + g + "," + b + ")";
+      };
+      const fg = pixel(540, 111);
+      c.fillStyle = pixel(1070, 20);
+      c.fillRect(600, 36, 480, 60);
+      stampHandle(c, player, fg);
+      return {
+        url: canvas.toDataURL("image/png"),
+        alt: player + ". " + plain.alt,
+      };
+    } catch {
+      // A cross-origin copy (a local file, say) can't be read back. Keep the plain card.
+      return plain;
+    }
   }
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
@@ -78,18 +136,20 @@ function renderCard(report, posters, index, bonus) {
     ink = fg;
     rect(0, 0, 1080, 1350, bg);
     text("ONLY FOUR JOBS", 48, 80, 43);
-    text(
-      i >= githubPage
-        ? "BONUS"
-        : "0" + (i + 1) + " / " + String(githubPage).padStart(2, "0"),
-      1032,
-      80,
-      41,
-      "800 Inter",
-      ink,
-      330,
-      "right",
-    );
+    if (player) stampHandle(c, player, ink);
+    else
+      text(
+        i >= githubPage
+          ? "BONUS"
+          : "0" + (i + 1) + " / " + String(githubPage).padStart(2, "0"),
+        1032,
+        80,
+        41,
+        "800 Inter",
+        ink,
+        330,
+        "right",
+      );
     rect(48, 108, 984, 6);
     // Shrink a long label rather than squeeze it.
     let size = 38;
@@ -135,7 +195,10 @@ function renderCard(report, posters, index, bonus) {
     lines.forEach((s, i) => text(s, x, top + step * i, size, family));
   }
   function capture(alt) {
-    return { url: canvas.toDataURL("image/png"), alt };
+    return {
+      url: canvas.toDataURL("image/png"),
+      alt: (player ? player + ". " : "") + alt,
+    };
   }
   const timeline = index === xPage;
   if (timeline && bonus.id && !bonus.points) {

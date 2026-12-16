@@ -15,11 +15,12 @@
     page = 0,
     cards = null,
     undoSpeed = null;
-  let xReceipt = null, xPending = null, xProblem = "";
+  // xHandle is kept in memory only, to print on the player's own cards.
+  let xReceipt = null, xPending = null, xProblem = "", xHandle = "";
   function resetX() {
     xPending?.abort();
     xPending = xReceipt = null;
-    xProblem = "";
+    xProblem = xHandle = "";
   }
   async function startX(handle) {
     resetX();
@@ -29,6 +30,7 @@
     xPending = null;
     xReceipt = result.data || null;
     xProblem = result.error || "";
+    if (xReceipt) xHandle = handle;
     // Keep the current question, timers and result page intact.
     if ($("github-results")) render();
   }
@@ -359,18 +361,14 @@
       hot: "launch party 🔥",
       slop: "localhost:3000",
       adult: "Launch plan   ·   40",
-      sre: "Datadog",
+      sre: "ops_tracker_v7.xlsx",
     };
     const win = add(b, "span", "window " + id);
     win.setAttribute("aria-hidden", "true");
     add(win, "span", "titlebar", titles[id]);
     const preview = add(win, "span", "preview");
     if (id === "slop") add(preview, "span", "", "$ test test test ▋");
-    if (id === "sre")
-      for (const n of [
-        4, 5, 3, 5, 6, 4, 3, 4, 5, 4, 5, 4, 3, 5, 4, 4, 5, 6, 5, 4, 5,
-      ])
-        add(preview, "i").style.height = n * 4 + "%";
+    if (id === "sre") for (let k = 0; k < 18; k++) add(preview, "i");
     if (id === "adult") for (let k = 0; k < 5; k++) add(preview, "i");
     if (id === "hot") for (let k = 0; k < 3; k++) add(preview, "i");
   }
@@ -1159,9 +1157,10 @@
               return;
             }
             if (xReceipt && page !== xPage) return go(0, xPage);
-            xCompare.edit(xReceipt, (result) => {
+            xCompare.edit(xReceipt, (result, handle) => {
               resetX();
               xReceipt = result;
+              if (result) xHandle = handle || "";
               page = result ? xPage : 0;
               render();
             }, xProblem);
@@ -1171,12 +1170,26 @@
         xLink.setAttribute("aria-live", "polite");
         if (xPending) xLink.setAttribute("aria-label", "Reading X posts. Cancel lookup");
       }
+      // Put the player's handle on their cards: X first, else GitHub.
+      // Only after a read worked, so a typo or someone else's 404 never prints.
+      const player = xReceipt && xHandle
+        ? "@" + xHandle
+        : bonus && profile.name
+          ? "@" + profile.name
+          : "";
       const getCard = (i) =>
         (deck[i] ??= renderCard(
           report,
           posters,
           i,
           i === xPage ? xReceipt : bonus,
+          player,
+          () => {
+            // A pre-rendered card finished loading: draw it again with the handle.
+            if (cards !== deck) return;
+            delete deck[i];
+            if (page === i) go(0);
+          },
         ));
       const img = add(scene, "img", "card");
       img.width = 1080;
@@ -1298,7 +1311,8 @@
         const card = getCard(page);
         img.onerror = null;
         img.style.backgroundImage = "";
-        if (page === 0 && cover.preview) {
+        // A personalized cover is its own image, not the shared preview.
+        if (page === 0 && cover.preview && card.url === cover.url) {
           img.style.backgroundImage = "url(" + cover.thumb + ")";
           img.style.backgroundSize = "cover";
           img.onerror = () => {

@@ -1657,6 +1657,7 @@ test("Adding, editing and removing GitHub always targets the last card", async (
       /Back to my result/,
     );
   }
+  assert.doesNotMatch($(".card").alt, /@octocat/);
   $("#github-results .github-link").click();
   await submit();
   $("#why").click();
@@ -1664,6 +1665,8 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   $(".review-head button").click();
   $('[aria-label="Previous card"]').click();
   assert.match($(".actions a").download, /-blind-spot\.png$/);
+  // With a GitHub read, the quiz's own cards carry the handle too.
+  assert.match($(".card").alt, /^5 of 6\. @octocat\. /);
   assert.equal($("#why").textContent, "Why this result?");
   $("#github-results .github-link").click();
   assert.equal($("#why").textContent, "See evidence");
@@ -1672,6 +1675,7 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   $(".github-edit").click();
   $(".gh-clear").click();
   assert.match($(".card").alt, /1 of 5/);
+  assert.doesNotMatch($(".card").alt, /@octocat/);
   assert.equal($$(".dots button").length, 5);
   $('[aria-label="Previous card"]').click();
   assert.match($(".card").alt, /5 of 5/);
@@ -1787,7 +1791,8 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   reply(Response.json(result));
   await second;
   assert.match($(".card").alt, /6 of 6.+X says Slop Cannon/);
-  assert.doesNotMatch($(".card").alt, /example/);
+  // The handle goes on the player's cards once a read works, never before.
+  assert.match($(".card").alt, /^6 of 6\. @example\. /);
   assert.match($(".actions a").download, /-x\.png$/);
   $("#why").click();
   assert.match($(".breakdown").textContent, /The X read/);
