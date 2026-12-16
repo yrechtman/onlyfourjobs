@@ -1477,8 +1477,11 @@ test("The intro explains the premise, credits the post and offers GitHub", async
   );
   assert.equal(
     $(".intro-github .bonus-title").textContent,
-    "Add your GitHub for best results on your truest self optional",
+    $("#intro-x")
+      ? "Add your GitHub and X for best results on your truest self optional"
+      : "Add your GitHub for best results on your truest self optional",
   );
+  assert.equal($(".agent-link").getAttribute("href"), "/agent");
   assert.equal($(".intro-github small"), null);
   assert.deepEqual(
     $$(".jobs b").map((b) => b.textContent),
