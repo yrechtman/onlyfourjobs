@@ -10,6 +10,7 @@ If a brief and the code disagree, follow the brief and mention the difference in
 
 - Another coding agent reviews and writes briefs in `docs/`. Don't edit those briefs to match your implementation. If you think a brief is wrong, say so in the PR description.
 - Work on a branch and open a pull request. Don't push directly to `main`.
+- Don't merge your own pull requests. The reviewing agent reviews each one against the briefs and merges it. In the PR description, say which brief it implements and anything you changed from it.
 - Keep the split: questions and scoring in `prototype/game.js`, interactions in `prototype/quiz.js`, cards in `prototype/results.js`.
 - Run `npm run build` and `npm test` before opening a PR.
 
