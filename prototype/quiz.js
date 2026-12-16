@@ -489,7 +489,6 @@
   function premise(scene) {
     $("count").textContent = "2 min";
     $("track").replaceChildren();
-    add(scene, "div", "label", "A quiz for people who work at startups");
     add(scene, "h2", "big", "There will only be four jobs.");
     const list = add(scene, "ul", "jobs");
     for (const [key, line] of [

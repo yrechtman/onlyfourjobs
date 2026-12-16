@@ -1756,9 +1756,6 @@ div.chat {
   #scene.intro {
     padding-top: 12px;
   }
-  #scene.intro .label {
-    margin-bottom: 10px;
-  }
   #scene.intro h2.big {
     font-size: clamp(34px, 9.5vw, 44px);
   }
@@ -1799,14 +1796,5 @@ div.chat {
   }
   #scene.intro .action {
     min-height: 50px;
-  }
-}
-/* Small phones: drop the kicker so Start and the GitHub note both fit. */
-@media (max-width: 360px) and (max-height: 700px) {
-  #scene.intro .label {
-    display: none;
-  }
-  #scene.intro h2.big {
-    font-size: 34px;
   }
 }

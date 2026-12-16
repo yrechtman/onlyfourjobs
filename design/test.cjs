@@ -1143,7 +1143,9 @@ test("The intro explains the premise, credits the post and offers GitHub", async
     fetch: githubFetch,
     keepIntro: true,
   });
-  assert.match($("#scene.intro h2").textContent, /four jobs/i);
+  assert.equal($("#scene.intro").firstElementChild, $("#scene.intro h2"));
+  assert.equal($("#scene.intro h2").textContent, "There will only be four jobs.");
+  assert.match($(".intro-github small").textContent, /AI compares your public GitHub/);
   assert.deepEqual(
     $$(".jobs b").map((b) => b.textContent),
     ["Slop Cannon", "SRE", "Adult", "Hot Person"],
