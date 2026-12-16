@@ -536,7 +536,8 @@
     }
     if (["chat", "react", "epilogue"].includes(q.kind)) {
       if (i === 0) {
-        info.textContent = "Launch week · 2 min";
+        info.textContent = "2 min · ";
+        credit(info, "by @yrechtman", links.x);
         if (profile) {
           const trigger = button(
             back.parentElement,
@@ -708,6 +709,29 @@
     }
     return shareCover.ready;
   }
+  // Credit for the idea: the post, the newsletter and the author.
+  const links = {
+    post: "https://99d.substack.com/p/there-will-only-be-four-jobs",
+    subscribe: "https://99d.substack.com/subscribe",
+    x: "https://x.com/yrechtman",
+  };
+  function credit(parent, text, href, cls = "") {
+    const a = add(parent, "a", cls, text);
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener";
+    return a;
+  }
+  function credits(scene) {
+    const box = add(scene, "div", "credit");
+    const line = add(box, "p");
+    line.append("Based on ");
+    credit(line, "There will only be four jobs", links.post);
+    line.append(" by Yoni Rechtman.");
+    const row = add(box, "div", "credit-links");
+    credit(row, "Subscribe to 99% Derisible ↗", links.subscribe, "action dark");
+    credit(row, "Follow @yrechtman ↗", links.x, "action");
+  }
   function showResult(scene) {
     stats?.reveal();
     const report = game.result(answers, signals);
@@ -775,8 +799,13 @@
           const files = [
             new File([data], save.download, { type: "image/png" }),
           ];
+          const text =
+            "I’m " +
+            (/^[AEIOU]/.test(role.title) ? "an " : "a ") +
+            role.title +
+            ". Which job are you? onlyfourjobs.com via @yrechtman";
           if (navigator.canShare?.({ files })) {
-            await navigator.share({ files });
+            await navigator.share({ files, text });
             stats?.card("shared", sharing);
           } else save.click();
         } catch (e) {
@@ -880,6 +909,7 @@
       add(scene, "p", "", report.subtype + " · " + report.mix);
       add(scene, "p", "", report.blind + " " + report.experiment);
     }
+    credits(scene);
     const why = button(back.parentElement, "why", "Why this result?", () =>
       explain(report),
     );

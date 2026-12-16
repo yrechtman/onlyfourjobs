@@ -623,6 +623,10 @@ test("The site ships icons and a 1200 × 630 link preview", () => {
     'rel="apple-touch-icon" href="/apple-touch-icon.png"',
     'property="og:image" content="https://onlyfourjobs.com/og.png"',
     'name="twitter:card" content="summary_large_image"',
+    'name="twitter:creator" content="@yrechtman"',
+    "https://99d.substack.com/p/there-will-only-be-four-jobs",
+    "https://99d.substack.com/subscribe",
+    "https://x.com/yrechtman",
   ])
     assert.ok(html.includes(tag), tag);
   const size = (file) => {

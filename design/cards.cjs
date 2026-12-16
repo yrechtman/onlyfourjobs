@@ -680,7 +680,7 @@ function press(i, variant = "hot-person", art = null) {
   }
   s +=
     rect(47, 1259, 986, 6, fg) +
-    t(domain, "heavy", 50, 1320, 39, fg, "left", -2) +
+    t(domain + "  ·  @yrechtman", "heavy", 50, 1320, 39, fg, "left", -2) +
     t(
       ["THE TYPE", "THE TELL", "THE SPLIT", "THE BLIND SPOT"][i],
       "heavy",

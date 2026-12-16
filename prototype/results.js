@@ -56,7 +56,8 @@ function renderCard(report, posters, index, bonus) {
     rect(48, 108, 984, 6);
     text(label.toUpperCase(), 48, 184, 38);
     rect(48, 1259, 984, 6);
-    text("onlyfourjobs.com", 48, 1320, 39);
+    // Cards travel without links, so the credit rides on every one.
+    text("onlyfourjobs.com  ·  @yrechtman", 48, 1320, 39);
     text(
       names[i].toUpperCase(),
       1032,
