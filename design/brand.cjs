@@ -73,8 +73,9 @@ function preview() {
     words("personality test.", inter, split + 52, 380, 31, paper),
     words("Survive launch week.", inter, split + 52, 440, 31, "#a8a69f"),
     words("Find your job.", inter, split + 52, 480, 31, "#a8a69f"),
-    rect(split + 52, 532, W - split - 104, 3, "#4a4945"),
-    words("onlyfourjobs.com", inter, split + 52, 584, 28, paper),
+    rect(split + 52, 516, W - split - 104, 3, "#4a4945"),
+    words("onlyfourjobs.com", inter, split + 52, 562, 28, paper),
+    words("by @yrechtman", inter, split + 52, 600, 24, "#a8a69f"),
   ].join("");
   return svg(W, H, bands + right);
 }

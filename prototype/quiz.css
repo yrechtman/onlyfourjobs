@@ -1652,3 +1652,35 @@ div.chat {
   margin-top: auto;
   padding-top: 20px;
 }
+
+/* Credit for the post behind the quiz. */
+.credit {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--gray);
+}
+.credit a {
+  color: var(--ink);
+}
+.credit-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.credit-links .action {
+  min-height: 46px;
+  font-size: 14px;
+  text-decoration: none;
+  text-align: center;
+  padding: 8px;
+}
+.credit-links .action.dark {
+  color: var(--paper);
+}
+#note a {
+  color: inherit;
+}
