@@ -14,7 +14,7 @@ npm run build
 npm test
 ```
 
-For hosting, serve **`dist/web/`** as the site root. It contains the quiz and its content-hashed assets. For a local preview, run `python3 -m http.server 8080 --directory dist/web` and open [localhost](http://localhost:8080/). Configure the host to compress HTML, revalidate the HTML on repeat visits and cache hashed assets for a year. No account or server-side application is needed.
+For hosting, serve **`dist/web/`** as the site root. The build also writes `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` and a 1200 × 630 `og.png` link preview there, all drawn from the four job colors in [design/brand.cjs](design/brand.cjs). The preview tags point at `https://onlyfourjobs.com/og.png`. It contains the quiz and its content-hashed assets. For a local preview, run `python3 -m http.server 8080 --directory dist/web` and open [localhost](http://localhost:8080/). Configure the host to compress HTML, revalidate the HTML on repeat visits and cache hashed assets for a year. No account or server-side application is needed.
 
 **Private analytics** are optional. The Vercel production build uses a server-only Neon writer. Run `npm run stats` for daily completion rates, result mixes, answer choices, timed rounds, replays and card exports. [Setup and metric definitions](stats/README.md) cover reporting, privacy and testing.
 

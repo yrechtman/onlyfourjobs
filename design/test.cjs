@@ -616,6 +616,25 @@ test("All five results play through speed, launch, coverage, four PNGs, back and
   }
 });
 
+test("The site ships icons and a 1200 × 630 link preview", () => {
+  const html = fs.readFileSync("dist/web/index.html", "utf8");
+  for (const tag of [
+    'rel="icon" href="/favicon.svg"',
+    'rel="apple-touch-icon" href="/apple-touch-icon.png"',
+    'property="og:image" content="https://onlyfourjobs.com/og.png"',
+    'name="twitter:card" content="summary_large_image"',
+  ])
+    assert.ok(html.includes(tag), tag);
+  const size = (file) => {
+    const raw = fs.readFileSync("dist/web/" + file);
+    return [raw.readUInt32BE(16), raw.readUInt32BE(20)];
+  };
+  assert.deepEqual(size("og.png"), [1200, 630]);
+  assert.deepEqual(size("apple-touch-icon.png"), [180, 180]);
+  assert.deepEqual(size("favicon-32.png"), [32, 32]);
+  assert.match(fs.readFileSync("dist/web/favicon.svg", "utf8"), /^<svg /);
+});
+
 test("Hot Person has a distinct Signal × Poster cover in the same format", () => {
   const night = fs.readFileSync("dist/signal-poster.png");
   const day = fs.readFileSync("dist/cards/poster-01-verdict.png");
