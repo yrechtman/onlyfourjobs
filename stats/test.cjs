@@ -1237,7 +1237,12 @@ test("Profile output needs exactly the sources sent, scores 0 to 10 and plain re
   // An outline for a source that wasn't sent is refused.
   assert.equal(profileModel.check(profileOutput, only), null);
   for (const patch of [
+    { extra: "unsupported" },
     { combined: { ...profileOutput.combined, hot: 11 } },
+    { combined: { ...profileOutput.combined, hot: 1.5 } },
+    { combined: { ...profileOutput.combined, hot: "9" } },
+    { combined: { ...profileOutput.combined, other: 1 } },
+    { combined: { slop: 2, sre: 3, adult: 4 } },
     // Copying raw quiz points instead of rescaling.
     { bySource: { ...profileOutput.bySource, quiz: { slop: 4, sre: 10, adult: 0, hot: 11 } } },
     { bySource: { quiz: profileOutput.bySource.quiz, github: profileOutput.bySource.github } },
@@ -1245,9 +1250,31 @@ test("Profile output needs exactly the sources sent, scores 0 to 10 and plain re
     { reasons: [{ source: "github", text: "See https://example.com" }] },
     { reasons: [{ source: "github", text: "Ask @someone about it" }] },
     { reasons: [{ source: "linkedin", text: "Your network is large." }] },
+    { reasons: [{ ...profileOutput.reasons[0], link: "unknown" }] },
+    { reasons: [{ source: "quiz", text: "You " + "ask ".repeat(13) }] },
+    { reasons: Array(2).fill(profileOutput.reasons[0]) },
     { reasons: Array(4).fill(profileOutput.reasons[0]) },
   ])
     assert.equal(profileModel.check({ ...profileOutput, ...patch }, sent), null, JSON.stringify(patch));
+});
+test("A four-point raw lead survives every accepted profile, including the Smooth cutoff", () => {
+  for (const leader of game.ids) {
+    const [runner, third, last] = game.ids.filter((k) => k !== leader);
+    const scores = (a, b, c, d) => ({ [leader]: a, [runner]: b, [third]: c, [last]: d });
+    const accepts = (raw, combined) => game.acceptsProfile(scores(raw, 10, 6, -1), combined);
+    for (const raw of [14, 20]) {
+      assert.equal(accepts(raw, scores(8, 9, 2, 3)), false);
+      assert.equal(accepts(raw, scores(9, 2, 3, 9)), false);
+      assert.equal(accepts(raw, scores(6, 5, 5, 5)), false);
+      assert.equal(accepts(raw, scores(5, 4, 4, 4)), true);
+      assert.equal(accepts(raw, scores(7, 6, 5, 5)), true);
+    }
+    for (const raw of [10, 13]) {
+      assert.equal(accepts(raw, scores(8, 9, 2, 3)), true);
+      assert.equal(accepts(raw, scores(9, 9, 2, 3)), true);
+      assert.equal(accepts(raw, scores(6, 5, 5, 5)), true);
+    }
+  }
 });
 test("The profile scorer sends numbers only and falls back on bad output", async (t) => {
   let sent;
@@ -1264,6 +1291,8 @@ test("The profile scorer sends numbers only and falls back on bad output", async
   assert.equal(sent.model, profileModel.model);
   assert.deepEqual(JSON.parse(sent.messages[1].content), input);
   assert.doesNotMatch(sent.messages[1].content, /octocat|title|http/);
+  reply = JSON.stringify([profileOutput]);
+  assert.equal(await profileModel.analyze(input, "test"), null);
   reply = "not json";
   assert.equal(await profileModel.analyze(input, "test"), null);
   reply = '{"combined":{"slop":1}';
@@ -1283,12 +1312,81 @@ test("The profile endpoint refuses foreign, malformed and empty requests", async
     [{ body: { ...profileBody, github: { state: "skipped" }, x: { state: "skipped" } } }, 400],
     [{ body: "{" }, 400],
     [{ body: { ...profileBody, pad: "x".repeat(2100) } }, 413],
-    // Outside production nothing reaches the model.
-    [{}, 503],
   ]) {
     const res = { setHeader() {}, end() {} };
     await profileHandler({ method: "POST", headers, body: profileBody, ...options }, res);
     assert.equal(res.statusCode, expected, JSON.stringify(options).slice(0, 80));
+  }
+});
+test("Profile rollout gates identity, quota and inference, and invalid scores return no receipts", async () => {
+  const env = { VERCEL_ENV: "production", DATABASE_URL: "local" };
+  const calls = [];
+  let allowed = false, output = profileOutput;
+  const endpoint = { exports: {} };
+  vm.runInNewContext(fs.readFileSync("api/profile.js", "utf8"), {
+    module: endpoint, process: { env }, Headers, Buffer,
+    require(name) {
+      if (name === "@vercel/functions/oidc")
+        return { getVercelOidcTokenSync() { calls.push("identity"); return "mock"; } };
+      if (name.endsWith("database.cjs"))
+        return () => ({ query: async () => {
+          calls.push("reserve");
+          return { rows: [{ allowed }] };
+        } });
+      if (name.endsWith("profile-model.cjs"))
+        return {
+          input: profileModel.input,
+          analyze: (input, token) => profileModel.analyze(input, token, async () => {
+            calls.push("model");
+            return Response.json({ choices: [{ message: { content: JSON.stringify(output) } }] });
+          }),
+        };
+      return require(name);
+    },
+  });
+  const headers = {
+    "content-type": "application/json", "sec-fetch-site": "same-origin",
+    origin: "https://onlyfourjobs.com", "x-real-ip": "192.0.2.1",
+  };
+  const post = async (body = profileBody) => {
+    calls.length = 0;
+    const res = { setHeader() {}, end(text) { this.body = text; } };
+    await endpoint.exports({ method: "POST", headers, body }, res);
+    return res;
+  };
+  for (const flag of [undefined, "0", "true"]) {
+    env.PROFILE = flag;
+    assert.equal((await post()).statusCode, 503);
+    assert.deepEqual(calls, []);
+  }
+  env.PROFILE = "1";
+  env.VERCEL_ENV = "preview";
+  assert.equal((await post()).statusCode, 503);
+  assert.deepEqual(calls, []);
+  env.VERCEL_ENV = "production";
+  assert.equal((await post()).statusCode, 429);
+  assert.deepEqual(calls, ["identity", "reserve"]);
+  allowed = true;
+  const ok = await post();
+  assert.equal(ok.statusCode, 200);
+  assert.deepEqual(JSON.parse(ok.body).combined, profileOutput.combined);
+  assert.deepEqual(calls, ["identity", "reserve", "model"]);
+
+  // An actual completed run supplies the raw points, not the model's quiz outline.
+  const run = complete(4);
+  run.path[13] = { count: 12, taps: ["hot", "hot", "hot"], edits: ["thanks", "priya", "reply"], sent: false };
+  const quiz = JSON.parse(snapshot(run)[10]);
+  assert.deepEqual(quiz, { hot: 15, slop: 11, sre: 6, adult: 5 });
+  for (const combined of [
+    { hot: 4, slop: 8, sre: 3, adult: 2 },
+    { hot: 8, slop: 8, sre: 3, adult: 2 },
+    { hot: 6, slop: 5, sre: 5, adult: 5 },
+  ]) {
+    output = { ...profileOutput, combined };
+    const res = await post({ ...profileBody, quiz });
+    assert.equal(res.statusCode, 204);
+    assert.equal(res.body, undefined);
+    assert.deepEqual(calls, ["identity", "reserve", "model"]);
   }
 });
 test("Profile limits reserve before use and stop at the network and monthly caps", async (t) => {
