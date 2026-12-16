@@ -1748,6 +1748,11 @@ div.chat {
 .intro-github .gh-error:empty {
   display: none;
 }
+.agent-link {
+  justify-self: center;
+  font-size: 14px;
+  color: var(--gray);
+}
 @media (max-width: 360px) {
   .jobs li {
     grid-template-columns: 96px 1fr;
