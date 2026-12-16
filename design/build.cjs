@@ -169,11 +169,18 @@ function quizPage(posters, faces, track = false, web = false, matches = null) {
   const css =
     readQuiz("quiz.css").replace("/*FONTS*/", () => faces) +
     (web ? readQuiz("github.css") : "");
+  const xPilot =
+    web &&
+    track &&
+    process.env.VERCEL_ENV === "production" &&
+    process.env.X_PILOT === "1" &&
+    Boolean(process.env.X_BEARER_TOKEN);
   const scripts = [
     "game.js",
     "results.js",
     ...(track ? ["telemetry.js"] : []),
     ...(web ? ["github.js"] : []),
+    ...(xPilot ? ["x.js"] : []),
     "quiz.js",
   ]
     .map(readQuiz)

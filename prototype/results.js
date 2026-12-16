@@ -7,8 +7,32 @@ const cardNames = [
   "The match",
   "The blind spot",
   "The receipts",
+  "The timeline",
 ];
-const githubPage = cardNames.length - 1;
+const githubPage = cardNames.indexOf("The receipts");
+const xPage = cardNames.indexOf("The timeline");
+const xPost = (count) => (count === 1 ? "post" : "posts");
+const xReply = (count) => (count === 1 ? "reply" : "replies");
+function xFallbackLabel(receipt) {
+  if (receipt.mode === "unavailable") return "Counts only";
+  if (receipt.reason === "mixed") return "Split decision";
+  if (receipt.reason === "single") return "One clue";
+  if (receipt.reason === "copy") return "Counts only";
+  if (receipt.reason === "thin") return "No clear pattern";
+  return receipt.total < 5 ? "Too few posts" : "Too close to call";
+}
+function xExplanation(receipt) {
+  if (receipt.mode === "unavailable")
+    return "The AI read was unavailable. Your quiz still counts.";
+  if (receipt.total < 5) return "Five posts minimum. Your quiz still counts.";
+  if (receipt.reason === "mixed")
+    return "These styles tied. Your quiz result stands.";
+  if (receipt.reason === "single")
+    return "One post gives us a clue. We need two to call it.";
+  if (receipt.reason === "copy")
+    return "We couldn’t verify the wording, so we left it off the card.";
+  return "No clear pattern across these posts.";
+}
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 function renderCard(report, posters, index, bonus) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment } =
@@ -52,7 +76,7 @@ function renderCard(report, posters, index, bonus) {
     rect(0, 0, 1080, 1350, bg);
     text("ONLY FOUR JOBS", 48, 80, 43);
     text(
-      i === githubPage
+      i >= githubPage
         ? "BONUS"
         : "0" + (i + 1) + " / " + String(githubPage).padStart(2, "0"),
       1032,
@@ -103,7 +127,57 @@ function renderCard(report, posters, index, bonus) {
   function capture(alt) {
     return { url: canvas.toDataURL("image/png"), alt };
   }
-  const comparison = index === githubPage && bonus?.points;
+  const timeline = index === xPage;
+  if (timeline && !bonus.id) {
+    const { total, replies, threads, quotes } = bonus;
+    const label = xFallbackLabel(bonus);
+    frame("#141412", "#f8f7ef", xPage, "Your posts on X");
+    if (bonus.reason === "mixed" || bonus.reason === "single") {
+      const entries = bonus.examples;
+      block(label.toUpperCase(), 212, 170, 140, true);
+      const step = Math.floor(700 / entries.length);
+      const tags = [];
+      entries.forEach(({ role, observation, post }, i) => {
+        const y = 414 + i * step;
+        const style = game.roles[role];
+        rect(48, y, 984, step - 16, style.color);
+        ink = style.ink;
+        text(style.title.toUpperCase(), 80, y + 56, 42);
+        text("POST " + post, 999, y + 55, 34, "800 Inter", ink, 240, "right");
+        block(observation, y + 67, step - 103, 68, false, 80, 918);
+        tags.push(style.title + ". " + observation);
+      });
+      ink = "#f8f7ef";
+      block(xExplanation(bonus), 1115, 120, 50);
+      return capture(
+        "X. " + label + ". " + tags.join(" ") + " " + xExplanation(bonus),
+      );
+    }
+    block(label.toUpperCase(), 215, 265, 148, true);
+    rect(48, 515, 984, 3);
+    const rows = [
+      [total, "public " + xPost(total)],
+      [replies, xReply(replies) + " to others"],
+      [threads, "self-" + xReply(threads)],
+      [quotes, "quote " + xPost(quotes)],
+    ];
+    rows.forEach(([count, name], i) => {
+      const y = 640 + 134 * i;
+      text(String(count), 48, y, 110, "400 Anton", "#52e3ff", 165);
+      text(name.toUpperCase(), 240, y, 68, "400 Anton", ink, 780);
+    });
+    block(xExplanation(bonus), 1100, 130, 52);
+    return capture(
+      "X. " +
+        label +
+        ". " +
+        rows.map(([n, name]) => n + " " + name).join(". ") +
+        ".",
+    );
+  }
+  if (timeline)
+    bonus = { ...bonus, proof: "AI READ  /  " + bonus.total + " POSTS" };
+  const comparison = (index === githubPage || timeline) && bonus?.points;
   if (index === githubPage && !comparison) {
     const peer = game.roles[bonus.id] || {
       title: "In stealth",
@@ -196,8 +270,9 @@ function renderCard(report, posters, index, bonus) {
       frame(
         "#141412",
         "#f8f7ef",
-        5,
-        bonus.id === id ? "GitHub agrees." : "GitHub disagrees.",
+        index,
+        (timeline ? "X" : "GitHub") +
+          (bonus.id === id ? " agrees." : " disagrees."),
       );
       text(
         bonus.proof?.toUpperCase() ||
@@ -212,7 +287,7 @@ function renderCard(report, posters, index, bonus) {
       );
       [
         [role, "QUIZ", ink],
-        [peer, "GITHUB", accent],
+        [peer, timeline ? "X" : "GITHUB", accent],
       ].forEach(([r, label, color], i) => {
         const x = 48 + i * 505;
         rect(x, 236, 58, 9, color);
@@ -320,7 +395,9 @@ function renderCard(report, posters, index, bonus) {
         });
       } else
         text(
-          "BASED ON PUBLIC TITLES ONLY",
+          timeline
+            ? bonus.evidence.toUpperCase()
+            : "BASED ON PUBLIC TITLES ONLY",
           48,
           1205,
           35,
@@ -331,7 +408,7 @@ function renderCard(report, posters, index, bonus) {
       return capture(
         "Quiz: " +
           role.title +
-          ". GitHub says " +
+          (timeline ? ". X says " : ". GitHub says ") +
           game.roles[bonus.id].title +
           ". " +
           bonus.line +
@@ -346,7 +423,9 @@ function renderCard(report, posters, index, bonus) {
               bonus.proof +
               "."
             : "") +
-          " Relative strengths, quiz and GitHub respectively. " +
+          (timeline
+            ? ". Relative strengths, quiz and X respectively. "
+            : " Relative strengths, quiz and GitHub respectively. ") +
           axes
             .map(
               ([k]) =>

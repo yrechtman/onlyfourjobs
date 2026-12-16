@@ -15,6 +15,9 @@
     page = 0,
     cards = null,
     undoSpeed = null;
+  let xReceipt = null;
+  const xEnabled =
+    typeof xCompare !== "undefined" && !!window.crypto?.randomUUID;
   const profile =
     typeof github === "undefined"
       ? null
@@ -86,7 +89,9 @@
     outro = 0;
     cards = null;
     // Reopen the last pair when returning from the round after speed.
-    render(game.current(answers)?.kind === "speed" ? previous.slice(0, -1) : null);
+    render(
+      game.current(answers)?.kind === "speed" ? previous.slice(0, -1) : null,
+    );
   }
   back.onclick = undo;
   function swipe(node, fn, visual) {
@@ -668,6 +673,63 @@
     add(head, "strong", "", "Your answers").id = "review-title";
     button(head, "", "Done", () => dialog.close());
     const bonus = profile?.receipt;
+    if (page === xPage && xReceipt) {
+      head.firstChild.textContent = "The X read";
+      const { id, total, points, replies, threads, quotes } = xReceipt;
+      add(dialog, "h2", "", id ? roles[id].title : xFallbackLabel(xReceipt));
+      add(
+        dialog,
+        "p",
+        "summary",
+        [
+          `${total} public ${xPost(total)}`,
+          `${replies} ${xReply(replies)} to others`,
+          `${threads} ${xReply(threads)} to yourself`,
+          `${quotes} quote ${xPost(quotes)}`,
+        ].join(" · "),
+      );
+      if (id || xReceipt.reason === "mixed" || xReceipt.reason === "single") {
+        for (const example of xReceipt.examples) {
+          const row = add(dialog, "div", "decision");
+          add(
+            row,
+            "small",
+            "",
+            (example.role ? roles[example.role].title + " · " : "") +
+              "POST " +
+              example.post +
+              " OF " +
+              total,
+          );
+          add(row, "p", "", example.observation);
+        }
+      }
+      if (id) {
+        const scores = add(dialog, "div", "scores");
+        for (const key of ids) {
+          const score = add(scores, "div", "score");
+          score.style.borderColor = roles[key].color;
+          add(
+            score,
+            "strong",
+            "",
+            roles[key].title + " · " + points[key] + "/10",
+          );
+          add(score, "span", "", roles[key].trait);
+        }
+      }
+      add(
+        dialog,
+        "p",
+        "guide",
+        id
+          ? "AI looks for the same move in two different posts. A third can boost the score. Replies count the same as original posts. Newest first."
+          : xExplanation(xReceipt),
+      );
+      dialog.onclose = () => dialog.remove();
+      dialog.showModal();
+      return;
+    }
     if (page === githubPage && bonus?.citations) {
       head.firstChild.textContent = "The GitHub read";
       add(dialog, "h2", "", roles[bonus.id].title);
@@ -904,10 +966,12 @@
     if (posters) {
       // Keep canvas encoding off the first result paint. Cache each page on use.
       const bonus = profile?.receipt;
-      const deck = (cards = Array(bonus ? cardNames.length : githubPage).fill(
-        null,
-      ));
-      let compare;
+      // Logical card IDs stay stable when either optional result arrives or is removed.
+      const pages = Array.from({ length: githubPage }, (_, i) => i);
+      if (bonus) pages.push(githubPage);
+      if (xReceipt) pages.push(xPage);
+      const deck = (cards = []);
+      let compare, xLink;
       if (profile) {
         const bar = add(scene, "div", "github-bar");
         bar.id = "github-results";
@@ -920,7 +984,7 @@
               ? "＋ Compare with GitHub"
               : profile.label,
           () => {
-            if (bonus) go((page === githubPage ? 0 : githubPage) - page);
+            if (bonus) go(0, page === githubPage ? 0 : githubPage);
             else profile.edit(true);
           },
         );
@@ -928,9 +992,23 @@
           button(bar, "github-edit", "Edit", () =>
             profile.edit(true),
           ).setAttribute("aria-label", "Edit GitHub username");
+        if (xEnabled)
+          xLink = button(bar, "github-link x-link", "", () => {
+            if (xReceipt && page !== xPage) return go(0, xPage);
+            xCompare.edit(xReceipt, (result) => {
+              xReceipt = result;
+              page = result ? xPage : 0;
+              render();
+            });
+          });
       }
       const getCard = (i) =>
-        (deck[i] ??= renderCard(report, posters, i, bonus));
+        (deck[i] ??= renderCard(
+          report,
+          posters,
+          i,
+          i === xPage ? xReceipt : bonus,
+        ));
       const img = add(scene, "img", "card");
       img.width = 1080;
       img.height = 1350;
@@ -1013,8 +1091,7 @@
       });
       function updateShare() {
         if (!canShare) {
-          share.textContent =
-            page === deck.length - 1 ? "Cover →" : "Next card →";
+          share.textContent = page === pages.at(-1) ? "Cover →" : "Next card →";
           return;
         }
         const waiting = pending(getCard(page));
@@ -1026,14 +1103,23 @@
         share.textContent = "Next card →";
         share.onclick = () => go(1);
       }
-      function go(step) {
-        page = (page + step + deck.length) % deck.length;
+      function go(step, target = page) {
+        const position =
+          (Math.max(0, pages.indexOf(target)) + step + pages.length) %
+          pages.length;
+        page = pages[position];
+        if (xLink)
+          xLink.textContent = !xReceipt
+            ? "＋ Compare with X"
+            : page === xPage
+              ? "Edit X"
+              : "See X card →";
         if (bonus)
           compare.textContent =
             page === githubPage ? "← Back to my result" : "See GitHub card →";
         if ($("why"))
           $("why").textContent =
-            page === githubPage && bonus?.citations
+            page === xPage || (page === githubPage && bonus?.citations)
               ? "See evidence"
               : "Why this result?";
         const card = getCard(page);
@@ -1049,7 +1135,7 @@
           };
           img.src = cover.preview;
         } else img.src = card.url;
-        img.alt = page + 1 + " of " + deck.length + ". " + card.alt;
+        img.alt = position + 1 + " of " + pages.length + ". " + card.alt;
         if (canShare) {
           const shown = deck;
           prepareShare(card)?.then(() => {
@@ -1061,17 +1147,19 @@
           ".png",
           page
             ? "-" +
-                ["", "read", "split", "match", "blind-spot", "github"][page] +
+                ["", "read", "split", "match", "blind-spot", "github", "x"][
+                  page
+                ] +
                 ".png"
             : ".png",
         );
         Array.from(dots.children).forEach((b, i) =>
-          b.setAttribute("aria-current", String(i === page)),
+          b.setAttribute("aria-current", String(i === position)),
         );
         updateShare();
       }
-      cards.forEach((card, i) => {
-        const b = button(dots, "", "", () => go(i - page));
+      pages.forEach((i) => {
+        const b = button(dots, "", "", () => go(0, i));
         b.setAttribute(
           "aria-label",
           [
@@ -1081,6 +1169,7 @@
             "Your match",
             "Your blind spot",
             "GitHub comparison",
+            "X comparison",
           ][i],
         );
         add(b, "i");
@@ -1089,10 +1178,10 @@
       go(0);
       // Warm one page per idle period. A swipe can always render it sooner.
       function warm(i) {
-        if (i >= deck.length || !window.requestIdleCallback) return;
+        if (i >= pages.length || !window.requestIdleCallback) return;
         window.requestIdleCallback(() => {
           if (cards !== deck) return;
-          getCard(i);
+          getCard(pages[i]);
           warm(i + 1);
         });
       }
@@ -1110,7 +1199,7 @@
     const why = button(
       back.parentElement,
       "why",
-      page === githubPage && profile?.receipt?.citations
+      page === xPage || (page === githubPage && profile?.receipt?.citations)
         ? "See evidence"
         : "Why this result?",
       () => explain(report),
@@ -1121,7 +1210,8 @@
       stats?.replay();
       profile?.reset();
       answers.length = 0;
-      shareCover = undefined;
+      xReceipt = null;
+      fetched.clear();
       signals.ms.length = 0;
       signals.undos = signals.nudged = 0;
       stats?.reset();
@@ -1138,7 +1228,12 @@
     const target = e.target?.closest?.(
       "a, button, input, select, textarea, [contenteditable]",
     );
-    if (target && (e.key === "Enter" || e.key === " " || target.matches("input, select, textarea, [contenteditable]")))
+    if (
+      target &&
+      (e.key === "Enter" ||
+        e.key === " " ||
+        target.matches("input, select, textarea, [contenteditable]"))
+    )
       return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || locked) return;
     if (e.key === "Backspace") {

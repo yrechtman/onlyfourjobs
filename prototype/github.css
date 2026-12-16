@@ -160,3 +160,24 @@ footer .github-link {
   padding-left: 9px;
   margin: 6px 0;
 }
+.github-bar:has(.x-link) .github-link {
+  flex: 0 1 auto;
+}
+.github-bar .x-link {
+  margin-left: auto;
+  text-align: right;
+}
+.github-bar:has(.x-link) {
+  gap: 8px;
+}
+.result:has(.x-link) .dots {
+  flex: 1;
+}
+.result:has(.x-link) .dots button {
+  flex: 1;
+  min-width: 0;
+  max-width: 34px;
+}
+.result:has(.x-link) .dots i {
+  width: 80%;
+}

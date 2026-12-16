@@ -1,34 +1,49 @@
 # Does X agree?
 
-Proposal only. No X calls, app credentials or billing changes are part of this release.
+## The pilot
 
-## Start on the results screen
+The optional comparison starts on the results screen. Players submit their own handle or profile URL using **Compare my posts**. No automatic lookup, sign-in, follow or posting. A handle does not verify ownership. The five quiz cards and the optional GitHub card work independently. Both bonus cards stay out of quiz analytics.
 
-Offer **Compare with X** once someone has their quiz result. Ask for their own handle and show what will happen before submission. Suggested copy is “Compare my result with my last 10 public posts. Leave my handle off the card.” Keep the four quiz cards available throughout. No automatic lookup, post, follow or account linking.
+The server [looks up the public account](https://docs.x.com/x-api/users/get-user-by-username), then reads [up to ten recent posts](https://docs.x.com/x-api/users/get-posts) in a single request, excluding reposts and skipping protected accounts. No retries, expansions or pagination. The app counts replies, thread continuations and quotes for context only. With five usable posts and at least two distinct texts, we normally send one or two GPT-4.1 requests through Vercel AI Gateway with [per-request zero data retention](https://vercel.com/docs/ai-gateway/capabilities/zdr). The first input includes up to 650 characters per post and its position in the sample. We skip duplicate text and omit post format. We strip links, handles and common contact patterns first. Mentions in plain text and context can still identify someone. The request excludes the account profile, post IDs, underlying quoted posts, quiz answers and GitHub data. The dialog discloses AI processing and old clients cannot opt into it silently.
 
-Use one optional bonus card. For example, **You say Adult. X says Hot Person.** Underneath, show “8 of 10 posts were replies” and “You call it networking. Everyone else calls it the replies.” Never quote posts or include other users. Test this joke with real volunteers before paying for traffic.
+The first pass identifies the author’s contribution in each post. For example, proposing a quick experiment signals Slop Cannon. Cutting scope to keep a promise signals Adult. The same topic could equally show an SRE tracing a failure or a Hot Person winning someone over. The model can skip a post. It treats multiple descriptions of the same action as one example.
 
-## Pilot costs
+For each style, the two strongest examples earn four points apiece for clear evidence or two for suggestive evidence. A third contributes half as much. Scores range from zero to ten and show how strongly each style comes through in this sample. A verdict requires an outright lead, two different posts and at least one clear example. There are no points for keywords, format or popularity.
 
-[X’s published rates](https://docs.x.com/x-api/getting-started/pricing) are $0.010 per user read and $0.005 per post read. Budget at the standard rate with one user and ten returned posts per request. The app owner's discounted reads do not apply to ordinary players.
+For a winner, the second pass sees only the two selected posts and the proposed habit definition. It can reject the match if the examples are thin, unrelated or describe a single event. It writes a paraphrase and candidate caption per example, describes the recurring habit and chooses the better caption. If that line fails validation, the other caption can still qualify. The writer cannot change the scores. The server checks references, copy length and overlap with the source. These checks cannot guarantee that the interpretation or caption is right. If the model supports the evidence but the copy fails validation, we allow one rewrite of the same two posts. This can bring the total to three model requests. Every call shares a 14.5 second deadline. An evidence rejection ends the read.
 
-| Completed comparisons | Estimated X fees |
-| ---: | ---: |
-| 1 | $0.06 |
-| 100 | $6 |
-| 1,000 | $60 |
-| 10,000 | $600 |
+Without a winner, the second pass can verify one clear example per leading style and paraphrase it. A split decision shows the tied styles. A single example earns a clue without a verdict. Neither changes the quiz score. No usable evidence, failed copy checks and an unavailable model each have their own explanation on a counts-only card.
 
-These estimates exclude hosting and assume no model calls, expansions, retries or extra pages. At 10% opt-in, 10,000 quiz completions would cost about $60. Confirm prices and the minimum credit purchase in the developer console before funding. Ask for approval first.
+Only aggregate counts, validated scores and generated copy return to the browser. The evidence panel includes paraphrases. The card includes the site credit and a generated observation, without source links. Keep handles, post text and IDs out of logs, storage and quiz snapshots. Review [X’s restricted uses](https://docs.x.com/developer-terms/more-on-restricted-use-cases) and [developer agreement](https://docs.x.com/developer-terms/agreement) for the approved app use case. Keep the comparison voluntary and separate from employment decisions.
 
-Limit a first pilot to 100 attempts. Reserve an attempt atomically on the server before any provider call, including invalid handles. Fail closed if the counter is down. Add short-lived rate limits per session and IP, suppress double taps and set a separate $10 provider spending limit if available. Disable auto-recharge. Pause the feature on budget exhaustion or provider errors.
+## Cost and controls
 
-## Implementation
+At [X’s published rates](https://docs.x.com/x-api/getting-started/pricing), one user read at $0.01 plus ten post reads at $0.005 each comes to about $0.06 per full lookup or $6 for 100, excluding model usage, taxes and hosting. Actual credit purchase minimums and prices may differ. The cap counts attempts, including missing and protected accounts and provider failures. It does not guarantee a dollar amount.
 
-1. Validate the handle, require explicit consent, and POST it in the body to a server endpoint. Keep the [app-only bearer token](https://docs.x.com/fundamentals/authentication/oauth-2-0/application-only) on the server. Avoid query-string logs and mark responses private and no-store.
-2. [Resolve the user](https://docs.x.com/x-api/users/get-user-by-username) with the protected flag. Skip protected or missing accounts. [Read up to ten posts](https://docs.x.com/x-api/users/get-posts) in one page, excluding reposts. Request referenced post types and timestamps. Skip expansions, replies from others and private content.
-3. Start with descriptive counts. Distinguish original threads from replies to others, then count launches, fixes and decisions only where the post gives clear evidence. Test classifications against volunteers’ own interpretations. If fewer than five usable posts or the evidence is ambiguous, show the counts and skip the verdict. Keep the quiz score independent.
-4. Return only aggregate counts and a short label. Discard handles, IDs and text after the request. Keep them out of logs, analytics, storage and the PNG. Review [X’s restricted uses and off-platform matching rules](https://docs.x.com/developer-terms/more-on-restricted-use-cases) before launch. Never infer sensitive traits or use the result for hiring.
-5. A handle cannot establish ownership. If proof becomes important, use [OAuth with PKCE](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code) and read-only scopes for a one-time comparison. Avoid refresh tokens. Verify permissions and billing again before enabling it.
+The database locks one pilot row and reserves the attempt before either X request. No reset on a new month, deployment or schema update. The same page can use two attempts per ten minutes and a network can use four. These temporary counters use keyed hashes, separate from quiz IDs. Expired entries are removed on the next reservation. The last reservation clears all windows. A provider failure pauses new lookups for 15 minutes. Loss of database access blocks calls. Only an operator can change the cap.
 
-A zero-API-cost playtest could ask volunteers to paste a few of their own posts for analysis in the browser. Label that card as a self-selected sample.
+## Activation
+
+1. Apply the schema with the owner connection using `npm run db:init`. On a fresh database grant the runtime role only the additional function access below.
+2. Before enabling paid traffic, confirm the use case, prices and prepaid balance in the [X developer console](https://developer.x.com/). Set a provider spending limit, keep auto-recharge off and use a dedicated [app-only bearer token](https://docs.x.com/fundamentals/authentication/oauth-2-0/application-only).
+3. The Vercel project needs OIDC access to AI Gateway with zero data retention available. In Vercel Production, set sensitive `X_BEARER_TOKEN` and `X_PILOT=1`, then deploy main. Both the build and the API require these settings, Production and the existing database connection. The only allowed browser origin is https://onlyfourjobs.com. Neither the token nor the database connection is embedded in the page.
+4. Verify the first consenting tester’s card and the counter. This consumes one of the 100 slots. Use the pause statement for an immediate stop across all deployments. To hide the button, remove the flag and redeploy.
+
+```sql
+GRANT EXECUTE ON FUNCTION quiz.reserve_x_read(text,text), quiz.pause_x_reads() TO quiz_writer;
+SELECT attempts, 100 - attempts AS remaining, paused_until FROM quiz.x_pilot;
+```
+
+Emergency stop, owner only
+
+```sql
+UPDATE quiz.x_pilot SET paused_until = 'infinity' WHERE singleton;
+```
+
+Resume only after resolving the issue by setting paused_until to now(). This leaves attempts intact. Run `npm test` for synthetic data, API checks, mobile deck behavior and the embedded Postgres limit test. No X credentials or live requests are needed for the suite.
+
+## Calibration
+
+Run `node stats/calibrate-x.cjs --reverse` with a development `VERCEL_OIDC_TOKEN` to evaluate 22 synthetic timelines twice. This spends model tokens. It makes no X or database requests. The regular test suite uses mocks.
+
+The first run presents each timeline as replies. The second reverses the order and labels them as original posts. The checks compare the verdict and both source references against hand-labeled examples. An inconclusive case must have no winner. Mixed cases must show both expected styles, repeated events get one clue, and empty cases get none. Inspect captions separately for invented details and whether a suggestion became a claim of completed work. These examples check regressions and do not estimate accuracy on real accounts.
