@@ -7,6 +7,8 @@ const {
   safeCopy,
   gateway,
 } = require("./x-model.cjs");
+const originalHot =
+  "Thinks through people. Spots who would care, translates an idea into their language, changes the frame so it lands, or sees a connection between people. Look for a specific social insight or act of persuasion.";
 const definitions = {
   hot: "Thinks through people. Spots who would care, translates an idea into their language, changes the frame so it lands, or sees a connection between people. Also shows taste through curation. Spots an overlooked detail, filters a noisy field, connects disparate finds or gives people a reason to care about a particular example. Across posts, look for a distinctive editorial eye in what they select and how they frame it. Credit the author's own angle. Sharing news, naming favorites or reacting alone is insufficient.",
   slop: "Thinks by making possibilities concrete. Spins a premise into a new use, imagines a version that could exist, improvises a shortcut, or starts something to discover the next step. A specific riff can reveal this before anything gets built.",
@@ -34,7 +36,37 @@ const partialPrompt = `${guardrails}
 ${checkThinking}
 There is no overall verdict. Check each post against its proposed way of thinking. Omit repeated ideas. For each supported post, give its original number and a fresh second-person paraphrase under 14 words. Show the specific detail that reveals how the author is thinking. Keep questions as questions and suggestions as suggestions. No punchlines, job names or broad conclusions. Return an empty list if none qualify.`;
 // Separate qualitative check. Does a complete reading support a different interpretation?
-async function whole(items, handle, token, request = fetch) {
+function original(items, handle, token, request) {
+  return whole(items, handle, token, request, {
+    ...definitions,
+    hot: originalHot,
+  });
+}
+// A sensitivity check, only for evidence that survives both reading orders.
+// The independent taste assessment and original read remain available separately.
+function withSelection(items, handle, token, request, posts) {
+  if (
+    !Array.isArray(posts) ||
+    new Set(posts).size < 2 ||
+    !posts.every((n) => Number.isInteger(n) && items[n - 1])
+  )
+    return null;
+  return whole(items, handle, token, request, {
+    ...definitions,
+    hot:
+      originalHot +
+      " An independent reader flagged posts " +
+      posts.join(", ") +
+      " for editorial selection. This is a separate signal that can coexist with any style. Consider it evidence of audience influence only if the author's choices repeatedly direct a specific audience toward something it would otherwise miss. Aesthetic appreciation, critique or a clever analogy alone is insufficient. Weigh all posts and choose the dominant pattern.",
+  });
+}
+async function whole(
+  items,
+  handle,
+  token,
+  request = fetch,
+  styles = definitions,
+) {
   if (!token || items.length < 5 || items.length > 50) return null;
   const text = { type: "string" },
     integer = { type: "integer" };
@@ -52,7 +84,7 @@ async function whole(items, handle, token, request = fetch) {
     "\n" +
     checkThinking +
     "\n" +
-    Object.entries(definitions)
+    Object.entries(styles)
       .map(([k, v]) => k + " = " + v)
       .join("\n") +
     `
@@ -91,4 +123,4 @@ function thinking(items, handle, token, request = fetch) {
     partialPrompt,
   });
 }
-module.exports = { thinking, whole };
+module.exports = { thinking, whole, original, withSelection };

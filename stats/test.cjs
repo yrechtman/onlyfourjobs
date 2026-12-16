@@ -1062,3 +1062,79 @@ test("Experimental X reads use scrubbed text, keep the live prompt separate and 
   assert.match(prompts.at(-2), /how this person thinks/);
   assert.doesNotMatch(prompts.at(-1), /how this person thinks/);
 });
+
+test("Separate taste requires audited, independent examples across both orders", async () => {
+  const { taste, agreement } = require("./x-taste.cjs");
+  const { original, withSelection } = require("./x-thinking.cjs");
+  const items = samplePosts(
+    xPosts([
+      "@example the train room",
+      "a tiny cinema",
+      "yes",
+      "THE TRAIN ROOM!",
+      "other detail",
+    ]),
+    "42",
+  ).items;
+  const examples = [
+    { post: 1, observation: "You picked an interactive exhibit." },
+    { post: 2, observation: "You noticed the unusual projection." },
+    { post: 4, observation: "The model railway stood out." },
+    { post: 5, observation: "You singled out a side attraction." },
+  ];
+  const calls = [];
+  const mock =
+    (...responses) =>
+    async (_, opts) => {
+      const { messages, store, providerOptions } = JSON.parse(opts.body);
+      assert.equal(store, false);
+      assert.equal(providerOptions.gateway.zeroDataRetention, true);
+      assert.doesNotMatch(messages[1].content, /example|format|author_id/);
+      calls.push(messages);
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify(responses.shift()) } }],
+      });
+    };
+  const read = await taste(
+    items,
+    "example",
+    "fake",
+    mock({ examples }, { keep: [1, 2] }),
+  );
+  assert.deepEqual(read.examples, examples.slice(0, 2));
+  assert.deepEqual(
+    JSON.parse(calls[1][1].content).map((e) => e.post),
+    [1, 2, 5],
+  );
+  assert.doesNotMatch(calls[0][0].content, /Hot Person|Slop Cannon/);
+  const reverse = (...numbers) => ({
+    examples: numbers.map((post) => ({ post })),
+  });
+  assert.equal(agreement(read, reverse(5, 4), 5).signal, "repeated");
+  assert.equal(agreement(read, reverse(4, 2), 5).signal, "single");
+  assert.equal(agreement(read, reverse(2, 1), 5).signal, "unstable");
+  assert.equal(agreement(reverse(), reverse(), 5).signal, "none");
+  assert.equal(agreement(null, reverse(), 5), null);
+  assert.equal(
+    await taste(items, "example", "fake", mock({ examples }, { keep: [4] })),
+    null,
+  );
+  assert.equal(
+    await taste(items, "example", "fake", mock({ examples: [{ post: 6 }] })),
+    null,
+  );
+  assert.equal(
+    await withSelection(items, "example", "fake", mock(), [1, 1]),
+    null,
+  );
+  await original(items, "example", "fake", mock({ pick: "unclear" }));
+  assert.doesNotMatch(calls.at(-1)[0].content, /curation|editorial selection/);
+  await withSelection(
+    items,
+    "example",
+    "fake",
+    mock({ pick: "unclear" }),
+    [1, 2],
+  );
+  assert.match(calls.at(-1)[0].content, /flagged posts 1, 2/);
+});
