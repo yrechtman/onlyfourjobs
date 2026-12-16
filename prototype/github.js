@@ -179,6 +179,10 @@ const github = (() => {
     };
     return {
       id,
+      // "stealth": the handle exists but shows too little public work to read.
+      state: id ? "counts" : "stealth",
+      // Raw inputs for a future calibrator, kept apart from the role points.
+      features: { signals, subject: null },
       total: signals.actions,
       days,
       repos,
@@ -196,9 +200,12 @@ const github = (() => {
     };
   }
 
+  // Keep why a read failed: a missing handle and a failed request mean different things.
+  const fail = (message, state = "failed") =>
+    Object.assign(new Error(message), { state });
   async function feed(name, signal) {
     if (!name || username(name) !== name)
-      throw new Error("Enter a GitHub username or profile URL.");
+      throw fail("Enter a GitHub username or profile URL.", "invalid");
     const response = await fetch(
       "https://api.github.com/users/" +
         encodeURIComponent(name) +
@@ -211,14 +218,14 @@ const github = (() => {
       },
     );
     if (response.status === 404)
-      throw new Error("No public profile found. Check the username.");
+      throw fail("No public profile found. Check the username.", "missing");
     if (response.status === 403 || response.status === 429)
-      throw new Error("GitHub is limiting requests. Try again later.");
+      throw fail("GitHub is limiting requests. Try again later.");
     if (!response.ok)
-      throw new Error("GitHub is unavailable. Try again in a minute.");
+      throw fail("GitHub is unavailable. Try again in a minute.");
     const events = await response.json();
     if (!Array.isArray(events))
-      throw new Error("GitHub didn’t return a feed. Try again.");
+      throw fail("GitHub didn’t return a feed. Try again.");
     return events;
   }
   async function lookup(name, signal) {
@@ -367,8 +374,28 @@ const github = (() => {
         )
       )
         return basic;
+      const rated =
+        result.what &&
+        ["slop", "sre", "adult", "hot"].every(
+          (k) =>
+            Number.isInteger(result.what[k]) &&
+            result.what[k] >= 0 &&
+            result.what[k] <= 10,
+        );
       return {
         id: result.id,
+        state: "read",
+        features: {
+          signals: basic.signals,
+          subject: rated
+            ? {
+                slop: result.what.slop,
+                sre: result.what.sre,
+                adult: result.what.adult,
+                hot: result.what.hot,
+              }
+            : null,
+        },
         points: result.points,
         line: result.headline,
         evidence: result.reason,
@@ -390,12 +417,13 @@ const github = (() => {
     let name = "",
       receipt = null,
       problem = "",
+      state = null,
       controller = null;
     function reset() {
       controller?.abort();
       controller = null;
       name = problem = "";
-      receipt = null;
+      receipt = state = null;
     }
     async function start(login, fromResult) {
       reset();
@@ -405,8 +433,12 @@ const github = (() => {
       onChange(false);
       try {
         const result = await load(login, request.signal);
-        if (request === controller) receipt = result;
+        if (request === controller) {
+          receipt = result;
+          state = result?.state || null;
+        }
       } catch (e) {
+        if (request === controller) state = e.state || "failed";
         if (request === controller)
           problem =
             e.name === "Error"
@@ -477,6 +509,10 @@ const github = (() => {
       start,
       get hasName() {
         return !!name;
+      },
+      // read, counts, stealth, missing, invalid or failed. Null before a lookup.
+      get state() {
+        return state;
       },
       get receipt() {
         return receipt;

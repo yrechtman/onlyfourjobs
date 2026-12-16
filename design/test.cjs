@@ -1046,6 +1046,12 @@ test("GitHub habits come from where the work goes, not how much of it there is",
   ]);
   assert.equal(few.total, 2);
   assert.equal(few.id, null);
+  assert.equal(few.state, "stealth");
+  assert.equal(github.read(launches).state, "counts");
+  assert.deepEqual(github.read(launches).features, {
+    signals: github.read(launches).signals,
+    subject: null,
+  });
   assert.equal(github.read([]).id, null);
   assert.deepEqual(Object.keys(few.signals), github.signalKeys);
 });
@@ -1111,6 +1117,29 @@ test("A single public GitHub request omits credentials and handles common API fa
     f.mock.mockImplementationOnce(async () => Response.json({}, { status }));
     await assert.rejects(github.lookup("octo"), msg);
   }
+});
+
+test("A missing handle, a failed lookup and a quiet profile stay distinct", async (t) => {
+  const f = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({}, { status: 404 }),
+  );
+  const profile = github.create(() => {}, github.lookup);
+  assert.equal(profile.state, null);
+  await profile.start("ghost");
+  assert.equal(profile.state, "missing");
+  f.mock.mockImplementation(async () => Response.json({}, { status: 503 }));
+  await profile.start("octo");
+  assert.equal(profile.state, "failed");
+  f.mock.mockImplementation(async () => {
+    throw new TypeError("network");
+  });
+  await profile.start("octo");
+  assert.equal(profile.state, "failed");
+  f.mock.mockImplementation(async () => Response.json([]));
+  await profile.start("quiet");
+  assert.equal(profile.state, "stealth");
+  profile.reset();
+  assert.equal(profile.state, null);
 });
 
 test("Edits and replay discard late GitHub replies even if the fetch ignores abort", async (t) => {
@@ -1179,6 +1208,7 @@ test("Only selected title lines leave the browser and a failed model preserves t
         points: { sre: 8, slop: 3, adult: 2, hot: 4 },
         first: 0,
         second: 2,
+        what: { slop: 3, sre: 8, adult: 1, hot: 2, extra: 9 },
         headline: "You brought the test suite.",
         reason: "You followed up with a fix.",
       },
@@ -1188,6 +1218,10 @@ test("Only selected title lines leave the browser and a failed model preserves t
   const load = () => github.compare(name, new AbortController().signal);
   const read = await load();
   assert.equal(read.id, "sre");
+  assert.equal(read.state, "read");
+  // The calibrator gets raw inputs, not role points.
+  assert.deepEqual(read.features.subject, { slop: 3, sre: 8, adult: 1, hot: 2 });
+  assert.equal(read.features.signals.pushes, 3);
   assert.equal(read.sampled, 3);
   assert.equal(read.citations[1].url, commits[2].html_url);
   assert.doesNotMatch(
@@ -1209,7 +1243,9 @@ test("Only selected title lines leave the browser and a failed model preserves t
   assert.match(posted, /"signals":\{"actions":3,"pushes":3/);
   assert.doesNotMatch(posted, /counts/);
   status = 429;
-  assert.equal((await load()).id, "smooth");
+  const fallback = await load();
+  assert.equal(fallback.id, "smooth");
+  assert.equal(fallback.state, "counts");
 });
 
 async function githubFetch(url) {

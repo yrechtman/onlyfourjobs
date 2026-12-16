@@ -162,6 +162,7 @@ function verdict(output, input) {
   const id = leader(points) || subject;
   return {
     id,
+    what: Object.fromEntries(roles.map((k) => [k, what[k]])),
     points,
     first,
     second,

@@ -331,6 +331,7 @@ test("The same work can have different habits, and caption text cannot change a 
   const fast = githubModel.verdict(modelOutput, short);
   const slow = githubModel.verdict(modelOutput, long);
   assert.equal(fast.subject, slow.subject);
+  assert.deepEqual(fast.what, { slop: 3, sre: 8, adult: 4, hot: 2 });
   assert.equal(fast.style, "slop");
   assert.equal(slow.style, "sre");
   assert.equal(fast.proof, "2 new repos in 30 days");
