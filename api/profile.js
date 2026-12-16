@@ -33,7 +33,8 @@ module.exports = async function profile(req, res) {
     return end(400);
   }
   if (!sent) return end(400);
-  if (!process.env.DATABASE_URL || process.env.VERCEL_ENV !== "production")
+  // A disabled build must also stop old tabs before identity, quota or inference.
+  if (process.env.PROFILE !== "1" || process.env.VERCEL_ENV !== "production" || !process.env.DATABASE_URL)
     return end(503);
   let stage = "identity";
   try {

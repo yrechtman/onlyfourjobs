@@ -1099,6 +1099,26 @@ function createGame(legacy = false) {
       ? "smooth"
       : order[0];
   }
+  // Check the raw lead before applying a model response. Reject the entire
+  // response on a reversal so its reasons and outlines cannot outlive its scores.
+  function acceptsProfile(quiz, combined) {
+    const complete = (v) =>
+      v && typeof v === "object" && !Array.isArray(v) &&
+      Object.keys(v).length === ids.length &&
+      ids.every((k) => Object.hasOwn(v, k) && Number.isInteger(v[k]));
+    if (!complete(quiz) || !complete(combined) ||
+        ids.some((k) => combined[k] < 0 || combined[k] > 10)) return false;
+
+    const byScore = (v) => ids.slice().sort((a, b) => v[b] - v[a]);
+    const [leader, runner] = byScore(quiz);
+    if (quiz[leader] - quiz[runner] < 4) return true;
+    // A Smooth quiz has no single clear job to protect, so receipts may move it.
+    if (verdict({ order: byScore(quiz), points: quiz }) === "smooth") return true;
+    const order = byScore(combined);
+    // A tie or a flat 6/5/5/5 would still lose the clear quiz result.
+    return combined[order[0]] > combined[order[1]] &&
+      combinedVerdict({ order, points: combined }) === leader;
+  }
   // Without combined scores this is exactly the quiz result. With them, every
   // field that depends on the leader is recomputed from the combined vector,
   // and the quiz-only result rides along unchanged.
@@ -1175,6 +1195,7 @@ function createGame(legacy = false) {
     epilogue,
     headline,
     verdict,
+    acceptsProfile,
     result,
     comps,
     comp,

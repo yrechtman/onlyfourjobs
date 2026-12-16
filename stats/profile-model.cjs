@@ -5,6 +5,7 @@ const version = "profile-v1";
 const model = "deepseek/deepseek-v4-flash";
 const jobs = ["slop", "sre", "adult", "hot"];
 const states = ["skipped", "opt_out", "quiet", "read", "failed"];
+const { acceptsProfile } = require("../prototype/game.js");
 const { signalKeys } = require("../prototype/github.js");
 const xCounts = ["total", "originals", "replies", "threads", "quotes"];
 
@@ -38,7 +39,7 @@ Every score is an integer 0-10. Rescale the quiz: never copy raw points, which c
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const exact = (o, keys) =>
   o && typeof o === "object" && !Array.isArray(o) &&
-  Object.keys(o).sort().join() === keys.slice().sort().join();
+  Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 const vector = (v) => exact(v, jobs) && jobs.every((k) => int(v[k], 0, 10));
 const contributes = (s) => ["opt_out", "quiet", "read"].includes(s?.state);
 
@@ -77,20 +78,23 @@ function input(body) {
 function clean(text) {
   if (typeof text !== "string") return null;
   const s = text.replace(/\s+/g, " ").trim();
-  if (s.length < 6 || s.length > 100) return null;
+  if (s.length < 6 || s.length > 100 || s.split(" ").length >= 14) return null;
   if (/https?:|www\.|@\w|[<>{}\\]|\b\w+\.\w{2,}\b/i.test(s)) return null;
   return s;
 }
 // Strict: exactly the sources that were sent, every score in range, safe reasons.
 function check(out, sent) {
-  if (!out || !vector(out.combined)) return null;
+  if (!exact(out, ["combined", "bySource", "reasons"]) ||
+      !acceptsProfile(sent.quiz, out.combined)) return null;
   const expected = ["quiz", ...["github", "x"].filter((k) => sent[k])];
   if (!exact(out.bySource, expected) || !expected.every((k) => vector(out.bySource[k]))) return null;
   if (!Array.isArray(out.reasons) || !out.reasons.length || out.reasons.length > 3) return null;
   const reasons = [];
   for (const r of out.reasons) {
-    const text = clean(r?.text);
-    if (!text || !expected.includes(r?.source)) return null;
+    if (!exact(r, ["source", "text"]) || !expected.includes(r.source) ||
+        reasons.some((prev) => prev.source === r.source)) return null;
+    const text = clean(r.text);
+    if (!text) return null;
     reasons.push({ source: r.source, text });
   }
   return {
@@ -123,7 +127,8 @@ async function analyze(sent, token, fetcher = fetch) {
   const text = data.choices?.[0]?.message?.content || "";
   let parsed;
   try {
-    parsed = JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] || text);
+    if (typeof text !== "string") return null;
+    parsed = JSON.parse(text);
   } catch {
     return null;
   }
