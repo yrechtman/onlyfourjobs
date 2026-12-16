@@ -47,3 +47,12 @@ Resume only after resolving the issue by setting paused_until to now(). This lea
 Run `node stats/calibrate-x.cjs --reverse` with a development `VERCEL_OIDC_TOKEN` to evaluate 22 synthetic timelines twice. This spends model tokens. It makes no X or database requests. The regular test suite uses mocks.
 
 The first run presents each timeline as replies. The second reverses the order and labels them as original posts. The checks compare the verdict and both source references against hand-labeled examples. An inconclusive case must have no winner. Mixed cases must show both expected styles, repeated events get one clue, and empty cases get none. Inspect captions separately for invented details and whether a suggestion became a claim of completed work. These examples check regressions and do not estimate accuracy on real accounts.
+
+## Experimental reading of ideas
+
+For a controlled comparison, append one of these flags to the calibration command. Both include four extra timelines about the same airport delay and run 52 cases with `--reverse`. Neither changes which posts the public quiz requests.
+
+- `--thinking` asks how the author extends, explains, frames or challenges ideas. The second pass accepts evidence from questions, jokes and analogies. This keeps the existing scoring and split decisions.
+- `--whole` reads the complete sample in a single pass. It asks for a recurring instinct, two or three independent examples and an alternative interpretation. It returns no winner for a divided or sparse sample. The harness checks those abstentions without requiring a split card.
+
+The ordinary quiz scores saturate after three clear examples per style. A long timeline can produce a tie even when one style appears more often. Compare the two experiments independently. Keep the public pilot at ten posts until testing supports a change. X can [exclude replies and reposts](https://docs.x.com/x-api/posts/timelines/integrate) with `exclude=retweets,replies`. A quote post can still appear. X bills by returned resources. Filtering an already downloaded timeline does not reduce the amount billed.

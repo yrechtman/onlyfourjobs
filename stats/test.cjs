@@ -1000,3 +1000,61 @@ test("Work limits reserve before use and stop at the network and monthly caps", 
   assert.equal(await allowed("d".repeat(32)), true);
   assert.equal(await allowed("e".repeat(32)), false);
 });
+
+test("Experimental X reads use scrubbed text, keep the live prompt separate and require two sources", async () => {
+  const { thinking, whole } = require("./x-thinking.cjs");
+  const items = samplePosts(
+    xPosts([
+      "@example a small scanner test",
+      "check the clock first",
+      "lol",
+      "yes",
+      "a small scanner test",
+    ]),
+    "42",
+  ).items;
+  const profile = {
+    pick: "sre",
+    instinct: "You look for the source of the discrepancy.",
+    ambiguity: "A short sample.",
+    receipts: [
+      { post: 1, observation: "You isolate the scanner." },
+      { post: 2, observation: "You ask about timing." },
+    ],
+  };
+  const prompts = [];
+  const mock = (output) => async (_, opts) => {
+    const body = JSON.parse(opts.body);
+    prompts.push(body.messages[0].content);
+    assert.equal(body.store, false);
+    assert.equal(body.providerOptions.gateway.zeroDataRetention, true);
+    assert.doesNotMatch(body.messages[1].content, /example|format|author_id/);
+    return Response.json({
+      choices: [{ message: { content: JSON.stringify(output) } }],
+    });
+  };
+  assert.equal(
+    (await whole(items, "example", "fake", mock(profile))).id,
+    "sre",
+  );
+  for (const patch of [
+    { post: 5 },
+    { post: 1 },
+    { post: 8 },
+    { observation: "You called @example." },
+  ]) {
+    const receipts = [
+      profile.receipts[0],
+      { ...profile.receipts[1], ...patch },
+    ];
+    assert.equal(
+      await whole(items, "example", "fake", mock({ ...profile, receipts })),
+      null,
+    );
+  }
+  const empty = mock({ moves: [] });
+  await thinking(items, "example", "fake", empty);
+  await analyzePosts(items, "example", "fake", empty);
+  assert.match(prompts.at(-2), /how this person thinks/);
+  assert.doesNotMatch(prompts.at(-1), /how this person thinks/);
+});

@@ -1,5 +1,6 @@
 // Opt-in paid model evaluation. Synthetic timelines only. No X token or database.
 const { analyzePosts } = require("./x-model.cjs");
+const { thinking, whole } = require("./x-thinking.cjs");
 
 // Each row has a target, the posts that can support that target (one-based),
 // and distractors. Hold the subject constant while changing the contribution.
@@ -299,12 +300,68 @@ const cases = [
       "lol",
     ],
   ],
+  // Same subject, different ways of engaging with an idea. No work history.
+  [
+    "ideas / possibilities",
+    "slop",
+    [1, 3, 5],
+    [
+      "what if the arrivals board doubled as a dating app for people stuck here",
+      "lol",
+      "could the empty luggage carousel be a tiny running track for kids?",
+      "how late",
+      "give me a whiteboard and i'll turn this gate into a trivia night",
+    ],
+  ],
+  [
+    "ideas / mechanism",
+    "sre",
+    [1, 3, 5],
+    [
+      "does the wait time start when the plane lands or when the doors open?",
+      "lol",
+      "if every other gate is on time, could it be this one broken scanner?",
+      "how late",
+      "the count drops exactly when they switch from seats to bookings. same passengers.",
+    ],
+  ],
+  [
+    "ideas / tradeoffs",
+    "adult",
+    [1, 3, 5],
+    [
+      "who loses their connection if we hold this plane for ten people?",
+      "lol",
+      "a later last flight sounds great until the crew has to miss the morning departure",
+      "how late",
+      "if we drop the staffed desk, who gets stranded without a phone?",
+    ],
+  ],
+  [
+    "ideas / framing",
+    "hot",
+    [1, 3, 5],
+    [
+      "a parent hears 'early boarding' and thinks 'another half hour trapped in a seat.' try 'first dibs on bin space.'",
+      "lol",
+      "tell the runners which gates are a five minute sprint away and now you have their attention",
+      "how late",
+      "to a kid, the best pitch for the lounge is a front row seat for takeoff",
+    ],
+  ],
 ];
 async function main() {
   const token = process.env.VERCEL_OIDC_TOKEN;
   if (!token) throw Error("Run with a Vercel development identity.");
   const variants = process.argv.includes("--reverse") ? [false, true] : [false];
-  const jobs = cases.flatMap((c) =>
+  const readWhole = process.argv.includes("--whole");
+  const experiment = process.argv.includes("--thinking");
+  const analyze = readWhole ? whole : experiment ? thinking : analyzePosts;
+  const suite =
+    readWhole || experiment
+      ? cases
+      : cases.filter(([name]) => !name.startsWith("ideas /"));
+  const jobs = suite.flatMap((c) =>
     variants.map((reverse) => ({ c, reverse })),
   );
   let matches = 0,
@@ -326,7 +383,7 @@ async function main() {
       }));
       const start = Date.now();
       try {
-        const read = await analyzePosts(items, "fictional_test", token);
+        const read = await analyze(items, "fictional_test", token);
         const id = read?.id ?? null;
         const refs =
           read?.examples?.map((e) => rows[e.post - 1]?.original) ?? [];
@@ -338,16 +395,18 @@ async function main() {
         const grounded =
           ok &&
           (target
-            ? refs.length === 2 && refs.every((n) => support.includes(n))
-            : name.startsWith("mixed /")
-              ? read?.reason === "mixed" && partialRoles === "adult,slop"
-              : ["one signal repeated", "same event retold"].includes(name)
-                ? read?.reason === "single" &&
-                  partialRoles === "slop" &&
-                  (name === "one signal repeated" ? [1, 2] : [1, 3]).includes(
-                    refs[0],
-                  )
-                : read?.reason === "thin" && !refs.length);
+            ? refs.length >= 2 && refs.every((n) => support.includes(n))
+            : readWhole
+              ? !read
+              : name.startsWith("mixed /")
+                ? read?.reason === "mixed" && partialRoles === "adult,slop"
+                : ["one signal repeated", "same event retold"].includes(name)
+                  ? read?.reason === "single" &&
+                    partialRoles === "slop" &&
+                    (name === "one signal repeated" ? [1, 2] : [1, 3]).includes(
+                      refs[0],
+                    )
+                  : read?.reason === "thin" && !refs.length);
         matches += Number(ok);
         supported += Number(grounded);
         console.log(
