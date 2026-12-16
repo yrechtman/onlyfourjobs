@@ -10,6 +10,7 @@
   let shownAt = Date.now();
   // After Friday: 0 is the 6 pm chat, 1 is the headline, 2 is the result.
   let outro = 0,
+    opening = true,
     locked = false,
     page = 0,
     cards = null;
@@ -471,6 +472,73 @@
     later(() => finish(false), q.seconds * 1000);
     info.textContent = "Tap to edit";
   }
+  // Before Monday: what the quiz is, where it comes from, and the GitHub bonus.
+  function premise(scene) {
+    $("count").textContent = "2 min";
+    $("track").replaceChildren();
+    add(scene, "div", "label", "A quiz for people who work at startups");
+    add(scene, "h2", "big", "There will only be four jobs.");
+    const list = add(scene, "ul", "jobs");
+    for (const [key, line] of [
+      ["slop", "Ships the thing, with every tool, from any team."],
+      ["sre", "Keeps all that stuff stable, secure and boring."],
+      ["adult", "Says “hey, come on” before it goes off a cliff."],
+      ["hot", "The interface layer. There are many ways to be hot."],
+    ]) {
+      const row = add(list, "li");
+      const tag = add(row, "b", "", roles[key].title);
+      tag.style.background = roles[key].color;
+      tag.style.color = roles[key].ink;
+      add(row, "span", "", line);
+    }
+    const pitch = add(scene, "p", "pitch");
+    pitch.append(
+      "Working styles, not titles. Get through launch week in the group chat and find out which one you are. Based on ",
+    );
+    credit(pitch, "the post", links.post);
+    pitch.append(" by ");
+    credit(pitch, "@yrechtman", links.x);
+    pitch.append(".");
+    const form = add(scene, "form", "bottom");
+    let field, error;
+    if (profile) {
+      const box = add(form, "div", "intro-github");
+      const label = add(box, "label", "", "Bonus: does your GitHub agree?");
+      label.htmlFor = "intro-github";
+      field = add(box, "input");
+      field.id = "intro-github";
+      field.placeholder = "GitHub username (optional)";
+      field.autocomplete = "off";
+      field.setAttribute("autocapitalize", "none");
+      field.spellcheck = false;
+      field.maxLength = 120;
+      error = add(box, "p", "gh-error");
+      error.setAttribute("role", "alert");
+      add(
+        box,
+        "small",
+        "",
+        "No sign-in. We read your last 90 days of public activity for a sixth card.",
+      );
+    }
+    const go = add(form, "button", "action dark", "Start →");
+    go.type = "submit";
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const typed = field?.value.trim();
+      if (typed) {
+        const login = github.username(typed);
+        if (!login) {
+          error.textContent = "Use just your handle or github.com/username.";
+          field.focus();
+          return;
+        }
+        profile.start(login, false);
+      }
+      opening = false;
+      render();
+    };
+  }
   function coverage(scene) {
     const [line, sub] = game.headline(answers);
     const paper = add(scene, "div", "paper");
@@ -489,6 +557,7 @@
     shownAt = Date.now();
     const i = answers.length;
     const q =
+      (opening && !i && { kind: "intro" }) ||
       game.current(answers) ||
       (outro === 0
         ? game.epilogue(answers, signals)
@@ -539,6 +608,10 @@
         }
       }
       thread(scene, q, i);
+      return;
+    }
+    if (q.kind === "intro") {
+      premise(scene);
       return;
     }
     if (q.kind === "headline") {
@@ -1045,10 +1118,18 @@
   }
   document.addEventListener("keydown", (e) => {
     if (document.querySelector("dialog[open]")) return;
+    if (e.target?.closest?.("input, textarea")) return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || locked) return;
     if (e.key === "Backspace") {
       e.preventDefault();
       undo();
+      return;
+    }
+    if (opening && !answers.length) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        body.querySelector("form")?.requestSubmit();
+      }
       return;
     }
     const q = game.current(answers);
