@@ -1711,18 +1711,42 @@ div.chat {
   border-top: 1px solid var(--rule);
   padding-top: 14px;
 }
-.intro-github label {
+.intro-github .bonus-title {
   display: block;
   font-weight: 700;
   font-size: 15px;
   letter-spacing: -0.02em;
   margin-bottom: 7px;
 }
-.intro-github label span {
+.intro-github .bonus-title span {
   font: 500 11px var(--mono);
   text-transform: uppercase;
   color: var(--gray);
   margin-left: 4px;
+}
+.profile-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.profile-field {
+  position: relative;
+}
+.profile-name {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  font: 700 14px Inter, sans-serif;
+  letter-spacing: -.03em;
+}
+.intro-github .profile-fields input {
+  min-width: 0;
+  padding-left: 28px;
+  padding-right: 5px;
+}
+.intro-github .profile-fields #intro-github {
+  padding-left: 65px;
 }
 .intro-github input {
   width: 100%;
@@ -1788,7 +1812,7 @@ div.chat {
   .intro-github {
     padding-top: 10px;
   }
-  .intro-github label {
+  .intro-github .bonus-title {
     font-size: 15px;
     margin-bottom: 6px;
   }

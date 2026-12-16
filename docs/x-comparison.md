@@ -2,9 +2,17 @@
 
 For the planned combined scorer and five cards, see the [integration handoff](x-integration.md) and [experimental results](../stats/x-prompt-log.md). The pilot below still runs independently.
 
-## The pilot
+## Web pilot · version 2
 
-The optional comparison starts on the results screen. Players submit their own handle or profile URL using **Compare my posts**. No automatic lookup, sign-in, follow or posting. A handle does not verify ownership. The five quiz cards and the optional GitHub card work independently. Both bonus cards stay out of quiz analytics.
+Players can enter their own X handle or profile link on the intro. Start submits a nonempty, valid field once in the background. Leaving it blank skips X. Players can also add, edit or remove X on results. No sign-in, follow or posting. A handle does not verify ownership. X never changes the quiz verdict or GitHub comparison. Handles, posts and both bonus results stay out of quiz analytics.
+
+The `x-ai-v2` request fetches up to 25 recent public posts including replies and excluding reposts. Protected or missing accounts return 404. Fewer than five usable posts produce a counts-only result. The server removes links, handles and common contact patterns and limits each post to 650 characters. Text can still identify someone. One GPT-4.1 request with zero data retention receives numbered text only. The [production prompt](../stats/x-timeline.cjs) uses the whole-timeline control from `025b62a`. The separate taste experiment stays offline.
+
+A named result requires at least two distinct source texts and validated paraphrases. The share image shows two examples and the quiz verdict. The evidence panel can show a third example and a caveat. No numerical profile is inferred from a single winner. An unclear reading, failed validation and an unavailable model have separate fallback copy. X has seven seconds, the model has 32 seconds and the browser allows 45 seconds total. Canceling a read or replaying discards late responses. A reserved attempt still counts.
+
+## Older tabs · version 1
+
+Existing `x-ai-v1` requests from the results dialog retain the original limit and scoring behavior.
 
 The server [looks up the public account](https://docs.x.com/x-api/users/get-user-by-username), then reads [up to ten recent posts](https://docs.x.com/x-api/users/get-posts) in a single request, excluding reposts and skipping protected accounts. No retries, expansions or pagination. The app counts replies, thread continuations and quotes for context only. With five usable posts and at least two distinct texts, we normally send one or two GPT-4.1 requests through Vercel AI Gateway with [per-request zero data retention](https://vercel.com/docs/ai-gateway/capabilities/zdr). The first input includes up to 650 characters per post and its position in the sample. We skip duplicate text and omit post format. We strip links, handles and common contact patterns first. Mentions in plain text and context can still identify someone. The request excludes the account profile, post IDs, underlying quoted posts, quiz answers and GitHub data. The dialog discloses AI processing and old clients cannot opt into it silently.
 
@@ -20,7 +28,7 @@ Only aggregate counts, validated scores and generated copy return to the browser
 
 ## Cost and controls
 
-At [X’s published rates](https://docs.x.com/x-api/getting-started/pricing), one user read at $0.01 plus ten post reads at $0.005 each comes to about $0.06 per full lookup or $6 for 100, excluding model usage, taxes and hosting. Actual credit purchase minimums and prices may differ. The cap counts attempts, including missing and protected accounts and provider failures. It does not guarantee a dollar amount.
+At [X’s published rates](https://docs.x.com/x-api/getting-started/pricing), one user read at $0.01 plus 25 post reads at $0.005 each would cost about $0.135 per full lookup or $13.50 for 100, excluding model usage, taxes and hosting. Actual credit purchase minimums and prices may differ. The cap counts attempts, including missing and protected accounts and provider failures. It does not guarantee a dollar amount.
 
 The database locks one pilot row and reserves the attempt before either X request. No reset on a new month, deployment or schema update. The same page can use two attempts per ten minutes and a network can use four. These temporary counters use keyed hashes, separate from quiz IDs. Expired entries are removed on the next reservation. The last reservation clears all windows. A provider failure pauses new lookups for 15 minutes. Loss of database access blocks calls. Only an operator can change the cap.
 
@@ -59,4 +67,8 @@ For a controlled comparison, append one of these flags to the calibration comman
 
 Both experimental prompts count curation and taste toward Hot Person. Look for a recurring editorial choice, such as drawing attention to an overlooked detail or explaining why a particular find matters. The writer’s framing has to be visible in their own words. Reposting news, listing favorites and being active on X earn no points on their own. The comparison cannot see the original material behind a quote post.
 
-The ordinary quiz scores saturate after three clear examples per style. A long timeline can produce a tie even when one style appears more often. Compare the two experiments independently. Keep the public pilot at ten posts until testing supports a change. X can [exclude replies and reposts](https://docs.x.com/x-api/posts/timelines/integrate) with `exclude=retweets,replies`. A quote post can still appear. X bills by returned resources. Filtering an already downloaded timeline does not reduce the amount billed.
+The ordinary quiz scores saturate after three clear examples per style. A long timeline can produce a tie even when one style appears more often. Compare the two experiments independently. The original whole-timeline prompt is pinned separately for the 25-post web pilot. X can [exclude replies and reposts](https://docs.x.com/x-api/posts/timelines/integrate) with `exclude=retweets,replies`. A quote post can still appear. X bills by returned resources. Filtering an already downloaded timeline does not reduce the amount billed.
+
+## Independent taste experiment
+
+Run `node stats/calibrate-taste.cjs` with the same development identity to evaluate seven synthetic cases in both orders. This uses model tokens and makes no X requests. It tests independent curation detection, including duplicate events and the difference between recommending an existing find and inventing a product. See [the experiment log](../stats/x-prompt-log.md#separate-taste) and [integration decision](x-integration.md#taste-is-a-candidate-feature). Neither the independent check nor the broader Hot Person definition is active in the player pilot.

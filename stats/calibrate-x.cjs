@@ -484,3 +484,4 @@ async function main() {
   if (errors || supported !== jobs.length) process.exitCode = 1;
 }
 if (require.main === module) main();
+module.exports = { cases };

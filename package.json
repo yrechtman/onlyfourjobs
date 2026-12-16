@@ -4,7 +4,7 @@
   "description": "Only Four Jobs — mobile quiz and result card design studies",
   "scripts": {
     "build": "node design/build.cjs",
-    "test": "node --test design/test.cjs stats/test.cjs",
+    "test": "node --test design/test.cjs stats/test.cjs stats/x-web.test.cjs",
     "db:init": "node --env-file-if-exists=.env.local stats/report.cjs --init",
     "stats": "node --env-file-if-exists=.env.local stats/report.cjs"
   },

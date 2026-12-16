@@ -138,6 +138,25 @@ function renderCard(report, posters, index, bonus) {
     return { url: canvas.toDataURL("image/png"), alt };
   }
   const timeline = index === xPage;
+  if (timeline && bonus.id && !bonus.points) {
+    const peer = game.roles[bonus.id];
+    const proof = bonus.examples.slice(0, 2);
+    frame("#141412", "#f8f7ef", xPage, "Your X read  /  " + bonus.total + " posts");
+    rect(48, 222, 984, 250, peer.color);
+    text(peer.title.toUpperCase(), 76, 430, 196, "400 Anton", peer.ink, 928);
+    block(bonus.line, 495, 282, 76);
+    proof.forEach(({ post, observation }, i) => {
+      const y = 807 + i * 185;
+      rect(48, y, 984, 3, "#686865");
+      text("POST " + post, 48, y + 61, 34, "800 Inter", "#52e3ff", 170);
+      block(observation, y + 14, 155, 46, false, 234, 798);
+    });
+    text("QUIZ  /  " + role.title.toUpperCase(), 48, 1220, 37);
+    text(bonus.id === id ? "SAME JOB" : "DIFFERENT JOB", 1032, 1220, 35,
+      "800 Inter", "#52e3ff", 460, "right");
+    return capture("Quiz: " + role.title + ". X says " + peer.title + ". " +
+      bonus.line + " " + proof.map((e) => e.observation).join(" "));
+  }
   if (timeline && !bonus.id) {
     const { total, replies, threads, quotes } = bonus;
     const label = xFallbackLabel(bonus);

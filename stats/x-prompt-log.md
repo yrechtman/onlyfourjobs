@@ -24,3 +24,32 @@ Eight of 13 newest-first outcomes changed. One control sample abstained in both 
 **Evaluation spend** — 13 operator lookups, accounted separately from the 100 player attempts. At the [published rates](https://docs.x.com/x-api/getting-started/pricing) used for this run, 13 user reads and 317 post reads would be $1.715 before any deduplication. Gateway costs reported for the paired profile assessments totaled $0.33029. These figures exclude the synthetic suite, hosting and taxes. They are estimates, not an invoice. Use a separate bounded evaluation budget before any subsequent live sample. Do not call the player endpoint for calibration.
 
 For each future entry record the model version, prompt hash, sample and split, clean baseline, per-role results, abstentions, evidence failures, order sensitivity, cost and keep/revert decision. Store only aggregate results here.
+
+## Separate taste
+
+**16 December 2026 · Decision** — Leave this signal offline. Separating curation preserved the original four-way results. No sample met the threshold for reassessment, so this run cannot establish whether a strong signal improves a verdict. The broad definition continued to absorb all four Slop Cannon leads. Do not treat a lack of examples as negative evidence.
+
+**Paired run** — 15 accounts including the previous 13, fetched once each. Up to 25 recent posts including replies, excluding reposts. 367 returned and 357 usable. All three approaches saw the same sample within each account in both directions. Prior runs retained no post text, so treat this as a fresh comparison. GPT-4.1 at temperature zero, no handles, quiz answers or labels in the model input. The hand judgments are exploratory. No held-out or combined quiz accuracy was measured.
+
+| Newest first | Hot Person | Slop Cannon | SRE | Adult | No call | Same named type in both orders |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 1 | 4 | 4 | 4 | 2 | 13/15 |
+| Taste inside Hot Person | 8 | 0 | 3 | 3 | 1 | 10/15 |
+| Taste separate | 1 | 4 | 4 | 4 | 2 | 13/15 |
+
+Eight outcomes changed relative to the broad definition. In the original 13 alone, the separate read returned 1 Hot Person, 3 Slop Cannons, 3 SREs, 4 Adults and 2 abstentions. The broad prompt on those same inputs returned 7, 0, 2, 3 and 1 respectively. One original abstention held in both directions. Another changed to Slop Cannon oldest first.
+
+**Procedure** — Use [original, whole and withSelection](x-thinking.cjs) at Git blob `53cb98ff04139ba6ecf4c12b123968b9ea435e66` and [taste and agreement](x-taste.cjs) at `6cdcd50d0ebad3c0736cdc826d7c5b587619e353`. Run `original` and `whole` as controls. Independently nominate selections, verify them against the texts, then intersect forward and reverse citations by position. Keep the original read unless two independent examples appear in both orders. Only then rerun the whole sample with those positions using `withSelection`, renumbering for reverse order. Preserve both outputs. No score bonus or automatic winner.
+
+| Independent evidence | Profiles |
+| --- | ---: |
+| Two or more picks in common | 0 |
+| One pick in common | 4 |
+| At least one pick, no overlap | 4 |
+| Neither order found a pick | 7 |
+
+One order alone produced two examples for one profile newest first and zero oldest first. Lowering the common threshold to one would admit four isolated observations. The stronger next test is whether seeing the quoted material improves selection judgments without attributing someone else's work to the author.
+
+**Controls** — `node stats/calibrate-taste.cjs` exercises seven synthetic cases in both directions. The first pass failed the invention and repeated-event cases. Adding an independent audit of the nominated texts passed all seven pairs. A repeated event can still yield different citations in each order. It must never earn two examples.
+
+**Evaluation budget** — 15 operator lookups, zero player reservations. Using the previous experiment's rate assumptions, 15 user reads and 367 returned posts would be $1.985 before repeat-read discounts. The gateway reported $0.29165 for the profile assessments. Excludes synthetic cases, hosting and taxes. No profile labels, handles, examples or post IDs in this log.

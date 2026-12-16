@@ -50,6 +50,22 @@ For GitHub, preserve valid habit counts independently of subject coverage. Check
 
 ### Taste is a candidate feature
 
+**Latest decision** — Leave taste out of the combined score. In the [15-account follow-up](../stats/x-prompt-log.md#separate-taste), a separate assessment preserved the original four-way result on every account. Only four had even one selection supported in both reading orders. The reader cannot observe the material behind a quote. An empty result must never count against a player.
+
+The offline [taste extractor](../stats/x-taste.cjs) is deliberately blind to jobs. It nominates at most four examples and independently checks the selected texts for existing finds, concrete reasons and retellings. Run `taste(items, handle, token)` and `taste(items.slice().reverse(), handle, token)` on the same scrubbed sample, then pass both results to `agreement(forward, reverse, items.length)`. It converts reverse positions back to forward positions. The handle is only for local copy rejection. Never pass the evidence strings or source positions to the combined scorer.
+
+| Diagnostic | Meaning | Integration decision |
+| --- | --- | --- |
+| `null` or thrown error | A pass failed or could not be verified | Unknown. Preserve the base read. |
+| `none` | Neither order surfaced an example | No evidence in this sample. |
+| `unstable` | Some examples, no common post | Suppress. |
+| `single` | Exactly one common post | A possible detail for a future card after copy checks. Never claim a habit. |
+| `repeated` | At least two common posts | Offline only. Reassess with `withSelection` before considering a change. No real profile in the follow-up exercised this path. |
+
+Keep the experimental double read out of the paid live path. A future test should compare commentary alone with the same commentary plus quoted context, separately attributed. Use only the writer's selection and framing as potential evidence. Do not credit the quoted author's words to the player. Budget extra reads separately and preserve the existing privacy boundary.
+
+#### Why the distinction matters
+
 The [paired run](../stats/x-prompt-log.md) moved Hot Person from 1/13 to 7/13 and Slop Cannon from 3/13 to zero. An interesting analogy alone was enough to flip some results. Keep taste separate in the next evaluation. Look for **two independent selections**, each showing what the writer singled out and why it matters to a particular audience. Keep the supporting sample positions for validation only.
 
 - “Of the six demos, show your support team the one that lets a customer undo a refund.” The selection, audience and reason are visible.
