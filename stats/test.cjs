@@ -610,7 +610,8 @@ test("Work reads keep a closed field and drop long, linked or missing lines", as
     { chat: "see https://example.com" },
     { headline: "Ask @someone" },
     { roasts: { ...workOutput.roasts, smooth: undefined } },
-    { roasts: { ...workOutput.roasts, hot: "x".repeat(121) } },
+    { roasts: { ...workOutput.roasts, hot: "x".repeat(141) } },
+    { headline: "x".repeat(101) },
   ])
     assert.equal(workModel.check({ ...workOutput, ...patch }), null);
   let sent;
@@ -627,6 +628,9 @@ test("Work reads keep a closed field and drop long, linked or missing lines", as
     work: "Enterprise sales",
   });
   assert.equal(sent.response_format.json_schema.strict, true);
+  // Hidden reasoning can use up the budget and return nothing.
+  assert.deepEqual(sent.reasoning, { enabled: false });
+  assert.equal(sent.model, "anthropic/claude-sonnet-5.5");
 });
 test("Work limits reserve before use and stop at the network and monthly caps", async (t) => {
   const db = new PGlite();
@@ -643,7 +647,7 @@ test("Work limits reserve before use and stop at the network and monthly caps", 
   for (let i = 0; i < 6; i++) assert.equal(await allowed(key), true);
   assert.equal(await allowed(key), false);
   await db.exec(
-    "UPDATE quiz.work_budget SET attempts=19999 WHERE bucket='month'",
+    "UPDATE quiz.work_budget SET attempts=14999 WHERE bucket='month'",
   );
   assert.equal(await allowed("d".repeat(32)), true);
   assert.equal(await allowed("e".repeat(32)), false);

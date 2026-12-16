@@ -17,7 +17,7 @@ BEGIN
     ON CONFLICT (bucket) DO UPDATE SET attempts = b.attempts + 1 WHERE b.attempts < 6;
   IF NOT FOUND THEN RETURN false; END IF;
   INSERT INTO quiz.work_budget AS b VALUES ('month', 1, month_start + interval '1 month')
-    ON CONFLICT (bucket) DO UPDATE SET attempts = b.attempts + 1 WHERE b.attempts < 20000;
+    ON CONFLICT (bucket) DO UPDATE SET attempts = b.attempts + 1 WHERE b.attempts < 15000;
   RETURN FOUND;
 END;
 $$;

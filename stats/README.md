@@ -42,7 +42,7 @@ Apply github-limit.sql with db:init and grant the function below. A missing gran
 
 ## Optional work roast
 
-Players can type what they do at work in Monday's chat. The production endpoint `/api/work` sends that text, and nothing else from the quiz, to one AI Gateway model call. It returns a short label, a closed-set field, a roast per job, one chat line and one headline. Each call reserves one of 20,000 attempts per UTC month plus six per network address per ten minutes in quiz.work_budget, the same way as the GitHub limit. The typed text and model output are not stored or logged. Apply work-limit.sql with db:init and grant the function below. Without it, players who type a job just get the regular cards.
+Players can type what they do at work in Monday's chat. The production endpoint `/api/work` sends that text, and nothing else from the quiz, to one AI Gateway call to Claude Sonnet 5.5 with reasoning off. It returns a short label, a closed-set field, a roast per job, one chat line and one headline. Each call reserves one of 15,000 attempts per UTC month (about $87 at Claude Sonnet 5.5 rates) plus six per network address per ten minutes in quiz.work_budget, the same way as the GitHub limit. The typed text and model output are not stored or logged. Apply work-limit.sql with db:init and grant the function below. Without it, players who type a job just get the regular cards.
 
 ## Configuration
 

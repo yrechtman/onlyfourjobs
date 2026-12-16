@@ -54,11 +54,11 @@
       field: read.field,
       label: line(read.label, 24),
       chat: line(read.chat, 90),
-      headline: line(read.headline, 80),
+      headline: line(read.headline, 100),
       roasts: {},
     };
     for (const k of ["slop", "sre", "adult", "hot", "smooth"])
-      out.roasts[k] = line(read.roasts?.[k], 120);
+      out.roasts[k] = line(read.roasts?.[k], 140);
     return out.label ? out : null;
   }
   function readWork(text) {
