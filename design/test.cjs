@@ -2168,7 +2168,7 @@ test("GitHub receipts can move the result, add no source cards and never send th
   q.$('[aria-label="Next card"]').click();
   assert.match(q.$(".card").alt, /Your receipts moved you\. QUIZ \+ GITHUB\./);
   q.$("#why").click();
-  assert.match(q.$(".breakdown").textContent, /GitHub: Read from (your public work and activity|public activity) counts/);
+  assert.match(q.$(".breakdown").textContent, /GitHub · Your reviews tipped a close call/);
   assert.match(q.$(".breakdown").textContent, /Quiz and receipts scored together/);
   assert.match(q.$(".breakdown").textContent, /Combined scores · out of 10/);
   assert.match(q.$(".breakdown").textContent, /Quiz points before receipts/);
@@ -2197,7 +2197,7 @@ test("Saying you have no GitHub counts, and a blank field does not", async () =>
   // A failed scorer leaves the quiz result and says so.
   assert.equal(q.$("#scene h2").textContent, await quizTitle());
   q.$("#why").click();
-  assert.match(q.$(".breakdown").textContent, /GitHub: You said you don't have one/);
+  assert.match(q.$(".breakdown").textContent, /GitHub · You said you don't have one/);
   assert.match(q.$(".breakdown").textContent, /scorer didn't answer/);
 });
 
@@ -2690,9 +2690,10 @@ test("Both account scores and the adjusted quiz reach one result, including afte
   const counts = { total: 25, originals: 17, replies: 4, threads: 0, quotes: 4 };
   const both = profileReply("adult");
   both.bySource.x = { slop: 8, adult: 0, hot: 1, sre: 2 }; // A bad restatement must not replace X.
+  both.reasons.push({ source: "x", text: "You show strong adult, some sre, little slop or hot." });
   let attempts = 0;
   const q = playProfile({
-    login: "octocat", handle: "synthetic",
+    login: "octocat", handle: "octocat",
     timeline: () => Response.json({ ...sampleTimeline, signals: { version: "x-signals-v1", counts, axes } }),
     scorer(body) {
       assert.deepEqual(body.x.features.axes, axes);
@@ -2708,6 +2709,9 @@ test("Both account scores and the adjusted quiz reach one result, including afte
   q.$(".retry-score").click();
   await flushReads();
   assert.equal(attempts, 2);
+  assert.equal(q.$("#github-results .github-link").textContent, "GitHub + X · @octocat");
+  assert.doesNotMatch(q.$(".breakdown").textContent, /some sre|strong adult/);
+  assert.match(q.$(".breakdown").textContent, /X · Read from your public posts/);
   assert.equal(q.calls.filter(([url]) => url === "/api/x").length, 1);
   assert.equal(q.calls.filter(([url]) => url.includes("/events/public")).length, 1);
   assert.deepEqual(q.$$(".source-scores thead th").map((e) => e.textContent), ["Job", "Quiz", "GitHub", "X", "Final"]);

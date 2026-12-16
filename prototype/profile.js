@@ -147,6 +147,12 @@ const receiptsProfile = (() => {
     const winners = jobs.filter((k) => v[k] === top);
     return winners.length === 1 ? winners[0] : null;
   }
+  // Keep the scores if a reason just repeats internal axis names.
+  function reasonFor(scored, source) {
+    const text = scored?.reasons.find((r) => r.source === source)?.text;
+    return text && !/\b(?:slop|sre|hot|adult|(?:post|tweet)\s*#?\s*\d+)\b/i.test(text)
+      ? text : null;
+  }
   // The copy cards 2, 3 and 5 need when receipts shaped the result.
   function view(report, sources, scored) {
     if (!scored || !report.combined) return null;
@@ -176,7 +182,7 @@ const receiptsProfile = (() => {
         verdict = "You say " + title(quizTop) + ". The internet disagrees.";
       else verdict = "Quiz, GitHub and X all disagree. Classic.";
     }
-    const reason = (k) => scored.reasons.find((r) => r.source === k)?.text || null;
+    const reason = (k) => reasonFor(scored, k);
     const dissent = clear.find((k) => tops[k] !== final);
     const { bySource } = scored;
     return {
@@ -323,7 +329,13 @@ const receiptsProfile = (() => {
         return xs.data ? (xs.handle ? "@" + xs.handle : "X ✓") : null;
       };
       const parts = [part("github", "GitHub"), xs.enabled && part("x", "X")].filter(Boolean);
-      return parts.length ? "Receipts: " + parts.join(" · ") : "＋ Add receipts";
+      if (!parts.length) return "＋ Add receipts";
+      if (parts.length === 2 && parts.every((p) => p.startsWith("@"))) {
+        if (parts[0].toLowerCase() === parts[1].toLowerCase())
+          return "GitHub + X · " + parts[1];
+        return "GitHub " + parts[0] + " · X " + parts[1];
+      }
+      return "Receipts: " + parts.join(" · ");
     }
     function status(k) {
       if (k === "github" ? ctx.github.pending : ctx.x().pending) return "Checking…";
@@ -436,8 +448,14 @@ const receiptsProfile = (() => {
         ctx.add(dialog, "p", "summary", v.verdict);
         scorecard(dialog, report, v);
       }
+      function explainSource(name, text) {
+        const row = ctx.add(dialog, "p", "summary");
+        ctx.add(row, "strong", "", name + " · ");
+        ctx.add(row, "span", "", text);
+      }
+      const quizReason = reasonFor(last.data, "quiz");
+      if (quizReason) explainSource("Quiz", quizReason);
       const notes = {
-        skipped: "Not added.",
         opt_out: "You said you don't have one.",
         quiet: "Account found with little public activity.",
         read: "Read from public activity counts.",
@@ -454,6 +472,7 @@ const receiptsProfile = (() => {
           const features = last.src[k].features;
           if (features.subject) note = "Read from your public work and activity counts.";
           if (features.axes) note = "Read from your public posts and activity counts.";
+          note = reasonFor(last.data, k) || note;
         }
         if (state === "failed") {
           const problem = k === "github" ? ctx.github.problem : xs.problem;
@@ -463,9 +482,8 @@ const receiptsProfile = (() => {
         }
         if (last.data?.bySource[k] && ["opt_out", "quiet"].includes(state))
           note += " That counts a little.";
-        ctx.add(dialog, "p", "summary", sourceName[k] + ": " + note);
+        explainSource(sourceName[k], note);
       }
-      for (const r of last.data?.reasons || []) ctx.add(dialog, "p", "summary", "· " + r.text);
       if (!last.data && last.checking)
         ctx.add(dialog, "p", "summary", "We're still checking your receipts. This is your quiz result for now.");
       else if (!last.data && providers.some((k) => contributes(last.src[k]))) {

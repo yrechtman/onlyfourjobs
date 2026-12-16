@@ -36,7 +36,7 @@ Rules:
 
 Return JSON only:
 {"combined":{"slop":n,"sre":n,"adult":n,"hot":n},"bySource":{"quiz":{...},"github":{...},"x":{...}},"reasons":[{"source":"quiz|github|x","text":"..."}]}
-Return only integers from 0 to 10, rounding fractional GitHub scores for bySource. Rescale quiz points over 10 proportionally and clamp negatives to zero. Include only the sources you received, each scored on its own. Write one short reason per source, never two for the same source. Use plain second person, 6 to 100 characters, at most 13 words, no names, handles or URLs.`;
+Return only integers from 0 to 10, rounding fractional GitHub scores for bySource. Rescale quiz points over 10 proportionally and clamp negatives to zero. Include only the sources you received, each scored on its own. Write one short reason per source, never two for the same source. Describe a specific habit suggested by the numbers in everyday language. Never use job names, internal labels (slop, sre, adult, hot), weights, scores or the word "signals". Prefer what the player did, such as "You spent more time reviewing other people’s work than shipping your own." Only describe behavior supported by this source. No invented examples. Use second person, 6 to 100 characters, at most 13 words, no names, handles or URLs.`;
 
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const exact = (o, keys) =>
