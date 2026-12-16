@@ -14,7 +14,7 @@ npm run build
 npm test
 ```
 
-For hosting, serve **`dist/web/`** as the site root. The homepage points X and Open Graph at a content-hashed 1200 × 630 PNG. The build keeps the same artwork at `/og.png` for existing links and offers `/og-square.png` for compact previews. [design/brand.cjs](design/brand.cjs) draws the preview images and the four-pointed star icons, including `/favicon.ico`. For a local preview, run `python3 -m http.server 8080 --directory dist/web` and open [localhost](http://localhost:8080/). Configure the host to compress HTML, revalidate the HTML on repeat visits and cache hashed assets for a year. No account or server-side application is needed.
+For hosting, serve **`dist/web/`** as the site root. The homepage points X and Open Graph at a single content-hashed 1200 × 630 PNG so Messages shows one image. The build keeps `/og.png` and `/og-square.png` available for existing links. [design/brand.cjs](design/brand.cjs) draws the preview images and the four-pointed star icons, including `/favicon.ico`. For a local preview, run `python3 -m http.server 8080 --directory dist/web` and open [localhost](http://localhost:8080/). Configure the host to compress HTML, revalidate the HTML on repeat visits and cache hashed assets for a year. No account or server-side application is needed.
 
 **The intro** comes before Monday. It lists the four jobs with a line each from the post, links the post and @yrechtman, and has an optional GitHub field next to Start. Replay skips it.
 

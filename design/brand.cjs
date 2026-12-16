@@ -1,5 +1,4 @@
-// Icons and the link preview, drawn as star plots like result card three.
-// They use the quiz's four colors, never the portraits.
+// Homepage link preview and four-pointed star icons.
 const { Resvg } = require("@resvg/resvg-js");
 const opentype = require("opentype.js");
 const fs = require("node:fs");
@@ -20,7 +19,6 @@ const anton = font("anton", 400);
 const inter = font("inter", 800);
 const night = "#141412";
 const paper = "#f8f7ef";
-const gray = "#a8a69f";
 // Same axis positions as card three: Slop Cannon up, SRE right, Adult down, Hot Person left.
 const axes = [
   ["slop-cannon", 0, -1, "#b3fa18"],
@@ -30,12 +28,10 @@ const axes = [
 ];
 
 // Outlined type renders the same on every device and in every unfurler.
-function words(str, face, x, y, size, fill, align = "left") {
-  const width = face.getAdvanceWidth(str, size, { kerning: true });
-  const left =
-    align === "center" ? x - width / 2 : align === "right" ? x - width : x;
+function words(str, face, x, y, size) {
+  const left = x - face.getAdvanceWidth(str, size, { kerning: true }) / 2;
   const d = face.getPath(str, left, y, size, { kerning: true }).toPathData(2);
-  return `<path d="${d}" fill="${fill}"/>`;
+  return `<path d="${d}" fill="${paper}"/>`;
 }
 const svg = (w, h, body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
@@ -71,68 +67,36 @@ function icon(size, radius) {
   );
 }
 
-// 1200 × 630: a star plot on the left, the premise on the right.
+// Keep the headline and question in the center 630 × 630 for square crops.
+// Each poster has two faces. Choose the crop that faces inward.
 function preview() {
-  const W = 1200,
-    H = 630,
-    cx = 360,
-    cy = 330,
-    r = 185;
-  const at = ([, dx, dy], k) => [cx + dx * r * k, cy + dy * r * k];
-  let plot = "";
-  for (let j = 1; j <= 4; j++)
-    plot += poly(
-      axes.map((a) => at(a, j / 4)),
-      `fill="none" stroke="${j === 4 ? "#787875" : "#3a3a37"}" stroke-width="${j === 4 ? 3 : 2}"`,
-    );
-  plot += `<path d="M${cx - r} ${cy}H${cx + r}M${cx} ${cy - r}V${cy + r}" stroke="#5a5955" stroke-width="2"/>`;
-  // Four players, each spiking toward a different job.
-  const shapes = [
-    [0.95, 0.35, 0.2, 0.45],
-    [0.3, 0.9, 0.5, 0.25],
-    [0.25, 0.45, 0.95, 0.4],
-    [0.55, 0.2, 0.35, 0.9],
-  ];
-  shapes.forEach((ks, i) => {
-    plot += poly(
-      axes.map((a, j) => at(a, ks[j])),
-      `fill="${axes[i][3]}" fill-opacity="0.28" stroke="${axes[i][3]}" stroke-width="3" stroke-linejoin="round"`,
-    );
-  });
-  const labels = [
-    ["SLOP CANNON", cx, cy - r - 22],
-    ["SRE", cx + r + 14, cy + 12, "left"],
-    ["ADULT", cx, cy + r + 50],
-    ["HOT PERSON", cx - r - 14, cy + 12, "right"],
-  ];
-  labels.forEach(([text, x, y, align = "center"], i) => {
-    plot += words(text, anton, x, y, 34, axes[i][3], align);
-  });
-  const right = [
-    words("THERE ARE", anton, 640, 170, 88, paper),
-    words("ONLY FOUR", anton, 640, 268, 88, paper),
-    words("JOBS.", anton, 640, 366, 88, paper),
-    words("Which one are you?", inter, 640, 432, 32, paper),
-    words("A two-minute startup personality test.", inter, 640, 474, 24, gray),
-    `<rect x="640" y="510" width="508" height="3" fill="#3a3a37"/>`,
-    words("onlyfourjobs.com", inter, 640, 556, 28, paper),
-    words("by @yrechtman", inter, 640, 594, 24, gray),
-  ].join("");
+  function portrait(id, x, y, align, width = 285) {
+    const file = path.join(__dirname, "art", jobs[id].art + ".png");
+    const data = fs.readFileSync(file, "base64");
+    return `<image x="${x}" y="${y}" width="${width}" height="315" preserveAspectRatio="${align}YMid slice" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/png;base64,${data}"/>`;
+  }
   return svg(
-    W,
-    H,
-    `<rect width="${W}" height="${H}" fill="${night}"/>` + plot + right,
+    1200,
+    630,
+    `<rect width="1200" height="630" fill="${night}"/>` +
+      portrait("hot-person", -23, 0, "xMin", 308) +
+      portrait("adult", 0, 315, "xMin") +
+      portrait("slop-cannon", 915, 0, "xMax") +
+      portrait("sre", 915, 315, "xMin") +
+      words("ONLY FOUR", anton, 600, 183, 134) +
+      words("JOBS", anton, 600, 449, 274) +
+      words("Which one are you?", inter, 600, 556, 51),
   );
 }
 
-// Compact link previews can use this without cropping the wide headline.
+// Keep the old square URL working without advertising a second image to Messages.
 function squarePreview() {
   return svg(
     600,
     600,
     `<rect width="600" height="600" fill="${night}"/>` +
       star(300, 223, 172, 82) +
-      words("ONLY FOUR JOBS", anton, 300, 532, 86, paper, "center"),
+      words("ONLY FOUR JOBS", anton, 300, 532, 86),
   );
 }
 

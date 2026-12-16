@@ -819,7 +819,7 @@ test("All five results play through speed, launch, coverage, seven PNGs, back an
   }
 });
 
-test("The homepage offers large and square link previews before JavaScript runs", () => {
+test("The homepage advertises a single link preview before JavaScript runs", () => {
   const { document } = parseHTML(fs.readFileSync("dist/web/index.html", "utf8"));
   const { head } = document;
   const home = "https://onlyfourjobs.com/";
@@ -838,24 +838,17 @@ test("The homepage offers large and square link previews before JavaScript runs"
   assert.equal(meta("twitter:image:alt"), meta("og:image:alt"));
   assert.equal(meta("og:image:secure_url"), primary);
 
-  // Each og:image starts a new group. The wide version must come first.
-  const images = [];
-  for (const tag of head.querySelectorAll('meta[property^="og:image"]')) {
-    const key = tag.getAttribute("property");
-    if (key === "og:image") images.push({});
-    images.at(-1)[key] = tag.getAttribute("content");
-  }
-  assert.deepEqual(images.map((i) => i["og:image"]), [primary, home + "og-square.png"]);
-  for (const [i, image] of images.entries()) {
-    const data = fs.readFileSync("dist/web" + new URL(image["og:image"]).pathname);
-    assert.equal(image["og:image:type"], "image/png");
-    assert.ok(image["og:image:alt"]);
-    assert.equal(data.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
-    const size = [data.readUInt32BE(16), data.readUInt32BE(20)];
-    assert.deepEqual(size, i ? [600, 600] : [1200, 630]);
-    assert.deepEqual(size, [+image["og:image:width"], +image["og:image:height"]]);
-    if (!i) assert.ok(wide.equals(data));
-  }
+  // Messages tiles multiple og:image entries side by side and crops both.
+  assert.equal(head.querySelectorAll('meta[property="og:image"]').length, 1);
+  assert.equal(meta("og:image"), primary);
+  assert.equal(meta("og:image:type"), "image/png");
+  assert.ok(meta("og:image:alt"));
+  const data = fs.readFileSync("dist/web" + new URL(primary).pathname);
+  assert.deepEqual(data, wide);
+  assert.equal(data.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  const size = [data.readUInt32BE(16), data.readUInt32BE(20)];
+  assert.deepEqual(size, [1200, 630]);
+  assert.deepEqual(size, [+meta("og:image:width"), +meta("og:image:height")]);
 });
 
 test("The site ships icons, a root favicon and a public crawler policy", () => {
