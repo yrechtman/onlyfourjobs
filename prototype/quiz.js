@@ -31,24 +31,12 @@
     body = $("content");
   const reduced = () =>
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if (posters) {
-    for (const id of ids) {
-      const cell = add($("cast"), "div", "pair");
-      const img = add(cell, "img");
-      img.alt = "";
-      const poster = posters[roles[id].title];
-      img.decoding = "async";
-      if (poster.thumb) {
-        // The masthead is a narrow crop on phones and half the layout on desktop.
-        img.srcset = poster.thumb + " 360w, " + poster.preview + " 1080w";
-        img.sizes = "(max-width: 760px) 120px, 560px";
-      }
-      img.src = poster.thumb || poster.url;
-    }
-  } else {
-    document.querySelector("aside").style.display = "none";
-    document.querySelector("main").style.display = "block";
-  }
+  // The four colors without the four faces: the portraits stay a surprise.
+  ["ONLY", "FOUR", "JOBS", "?"].forEach((word, k) => {
+    const band = add($("cast"), "div", "band", word);
+    band.style.background = roles[ids[k]].color;
+    band.style.color = roles[ids[k]].ink;
+  });
   function commit(value, btn) {
     if (locked) return;
     locked = true;
@@ -299,8 +287,37 @@
     }
     return bar;
   }
+  // A timed round explains itself first. The clock starts when they're ready.
+  function brief(scene, title, copy, example, run) {
+    const intro = add(scene, "div", "brief");
+    add(intro, "h2", "big", title);
+    add(intro, "p", "", copy);
+    if (example) intro.append(example);
+    const wrap = add(intro, "div", "bottom");
+    button(wrap, "action dark go", "I’m ready →", () => {
+      intro.remove();
+      run();
+    });
+  }
   // Six gut calls. A pair that times out counts for nobody.
   function speedRound(scene, q) {
+    const sample = document.createElement("div");
+    sample.className = "sample choices";
+    add(sample, "div", "versus", "Coffee");
+    add(sample, "div", "or", "or");
+    add(sample, "div", "versus", "Tea");
+    brief(
+      scene,
+      "Speed round.",
+      "Six quick pairs, " +
+        q.seconds +
+        " seconds each. Tap whichever is more you. If the bar runs out, it skips.",
+      sample,
+      () => runSpeed(scene, q),
+    );
+    info.textContent = "Timed";
+  }
+  function runSpeed(scene, q) {
     const picks = [];
     add(scene, "h2", "big", q.prompt);
     const stage = add(scene, "div", "bottom");
@@ -339,6 +356,24 @@
   }
   // Fifteen seconds of launch. Tap what you'd handle. The rest piles up.
   function chaosRound(scene, q) {
+    const sample = document.createElement("div");
+    sample.className = "sample pings";
+    const ping = add(sample, "div", "ping");
+    add(ping, "strong", "", "pagerbot");
+    add(ping, "span", "", "502s on /signup");
+    add(sample, "div", "step", "↑ Tap one to handle it");
+    brief(
+      scene,
+      "Launch time.",
+      "For " +
+        q.seconds +
+        " seconds, messages pour in faster than anyone could answer. Tap the ones you’d handle. Ignore the rest.",
+      sample,
+      () => runChaos(scene, q),
+    );
+    info.textContent = "Timed";
+  }
+  function runChaos(scene, q) {
     add(scene, "h2", "", q.prompt);
     const bar = countdown(scene, q.seconds);
     const status = add(scene, "div", "step", "0 handled");
@@ -739,6 +774,11 @@
       return;
     }
     const q = game.current(answers);
+    if (e.key === "Enter" && body.querySelector(".go")) {
+      e.preventDefault();
+      body.querySelector(".go").click();
+      return;
+    }
     if (!q && outro < 2) {
       if (e.key === "Enter" || e.key === "1") {
         e.preventDefault();

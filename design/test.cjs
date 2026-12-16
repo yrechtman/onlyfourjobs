@@ -484,7 +484,8 @@ test("Chat nudges never answer and stop on navigation", () => {
   assert.equal(timers.size, 0);
 });
 test("All five results play through speed, launch, coverage, four PNGs, back and replay", () => {
-  const { $, $$, click, tick } = quiz();
+  const { $, $$, click, tick, timers } = quiz();
+  const waiting = (ms) => [...timers.values()].some(([wait]) => wait === ms);
   const pick = (text) =>
     click(
       Array.from($("#scene").querySelectorAll("button")).findIndex((b) =>
@@ -501,12 +502,19 @@ test("All five results play through speed, launch, coverage, four PNGs, back and
       );
       const answer = run[i];
       if (q.kind === "speed") {
+        // The clock waits for the briefing.
+        assert.ok(!waiting(q.seconds * 1000));
+        assert.match($("#scene").textContent, /4 seconds each/);
+        $(".go").click();
         answer.forEach((choice, k) =>
           choice ? pick(q.pairs[k][choice]) : tick(q.seconds * 1000),
         );
         continue;
       }
       if (q.kind === "chaos") {
+        assert.ok(!waiting(q.seconds * 1000) && !waiting(q.every * 1000));
+        assert.ok($(".sample .ping"));
+        $(".go").click();
         const mine = new Set(
           q.feed.filter((x) => x.role === answer.first).map((x) => x.text),
         );
@@ -577,7 +585,7 @@ test("The exported quiz runs offline with embedded styles and type", () => {
   assert.match(html, /data:image\/png;base64,/);
 });
 
-test("Hosted mobile quiz stays within 250 KiB including all fonts and four portrait previews", () => {
+test("Hosted mobile quiz starts within 250 KiB of HTML and fonts, with no portraits", () => {
   const html = fs.readFileSync("dist/web/index.html", "utf8");
   assert.doesNotMatch(html, /data:(image|font)\/[^;]+;base64,/);
   const assets = [...new Set(html.match(/assets\/[\w-]+\.(webp|woff2|png)/g))];
@@ -588,11 +596,7 @@ test("Hosted mobile quiz stays within 250 KiB including all fonts and four portr
   for (const url of assets) {
     const data = fs.readFileSync("dist/web/" + url);
     assert.match(url, /-[a-f0-9]{12}\./);
-    if (
-      url.endsWith(".woff2") ||
-      (url.includes("-360-") && !url.includes("smooth-"))
-    )
-      bytes += data.length;
+    if (url.endsWith(".woff2")) bytes += data.length;
     if (url.endsWith(".png")) {
       const original = url
         .slice("assets/".length)
@@ -608,10 +612,15 @@ test("Hosted mobile quiz stays within 250 KiB including all fonts and four portr
 
 test("Hosted preview defers card encoding, caches swipes and downloads the original PNG", () => {
   const { $, $$, click, tick, encodes } = quiz(true, "dist/web/index.html");
-  const portraits = $$("#cast img");
-  assert.equal(portraits.length, 4);
-  for (const img of portraits) assert.match(img.src, /-360-.*\.webp$/);
-  for (let i = 0; i < 18; i++) click(0);
+  // The faces are the payoff. The quiz shows only the four colors.
+  assert.equal($$("#cast img").length, 0);
+  assert.deepEqual(
+    $$("#cast .band").map((b) => b.textContent),
+    ["ONLY", "FOUR", "JOBS", "?"],
+  );
+  assert.equal($$("img").length, 0);
+  // Twelve rounds, a briefing and six speed picks, then the launch briefing.
+  for (let i = 0; i < 20; i++) click(0);
   tick(15000);
   click(0);
   click(0);
