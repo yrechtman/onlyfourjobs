@@ -1,14 +1,7 @@
-// Only aggregate observations leave this module. A post can count once per axis.
-const cues = {
-  slop: /\b(?:shipped|launched|released|prototyped|built|made a demo|live now|just published|new feature|try it here)\b/i,
-  sre: /\b(?:fixed|debugged|patched|rolled back|root cause|postmortem|regression|outage|repro steps|latency|bug fix|test case)\b/i,
-  adult:
-    /\b(?:decided|prioriti[sz]ed|trade-?offs?|cut scope|pushed back|ruled out|lessons? learned|my advice|i recommend|we chose|we stopped|we cancelled|we canceled)\b/i,
-  hot: /\b(?:introducing|meet the team|join (?:us|me)|who.s coming|we.re hiring|looking for|dm me|come (?:to|see)|sign up|shout ?out|congrats|congratulations)\b/i,
-};
-function summarize(posts, owner) {
-  const points = { hot: 0, slop: 0, sre: 0, adult: 0 };
-  const seen = new Set();
+// Conversation structure is descriptive only. It never awards points.
+function samplePosts(posts, owner) {
+  const items = [],
+    seen = new Set();
   let replies = 0,
     threads = 0,
     quotes = 0;
@@ -16,35 +9,40 @@ function summarize(posts, owner) {
     if (
       !post?.id ||
       seen.has(post.id) ||
-      typeof post.text !== "string" ||
       post.author_id !== owner ||
       post.referenced_tweets?.some((r) => r.type === "retweeted")
     )
       continue;
-    const text = post.text.replace(/https?:\/\/\S+|@[a-z0-9_]+/gi, " ").trim();
+    const raw = post.note_tweet?.text || post.text;
+    if (typeof raw !== "string") continue;
+    const text = raw
+      .replace(
+        /(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w.-]+|@[a-z0-9_]+|(?:\+?\d[ ().-]*){9,}/gi,
+        " ",
+      )
+      .replace(/[\p{C}\s]+/gu, " ")
+      .trim()
+      .slice(0, 650);
     if (!text) continue;
     seen.add(post.id);
-    const reply =
-      post.in_reply_to_user_id && post.in_reply_to_user_id !== owner;
-    if (reply) replies++;
-    else if (post.in_reply_to_user_id === owner) threads++;
-    else if (post.referenced_tweets?.some((r) => r.type === "quoted")) quotes++;
-    for (const [axis, pattern] of Object.entries(cues))
-      if ((axis === "hot" && reply) || pattern.test(text)) points[axis]++;
+    let format = "post";
+    if (post.in_reply_to_user_id === owner) {
+      format = "thread";
+      threads++;
+    } else if (post.in_reply_to_user_id) {
+      format = "reply";
+      replies++;
+    } else if (post.referenced_tweets?.some((r) => r.type === "quoted")) {
+      format = "quote";
+      quotes++;
+    }
+    items.push({ post: items.length + 1, format, text });
   }
-  const total = seen.size;
-  const [first, second] = Object.keys(points).sort(
-    (a, b) => points[b] - points[a],
-  );
-  const id =
-    total >= 5 && points[first] >= 3 && points[first] - points[second] >= 2
-      ? first
-      : null;
-  return { id, points, total, replies, threads, quotes };
+  return { items, counts: { total: items.length, replies, threads, quotes } };
 }
 
-async function readX(handle, token, request = fetch) {
-  const signal = AbortSignal.timeout(8500);
+async function readX(handle, token, request = fetch, analyze = null) {
+  const signal = AbortSignal.timeout(7000);
   async function get(path) {
     const res = await request("https://api.x.com/2/" + path, {
       headers: { Authorization: "Bearer " + token },
@@ -70,8 +68,24 @@ async function readX(handle, token, request = fetch) {
   const posts = await get(
     "users/" +
       user.id +
-      "/tweets?max_results=10&exclude=retweets&tweet.fields=author_id,in_reply_to_user_id,referenced_tweets",
+      "/tweets?max_results=10&exclude=retweets&tweet.fields=author_id,in_reply_to_user_id,referenced_tweets,note_tweet",
   );
-  return summarize(posts || [], user.id);
+  const { items, counts } = samplePosts(posts || [], user.id);
+  if (counts.total < 5) return { ...counts, id: null, mode: "sparse" };
+  // Model outages never become an X outage or a verdict based on reply counts.
+  if (analyze) {
+    try {
+      const read = await analyze(items);
+      if (read) return { ...counts, ...read, mode: read.id ? "ai" : "unclear" };
+      return { ...counts, id: null, mode: "unclear" };
+    } catch (error) {
+      console.warn(
+        /^gateway_\d{3}$/.test(error.message)
+          ? "x_" + error.message
+          : "x_analysis_unavailable",
+      );
+    }
+  }
+  return { ...counts, id: null, mode: "unavailable" };
 }
-module.exports = { summarize, readX };
+module.exports = { samplePosts, readX };

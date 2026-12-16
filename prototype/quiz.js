@@ -777,44 +777,55 @@
     if (page === xPage && xReceipt) {
       head.firstChild.textContent = "The X read";
       const { id, total, points, replies, threads, quotes } = xReceipt;
-      add(
-        dialog,
-        "h2",
-        "",
-        id
-          ? roles[id].title
-          : total < 5
-            ? "Too few posts"
-            : "Too close to call",
-      );
+      add(dialog, "h2", "", id ? roles[id].title : xFallbackLabel(xReceipt));
       add(
         dialog,
         "p",
         "summary",
-        total +
-          " public posts · " +
-          replies +
-          " replies to others · " +
-          threads +
-          " replies to yourself · " +
-          quotes +
-          " quote posts",
+        [
+          `${total} public ${xPost(total)}`,
+          `${replies} ${xReply(replies)} to others`,
+          `${threads} ${xReply(threads)} to yourself`,
+          `${quotes} quote ${xPost(quotes)}`,
+        ].join(" · "),
       );
-      for (const [key, clue] of Object.entries(xClues)) {
-        const row = add(dialog, "div", "decision");
-        add(
-          row,
-          "strong",
-          "github-lens",
-          roles[key].title + " · " + points[key] + "/" + total,
-        ).style.borderColor = roles[key].color;
-        add(row, "p", "", clue);
+      if (id || xReceipt.reason === "mixed" || xReceipt.reason === "single") {
+        for (const example of xReceipt.examples) {
+          const row = add(dialog, "div", "decision");
+          add(
+            row,
+            "small",
+            "",
+            (example.role ? roles[example.role].title + " · " : "") +
+              "POST " +
+              example.post +
+              " OF " +
+              total,
+          );
+          add(row, "p", "", example.observation);
+        }
+      }
+      if (id) {
+        const scores = add(dialog, "div", "scores");
+        for (const key of ids) {
+          const score = add(scores, "div", "score");
+          score.style.borderColor = roles[key].color;
+          add(
+            score,
+            "strong",
+            "",
+            roles[key].title + " · " + points[key] + "/10",
+          );
+          add(score, "span", "", roles[key].trait);
+        }
       }
       add(
         dialog,
         "p",
         "guide",
-        "We count English phrases and reply patterns. One post can count for several jobs. A call needs at least five posts, three matches and a lead of two. Reposts don’t count. Your quiz score stays separate.",
+        id
+          ? "AI looks for the same move in two different posts. A third can boost the score. Replies count the same as original posts. Newest first."
+          : xExplanation(xReceipt),
       );
       dialog.onclose = () => dialog.remove();
       dialog.showModal();
@@ -920,6 +931,19 @@
       "summary",
       "Same shape as " + comp.name + " (" + comp.from + "). " + comp.why,
     );
+    // The card has room for three. Everyone else in the type is here.
+    const crew = game.cluster(comp);
+    if (crew.length)
+      add(
+        dialog,
+        "p",
+        "summary",
+        (comp.type === "smooth"
+          ? "Also Smooth: "
+          : "Also " + game.typeName(comp.type) + ": ") +
+          crew.map((o) => o.name + " (" + o.from + ")").join(", ") +
+          ".",
+      );
     // The roast took the experiment's place on the blind-spot card.
     if (report.work?.roasts?.[report.id] && report.experiment)
       add(dialog, "p", "summary", report.blind + " " + report.experiment);

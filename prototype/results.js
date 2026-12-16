@@ -11,12 +11,28 @@ const cardNames = [
 ];
 const githubPage = cardNames.indexOf("The receipts");
 const xPage = cardNames.indexOf("The timeline");
-const xClues = {
-  hot: "Replies to others, introductions and invitations.",
-  slop: "Demos, launches and things you built.",
-  sre: "Fixes, outages and how things broke.",
-  adult: "Decisions, tradeoffs and advice.",
-};
+const xPost = (count) => (count === 1 ? "post" : "posts");
+const xReply = (count) => (count === 1 ? "reply" : "replies");
+function xFallbackLabel(receipt) {
+  if (receipt.mode === "unavailable") return "Counts only";
+  if (receipt.reason === "mixed") return "Split decision";
+  if (receipt.reason === "single") return "One clue";
+  if (receipt.reason === "copy") return "Counts only";
+  if (receipt.reason === "thin") return "No clear pattern";
+  return receipt.total < 5 ? "Too few posts" : "Too close to call";
+}
+function xExplanation(receipt) {
+  if (receipt.mode === "unavailable")
+    return "The AI read was unavailable. Your quiz still counts.";
+  if (receipt.total < 5) return "Five posts minimum. Your quiz still counts.";
+  if (receipt.reason === "mixed")
+    return "These styles tied. Your quiz result stands.";
+  if (receipt.reason === "single")
+    return "One post gives us a clue. We need two to call it.";
+  if (receipt.reason === "copy")
+    return "We couldn’t verify the wording, so we left it off the card.";
+  return "No clear pattern across these posts.";
+}
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 function renderCard(report, posters, index, bonus) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment, work } =
@@ -124,61 +140,53 @@ function renderCard(report, posters, index, bonus) {
   const timeline = index === xPage;
   if (timeline && !bonus.id) {
     const { total, replies, threads, quotes } = bonus;
-    const label = total < 5 ? "Too few posts" : "Too close to call";
+    const label = xFallbackLabel(bonus);
     frame("#141412", "#f8f7ef", xPage, "Your posts on X");
+    if (bonus.reason === "mixed" || bonus.reason === "single") {
+      const entries = bonus.examples;
+      block(label.toUpperCase(), 212, 170, 140, true);
+      const step = Math.floor(700 / entries.length);
+      const tags = [];
+      entries.forEach(({ role, observation, post }, i) => {
+        const y = 414 + i * step;
+        const style = game.roles[role];
+        rect(48, y, 984, step - 16, style.color);
+        ink = style.ink;
+        text(style.title.toUpperCase(), 80, y + 56, 42);
+        text("POST " + post, 999, y + 55, 34, "800 Inter", ink, 240, "right");
+        block(observation, y + 67, step - 103, 68, false, 80, 918);
+        tags.push(style.title + ". " + observation);
+      });
+      ink = "#f8f7ef";
+      block(xExplanation(bonus), 1115, 120, 50);
+      return capture(
+        "X. " + label + ". " + tags.join(" ") + " " + xExplanation(bonus),
+      );
+    }
     block(label.toUpperCase(), 215, 265, 148, true);
     rect(48, 515, 984, 3);
     const rows = [
-      [total, "PUBLIC POSTS"],
-      [replies, "REPLIES TO OTHERS"],
-      [threads, "SELF-REPLIES"],
-      [quotes, "QUOTE POSTS"],
+      [total, "public " + xPost(total)],
+      [replies, xReply(replies) + " to others"],
+      [threads, "self-" + xReply(threads)],
+      [quotes, "quote " + xPost(quotes)],
     ];
     rows.forEach(([count, name], i) => {
       const y = 640 + 134 * i;
       text(String(count), 48, y, 110, "400 Anton", "#52e3ff", 165);
-      text(name, 240, y, 68, "400 Anton", ink, 780);
+      text(name.toUpperCase(), 240, y, 68, "400 Anton", ink, 780);
     });
-    block(
-      total < 5
-        ? "Five posts minimum. Your quiz still counts."
-        : "Your timeline could go either way.",
-      1100,
-      130,
-      52,
-    );
+    block(xExplanation(bonus), 1100, 130, 52);
     return capture(
       "X. " +
         label +
         ". " +
-        rows.map(([n, name]) => name.toLowerCase() + " " + n).join(". ") +
+        rows.map(([n, name]) => n + " " + name).join(". ") +
         ".",
     );
   }
-  if (timeline) {
-    const count = bonus.points[bonus.id];
-    const line = {
-      hot:
-        bonus.replies >= 3
-          ? "Your networking budget is the reply button."
-          : "You’re already working the room before anyone RSVPs.",
-      slop: "Your timeline doubles as a changelog.",
-      sre: "You post the fix before most of us notice the bug.",
-      adult: "You can fit a board meeting into 280 characters.",
-    }[bonus.id];
-    const label = {
-      hot: "replies or outreach",
-      slop: "building or shipping",
-      sre: "fixes or failures",
-      adult: "decisions or advice",
-    }[bonus.id];
-    bonus = {
-      ...bonus,
-      line,
-      proof: bonus.total + " public posts",
-      evidence: count + " of " + bonus.total + " posts · " + label,
-    };
-  }
+  if (timeline)
+    bonus = { ...bonus, proof: "AI READ  /  " + bonus.total + " POSTS" };
   const comparison = (index === githubPage || timeline) && bonus?.points;
   if (index === githubPage && !comparison) {
     const peer = game.roles[bonus.id] || {

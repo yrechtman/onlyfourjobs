@@ -338,6 +338,30 @@ test("Every match type has a cluster, and every photo has a placed face", () => 
     ["hot", "slop", "sre", "adult"],
   );
 });
+test("The match card shows the three closest in its type, and Why lists the rest", () => {
+  const { peers } = require("./match.cjs");
+  for (const c of game.comps)
+    assert.deepEqual(peers(c), game.cluster(c).slice(0, 3), c.name);
+  const { $, $$, click, tick } = quiz(true, "dist/web/index.html");
+  for (let i = 0; i < 20; i++) click(0);
+  tick(game.current(balanced.slice(0, 13)).seconds * 1000);
+  click(0);
+  click(0);
+  for (let i = 0; i < 3; i++) $('[aria-label="Next card"]').click();
+  const alt = $(".card").alt;
+  const comp = game.comps.find((c) => alt.includes("Your match: " + c.name + ","));
+  assert.ok(comp, alt);
+  const crew = game.cluster(comp);
+  // The card's alt text names only the tiles it shows.
+  for (const o of crew) assert.equal(alt.includes(o.name), crew.indexOf(o) < 3, o.name);
+  $("#why").click();
+  const line = $$("dialog p.summary")
+    .map((p) => p.textContent)
+    .find((t) => t.startsWith("Also "));
+  if (!crew.length) return assert.equal(line, undefined);
+  for (const o of crew) assert.ok(line.includes(o.name + " (" + o.from + ")"), o.name);
+});
+
 test("How you play adds a hidden point or two", () => {
   const a = consistent("hot");
   const base = game.standings(a).points;
@@ -1392,13 +1416,20 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
     "handle",
     "visit",
   ]);
-  assert.equal(requests[0].consent, true);
+  assert.equal(requests[0].consent, "x-ai-v1");
   assert.equal(requests[0].handle, "example");
   reply(new Response(null, { status: 410 }));
   await first;
   assert.match($(".x-dialog .gh-error").textContent, /100/);
   assert.equal($$(".dots button").length, 5);
   const result = {
+    mode: "ai",
+    line: "You make the demo before lunch.",
+    evidence: "Quick prototypes",
+    examples: [
+      {post: 1, observation: "You tested a new checkout with buyers."},
+      {post: 3, observation: "You made a mockup to settle a debate."},
+    ],
     total: 8,
     replies: 1,
     threads: 1,
@@ -1414,6 +1445,12 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   assert.match($(".actions a").download, /-x\.png$/);
   $("#why").click();
   assert.match($(".breakdown").textContent, /The X read/);
+  assert.match($(".breakdown").textContent, /mockup to settle a debate/);
+  assert.match($(".breakdown").textContent, /Slop Cannon · 5\/10/);
+  assert.equal(
+    $(".breakdown .summary").textContent,
+    "8 public posts · 1 reply to others · 1 reply to yourself · 0 quote posts",
+  );
   $(".review-head button").click();
   $("#github-results .github-link").click();
   $("#gh-user").value = "octocat";
@@ -1441,6 +1478,26 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   reply(Response.json({ ...result, id: null }));
   await third;
   assert.match($(".card").alt, /Too close to call/);
+  for (const reason of ["mixed", "single", "thin", "copy"]) {
+    $(".x-link").click();
+    $("#x-user").value = "@example";
+    const pending = submit();
+    const examples = [
+      { role: "slop", post: 1, observation: "You tried a quick sketch." },
+      { role: "adult", post: 2, observation: "You protected the weekend." },
+    ].slice(0, reason === "mixed" ? 2 : reason === "single" ? 1 : 0);
+    reply(Response.json({ total: 8, replies: 2, threads: 0, quotes: 0, id: null, mode: "unclear", reason, examples }));
+    await pending;
+    const alt = $(".card").alt;
+    if (reason === "mixed") assert.match(alt, /Split decision.+Slop Cannon.+Adult/);
+    if (reason === "single") assert.match(alt, /One clue.+Slop Cannon/);
+    if (reason === "thin") assert.match(alt, /No clear pattern/);
+    if (reason === "copy") assert.match(alt, /Counts only/);
+    $("#why").click();
+    assert.equal($$(".breakdown .decision").length, examples.length);
+    assert.equal($$(".breakdown .score").length, 0);
+    $(".review-head button").click();
+  }
   $("#note button").click();
   for (let i = 0; i < 20; i++) click(0);
   tick(25000);
