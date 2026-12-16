@@ -87,7 +87,7 @@ Stop when three rounds in a row don't help. Then score the held-out test split o
 
 - GitHub starts reading when the player taps Start.
 - X starts reading on Friday at the final dilemma, so people who quit Monday don't burn paid lookups.
-- The X field carries today's disclosure and a new consent version (`x-ai-v2`).
+- The X field sends a new consent version (`x-ai-v2`). No disclaimer text under the fields (see the tone rules in `quiz-redesign.md`).
 - Hide the X field when the pilot is full or the flag is off.
 
 **Results.** One button replaces the two links: `＋ Add receipts`, then `@name · @name` once connected. One dialog with both fields, each with Remove and "I don't have one". Changes recompute the result.

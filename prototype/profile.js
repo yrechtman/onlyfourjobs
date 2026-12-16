@@ -328,7 +328,6 @@ const receiptsProfile = (() => {
       ctx.add(head, "span", "", "Your receipts");
       ctx.button(head, "gh-close", "×", () => dialog.close()).setAttribute("aria-label", "Close");
       ctx.add(dialog, "h2", "big", "Bring receipts").id = "receipts-title";
-      ctx.add(dialog, "p", "", "Public activity can change your quiz result. “I don't have one” counts a little. Skipping doesn't.");
       const row = (k, has, open, remove) => {
         const box = ctx.add(dialog, "div", "receipt-row");
         ctx.add(box, "strong", "", sourceName[k]);

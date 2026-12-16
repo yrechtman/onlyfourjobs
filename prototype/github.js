@@ -485,7 +485,6 @@ const github = (() => {
         <input id="gh-user" placeholder="@username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="120" required />
         <p class="gh-error" role="alert"></p>
         <button type="submit" class="action dark">${unified ? "Use my GitHub →" : "Compare with GitHub →"}</button>
-        <small>No sign-in. AI reads up to 20 public commit, PR and issue titles, timing and activity counts. This browser saves your result for up to a day. Your handle and examples can appear on cards. ${unified ? "Your public activity can change your quiz result." : "Quiz scores stay separate."}</small>
         <button class="gh-clear" type="button">Remove GitHub</button>
       </form>`;
       const field = dialog.querySelector("input"),
