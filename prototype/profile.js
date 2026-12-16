@@ -349,6 +349,7 @@ const receiptsProfile = (() => {
           if (optOut[k]) input.value = "";
           toggle.textContent = optOut[k] ? "No " + name + " · undo" : "I don't have " + name;
           toggle.setAttribute("aria-pressed", String(optOut[k]));
+          input.dispatchEvent(new window.Event("input"));
         };
         show();
       }

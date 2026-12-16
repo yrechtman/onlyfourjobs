@@ -1480,7 +1480,7 @@ test("The intro explains the premise, credits the post and offers GitHub", async
   assert.equal(
     $(".intro-github .bonus-title").textContent,
     $("#intro-x")
-      ? "Add your GitHub and X for best results on your truest self optional"
+      ? "Add both for best results on your truest self optional"
       : "Add your GitHub for best results on your truest self optional",
   );
   assert.equal($(".agent-link").getAttribute("href"), "/agent");
@@ -1873,14 +1873,34 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
 test("Intro X opt-in validates both fields and adds a timeline without changing the quiz", async () => {
   const requests = [];
   let reply;
-  const { $, $$, start, answerWork, click, tick } = quiz(true, "dist/web/index.html", {
+  const { $, $$, start, answerWork, click, tick, window } = quiz(true, "dist/web/index.html", {
     keepIntro: true, xPilot: true,
     fetch(url, opts) {
       requests.push([url, JSON.parse(opts.body)]);
       return new Promise((resolve) => { reply = resolve; });
     },
   });
-  assert.match($(".bonus-title").textContent, /^Add your GitHub and X for best results on your truest self/);
+  assert.match($(".bonus-title").textContent, /^Add both for best results on your truest self/);
+  // X comes first, and filling one points at the other without blocking Start.
+  assert.deepEqual(
+    $$(".profile-field input").map((i) => i.id),
+    ["intro-x", "intro-github"],
+  );
+  const type = (id, value) => {
+    $("#" + id).value = value;
+    $("#" + id).dispatchEvent(new window.Event("input"));
+  };
+  assert.equal($(".profile-nudge").textContent, "");
+  type("intro-x", "@example");
+  assert.equal($(".profile-nudge").textContent, "nice. now your GitHub →");
+  assert.ok($("#intro-github").parentElement.classList.contains("nudge"));
+  assert.ok(!$("#intro-x").parentElement.classList.contains("nudge"));
+  type("intro-github", "octocat");
+  assert.equal($(".profile-nudge").textContent, "");
+  assert.ok(!$("#intro-github").parentElement.classList.contains("nudge"));
+  type("intro-x", "");
+  assert.equal($(".profile-nudge").textContent, "nice. now your X →");
+  type("intro-github", "");
   $("#intro-x").value = "x.com/example/status/12";
   start("octocat");
   assert.match($(".gh-error").textContent, /X handle/);
@@ -2256,3 +2276,19 @@ test("X reads saved before the combined profile are not reused by it", async () 
   await load({ receiptsProfile: {} }).read("test", new AbortController());
   assert.equal(calls, 2);
 });
+
+test("Opting out of one profile satisfies the intro nudge for it", () => {
+  const { $, window } = quiz(true, "dist/web/index.html", {
+    unified: true, xPilot: true, keepIntro: true, fetch: () => new Promise(() => {}),
+  });
+  $("#intro-x").value = "example";
+  $("#intro-x").dispatchEvent(new window.Event("input"));
+  assert.match($(".profile-nudge").textContent, /now your GitHub/);
+  const github = [...document_optouts($)].find((b) => /GitHub/.test(b.textContent));
+  github.click();
+  assert.equal($("#intro-github").disabled, true);
+  assert.equal($(".profile-nudge").textContent, "");
+});
+function document_optouts($) {
+  return $(".profile-optouts").querySelectorAll("button");
+}
