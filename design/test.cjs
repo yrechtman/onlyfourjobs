@@ -474,7 +474,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
   assert.equal(game.result(balanced).blind, "Pick one.");
 });
 
-function quiz(reduce = true, file = "dist/quiz.html") {
+function quiz(reduce = true, file = "dist/quiz.html", fetch) {
   const { document, window } = parseHTML(fs.readFileSync(file, "utf8"));
   window.matchMedia = () => ({ matches: reduce });
   const timers = new Map();
@@ -496,7 +496,11 @@ function quiz(reduce = true, file = "dist/quiz.html") {
   };
   // Three seconds per answer keeps the pace signal neutral.
   let clock = 0;
-  const FakeDate = { now: () => (clock += 3000) };
+  class FakeDate extends Date {
+    static now() {
+      return (clock += 3000);
+    }
+  }
   // The first card is the actual exported PNG. Exercise navigation independently of canvas layout.
   const drawing = new Proxy(
     { measureText: (s) => ({ width: s.length * 40 }) },
@@ -506,6 +510,13 @@ function quiz(reduce = true, file = "dist/quiz.html") {
   const create = document.createElement.bind(document);
   document.createElement = (tag) => {
     const el = create(tag);
+    if (tag === "dialog") {
+      el.showModal = () => el.setAttribute("open", "");
+      el.close = () => {
+        el.removeAttribute("open");
+        el.onclose?.();
+      };
+    }
     if (tag === "canvas") {
       el.getContext = () => drawing;
       el.toDataURL = () => {
@@ -520,6 +531,11 @@ function quiz(reduce = true, file = "dist/quiz.html") {
     document,
     navigator: {},
     Date: FakeDate,
+    fetch,
+    setTimeout,
+    clearTimeout,
+    AbortController,
+    AbortSignal,
     Image: window.Image,
   });
   const $ = (sel) => document.querySelector(sel);
@@ -940,4 +956,71 @@ test("Only selected title lines leave the browser and a failed model preserves t
   );
   status = 429;
   assert.equal((await load()).id, "slop");
+});
+
+test("Adding, editing and removing GitHub always targets the last card", async () => {
+  const mockFetch = async (url) => {
+    if (url.includes("/events/public"))
+      return Response.json(activity("PushEvent"));
+    if (url.includes("/search/commits"))
+      return Response.json({
+        items: [0, 1, 2].map((i) => ({
+          commit: {
+            author: { date: "1970-01-01T00:00:00Z" },
+            message: "Fix regression " + i,
+          },
+          author: { login: "octocat" },
+          html_url:
+            "https://github.com/octocat/example/commit/" + String(i).repeat(40),
+        })),
+      });
+    if (url.includes("/search/issues")) return Response.json({ items: [] });
+    if (url === "/api/github")
+      return Response.json({
+        id: "sre",
+        subject: "sre",
+        points: { hot: 0, slop: 3, sre: 7, adult: 1 },
+        headline: "You put out the fire.",
+        reason: "You fixed the import.",
+        first: 0,
+        second: 1,
+      });
+    throw Error("Unexpected request");
+  };
+  const { $, $$, click, tick } = quiz(true, "dist/web/index.html", mockFetch);
+  for (let i = 0; i < 20; i++) click(0);
+  tick(25000);
+  click(0);
+  click(0);
+  assert.equal($$(".dots button").length, 5);
+  async function submit() {
+    $("#gh-user").value = "octocat";
+    $(".github-dialog form").onsubmit({ preventDefault() {} });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match($(".card").alt, /6 of 6/);
+    assert.match($(".actions a").download, /-github\.png$/);
+    assert.equal($("#why").textContent, "See evidence");
+    assert.match(
+      $("#github-results .github-link").textContent,
+      /Back to my result/,
+    );
+  }
+  $("#github-results .github-link").click();
+  await submit();
+  $("#why").click();
+  assert.equal($$(".github-source").length, 2);
+  $(".review-head button").click();
+  $('[aria-label="Previous card"]').click();
+  assert.match($(".actions a").download, /-blind-spot\.png$/);
+  assert.equal($("#why").textContent, "Why this result?");
+  $("#github-results .github-link").click();
+  assert.equal($("#why").textContent, "See evidence");
+  $(".github-edit").click();
+  await submit();
+  $(".github-edit").click();
+  $(".gh-clear").click();
+  assert.match($(".card").alt, /1 of 5/);
+  assert.equal($$(".dots button").length, 5);
+  $('[aria-label="Previous card"]').click();
+  assert.match($(".card").alt, /5 of 5/);
 });

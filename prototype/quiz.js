@@ -20,8 +20,8 @@
           const trigger = $("github-start");
           if (trigger) trigger.textContent = profile.label;
           if (!$("github-results")) return;
-          if (jump) page = 4;
-          if (!profile.receipt && page === 4) page = 0;
+          if (jump) page = githubPage;
+          if (!profile.receipt && page === githubPage) page = 0;
           render();
         });
   function add(parent, tag, cls = "", text = "") {
@@ -580,7 +580,7 @@
     add(head, "strong", "", "Your answers").id = "review-title";
     button(head, "", "Done", () => dialog.close());
     const bonus = profile?.receipt;
-    if (page === 5 && bonus?.citations) {
+    if (page === githubPage && bonus?.citations) {
       head.firstChild.textContent = "The GitHub read";
       add(dialog, "h2", "", roles[bonus.id].title);
       for (const [label, key, explanation, proof] of [
@@ -794,7 +794,9 @@
     if (posters) {
       // Keep canvas encoding off the first result paint. Cache each page on use.
       const bonus = profile?.receipt;
-      const deck = (cards = Array(bonus ? 6 : 5).fill(null));
+      const deck = (cards = Array(bonus ? cardNames.length : githubPage).fill(
+        null,
+      ));
       let compare;
       if (profile) {
         const bar = add(scene, "div", "github-bar");
@@ -808,7 +810,7 @@
               ? "＋ Compare with GitHub"
               : profile.label,
           () => {
-            if (bonus) go((page === 5 ? 0 : 5) - page);
+            if (bonus) go((page === githubPage ? 0 : githubPage) - page);
             else profile.edit(true);
           },
         );
@@ -902,10 +904,10 @@
         page = (page + step + deck.length) % deck.length;
         if (bonus)
           compare.textContent =
-            page === 4 ? "← Back to my result" : "See GitHub card →";
+            page === githubPage ? "← Back to my result" : "See GitHub card →";
         if ($("why"))
           $("why").textContent =
-            page === 4 && bonus?.citations
+            page === githubPage && bonus?.citations
               ? "See evidence"
               : "Why this result?";
         const card = getCard(page);
@@ -976,7 +978,7 @@
     const why = button(
       back.parentElement,
       "why",
-      page === 4 && profile?.receipt?.citations
+      page === githubPage && profile?.receipt?.citations
         ? "See evidence"
         : "Why this result?",
       () => explain(report),
