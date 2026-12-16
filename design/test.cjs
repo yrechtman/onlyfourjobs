@@ -1383,7 +1383,7 @@ test("The intro explains the premise, credits the post and offers GitHub", async
   );
   assert.match(
     $(".intro-github small").textContent,
-    /AI compares your public GitHub/,
+    /No sign-in\. AI reads your public commit titles and activity/,
   );
   assert.deepEqual(
     $$(".jobs b").map((b) => b.textContent),

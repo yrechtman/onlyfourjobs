@@ -596,7 +596,7 @@
       ["slop", "Ships the thing, with every tool, from any team."],
       ["sre", "Keeps all that stuff stable, secure and boring."],
       ["adult", "Says “hey, come on” before it goes off a cliff."],
-      ["hot", "The interface layer. There are many ways to be hot."],
+      ["hot", "The interface layer. Many ways to be hot."],
     ]) {
       const row = add(list, "li");
       const tag = add(row, "b", "", roles[key].title);
@@ -606,7 +606,7 @@
     }
     const pitch = add(scene, "p", "pitch");
     pitch.append(
-      "Working styles, not titles. Get through launch week in the group chat and find out which one you are. Based on ",
+      "Working styles, not titles. Play through launch week to find yours. From ",
     );
     credit(pitch, "the post", links.post);
     pitch.append(" by ");
@@ -616,11 +616,12 @@
     let field, error;
     if (profile) {
       const box = add(form, "div", "intro-github");
-      const label = add(box, "label", "", "Bonus: does your GitHub agree?");
+      const label = add(box, "label", "", "Add your GitHub for a bonus card ");
+      add(label, "span", "", "optional");
       label.htmlFor = "intro-github";
       field = add(box, "input");
       field.id = "intro-github";
-      field.placeholder = "GitHub username (optional)";
+      field.placeholder = "username";
       field.autocomplete = "off";
       field.setAttribute("autocapitalize", "none");
       field.spellcheck = false;
@@ -631,7 +632,7 @@
         box,
         "small",
         "",
-        "No sign-in. AI compares your public GitHub titles, timing and activity counts for a secret bonus.",
+        "No sign-in. AI reads your public commit titles and activity.",
       );
     }
     const go = add(form, "button", "action dark", "Start →");
