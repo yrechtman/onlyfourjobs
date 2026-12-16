@@ -60,7 +60,13 @@ function withSelection(items, handle, token, request, posts) {
       " for editorial selection. This is a separate signal that can coexist with any style. Consider it evidence of audience influence only if the author's choices repeatedly direct a specific audience toward something it would otherwise miss. Aesthetic appreciation, critique or a clever analogy alone is insufficient. Weigh all posts and choose the dominant pattern.",
   });
 }
-async function whole(
+// Keep the old null-on-no-card interface for other experiments. The grader
+// needs to distinguish an intentional "unclear" from a rejected response.
+async function whole(...args) {
+  const read = await gradeWhole(...args);
+  return read?.id ? read : null;
+}
+async function gradeWhole(
   items,
   handle,
   token,
@@ -92,12 +98,21 @@ Take the essayist's view of this timeline. Read it as a whole. What question or 
   const posts = items.map(({ text }, i) => ({ post: i + 1, text }));
   const infer = gateway(request, token, AbortSignal.timeout(32000));
   const result = await infer("whole", prompt, shape, posts, 0, 600);
-  if (!roles.includes(result?.pick) || !Array.isArray(result.receipts))
-    return null;
+  if (!Array.isArray(result?.receipts)) return null;
+  if (result.pick === "unclear") {
+    if (typeof result.instinct !== "string" || typeof result.ambiguity !== "string" ||
+        Object.keys(result).some((k) => !Object.hasOwn(shape.properties, k)) ||
+        !result.receipts.every((r) => Number.isInteger(r?.post) && items[r.post - 1] &&
+          typeof r.observation === "string" && Object.keys(r).length === 2))
+      return null;
+    return { id: null, reason: "unclear" };
+  }
+  if (!roles.includes(result.pick)) return null;
   const safe = safeCopy(items, handle);
   const seen = new Set();
   const examples = [];
-  for (const { post, observation } of result.receipts) {
+  for (const receipt of result.receipts) {
+    const { post, observation } = receipt || {};
     if (!Number.isInteger(post) || !items[post - 1] || !safe(observation, 190))
       continue;
     const key = items[post - 1].text.trim().toLowerCase();
@@ -123,4 +138,4 @@ function thinking(items, handle, token, request = fetch) {
     partialPrompt,
   });
 }
-module.exports = { thinking, whole, original, withSelection };
+module.exports = { thinking, whole, gradeWhole, original, withSelection };

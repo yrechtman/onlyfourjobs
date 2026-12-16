@@ -2,7 +2,8 @@
 const fs = require("fs");
 const { chat, pool, spent } = require("./llm.cjs");
 const { build } = require("./cases.cjs");
-const { run, metrics, jobs } = require("./score.cjs");
+const { revision } = require("./sim.cjs");
+const { run, grade, metrics, jobs } = require("./score.cjs");
 const SCORERS = ["openai/gpt-4.1-nano", "google/gemini-2.5-flash-lite", "anthropic/claude-haiku-4.5", "deepseek/deepseek-v4-flash"];
 const CEILING = "anthropic/claude-opus-5.5";
 const v0 = fs.readFileSync("prompts/v0.txt", "utf8");
@@ -15,21 +16,20 @@ Return JSON only: {"slop":n,"sre":n,"adult":n,"hot":n} with integers 0-10.`;
 (async () => {
   const cases = build();
   const dev = cases.filter((c) => c.split === "dev");
-  const onePer = [...new Map(cases.map((c) => [c.login, c])).values()];
-  const devOne = onePer.filter((c) => c.split === "dev");
-  const report = { profiles: onePer.length, dev_cases: dev.length, labels: Object.fromEntries(jobs.map((j) => [j, onePer.filter((c) => c.label === j).length])) };
+  const devOne = [...new Map(dev.map((c) => [c.login, c])).values()];
+  const report = { revision, dev_profiles: devOne.length, dev_cases: dev.length, labels: Object.fromEntries(jobs.map((j) => [j, devOne.filter((c) => c.label === j).length])) };
   // 1. Signal check: large model, GitHub only, raw titles.
-  const outs = await pool(onePer, 6, (c) => chat(CEILING, ceilingPrompt, JSON.stringify({ items: c.raw.items, repos: c.raw.repos, counts: c.raw.counts }), { tag: "ceiling", max: 200 }));
-  const ceilRows = onePer.map((c, i) => { const o = outs[i] || {}; const best = Math.max(...jobs.map((j) => +o[j] || 0)); return { c, pred: jobs.find((j) => (+o[j] || 0) === best && best > 0) || null }; });
-  report.ceiling_github_only = { model: CEILING, acc: +(ceilRows.filter((r) => r.pred === r.c.label).length / ceilRows.length).toFixed(3), chance: 0.25,
-    conf: Object.fromEntries(jobs.map((j) => [j, Object.fromEntries(jobs.map((k) => [k, ceilRows.filter((r) => r.c.label === j && r.pred === k).length]))])) };
-  console.log(JSON.stringify(report.ceiling_github_only));
+  const outs = await pool(devOne, 6, (c) => chat(CEILING, ceilingPrompt, JSON.stringify({ items: c.raw.items, repos: c.raw.repos, counts: c.raw.counts }), { tag: "ceiling", max: 200 }));
+  const ceiling = metrics(devOne.map((c, i) => grade(c, outs[i], false)));
+  report.ceiling_github_only = { model: CEILING, acc: ceiling.acc, chance: 0.25,
+    conf: ceiling.conf, failures: ceiling.failures };
+  console.log(JSON.stringify({ revision, ...report.ceiling_github_only }));
   // 2. Each cheap scorer: GitHub only (from checklist), then quiz + GitHub.
   report.scorers = {};
   for (const m of SCORERS) {
     const go = metrics(await run(v0, m, devOne, { withQuiz: false, tag: "cmp-ghonly" }));
     const both = metrics(await run(v0, m, dev, { tag: "cmp-both" }));
-    report.scorers[m] = { github_only_acc: go.acc, github_only_conf: go.conf, quiz_plus_github: both };
+    report.scorers[m] = { github_only_acc: go.acc, github_only_conf: go.conf, github_only_failures: go.failures, quiz_plus_github: both };
     console.log(m, "github-only", go.acc, "| quiz+gh", both.acc, "vs quiz", both.quizAcc, "helped", both.helped, "harmed", both.harmed, both.byBias);
   }
   report.spent = +spent().toFixed(3);

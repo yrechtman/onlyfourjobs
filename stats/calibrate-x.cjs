@@ -1,6 +1,6 @@
 // Opt-in paid model evaluation. Synthetic timelines only. No X token or database.
 const { analyzePosts } = require("./x-model.cjs");
-const { thinking, whole } = require("./x-thinking.cjs");
+const { thinking, gradeWhole } = require("./x-thinking.cjs");
 
 // Each row has a target, the posts that can support that target (one-based),
 // and distractors. Hold the subject constant while changing the contribution.
@@ -405,7 +405,7 @@ async function main() {
   const variants = process.argv.includes("--reverse") ? [false, true] : [false];
   const readWhole = process.argv.includes("--whole");
   const experiment = process.argv.includes("--thinking");
-  const analyze = readWhole ? whole : experiment ? thinking : analyzePosts;
+  const analyze = readWhole ? gradeWhole : experiment ? thinking : analyzePosts;
   const suite =
     readWhole || experiment
       ? cases
@@ -415,6 +415,7 @@ async function main() {
   );
   let matches = 0,
     supported = 0,
+    invalid = 0,
     errors = 0,
     index = 0;
   async function worker() {
@@ -433,7 +434,14 @@ async function main() {
       const start = Date.now();
       try {
         const read = await analyze(items, "fictional_test", token);
-        const id = read?.id ?? null;
+        // A rejected pick or failed copy cannot earn credit for abstaining.
+        if (!read || read.reason === "copy" ||
+            (readWhole && !read.id && read.reason !== "unclear")) {
+          invalid++;
+          console.log(JSON.stringify({ name, reverse, target, invalid: true }));
+          continue;
+        }
+        const id = read.id;
         const refs =
           read?.examples?.map((e) => rows[e.post - 1]?.original) ?? [];
         const ok = id === target;
@@ -446,7 +454,7 @@ async function main() {
           (target
             ? refs.length >= 2 && refs.every((n) => support.includes(n))
             : readWhole
-              ? !read
+              ? read.reason === "unclear"
               : name.startsWith("mixed /")
                 ? read?.reason === "mixed" && partialRoles === "adult,slop"
                 : ["one signal repeated", "same event retold"].includes(name)
@@ -479,7 +487,7 @@ async function main() {
   }
   await Promise.all(Array.from({ length: 4 }, worker));
   console.log(
-    JSON.stringify({ runs: jobs.length, matches, supported, errors }),
+    JSON.stringify({ runs: jobs.length, matches, supported, invalid, errors }),
   );
   if (errors || supported !== jobs.length) process.exitCode = 1;
 }

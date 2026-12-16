@@ -1,5 +1,12 @@
 // The repo's biased-player simulation, with the bias as a parameter.
+const fs = require("node:fs");
+const { createHash } = require("node:crypto");
 const game = require("../../prototype/game.js");
+// Content hashes also identify local edits and work in archives without Git.
+const digest = (path) => createHash("sha256").update(fs.readFileSync(path)).digest("hex");
+const revision = { game: digest(require.resolve("../../prototype/game.js")), simulation: digest(__filename) };
+if (process.env.GAME_SHA256 && process.env.GAME_SHA256 !== revision.game)
+  throw Error("GAME_SHA256 mismatch. Rebuild paired cases with the pinned quiz revision.");
 function rng(seed) { return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32; }
 function play(id, bias, seed) {
   const random = rng(seed), pick = (xs) => xs[Math.floor(random() * xs.length)];
@@ -14,15 +21,22 @@ function play(id, bias, seed) {
       a.push({ first: biased ? id : pick(game.ids), handled, shown: {} });
     } else a.push(biased && q.choices[id] ? id : pick(Object.keys(q.choices)));
   }
-  const r = game.result(a, { ms: Array.from({ length: 10 }, () => 1500 + random() * 6000), undos: random() < 0.2 ? 2 : 0 });
-  return { points: r.points, quiz: r.id, order: r.order };
+  const signals = { ms: Array.from({ length: 10 }, () => 1500 + random() * 6000), undos: random() < 0.2 ? 2 : 0 };
+  const r = game.result(a, signals);
+  return { points: r.points, quiz: r.id, order: r.order, answers: a, signals };
 }
-module.exports = { play, ids: game.ids };
+module.exports = { play, ids: game.ids, revision };
 if (require.main === module) {
+  console.log(JSON.stringify({ revision }));
   for (const bias of [0.5, 0.3]) {
-    let hit = 0, n = 0, smooth = 0;
-    for (const id of game.ids) for (let s = 1; s <= 500; s++) { const r = play(id, bias, s * 7919 + id.length); n++; if (r.quiz === id) hit++; if (r.quiz === "smooth") smooth++; }
-    console.log("bias", bias, "quiz-alone accuracy", (hit / n).toFixed(3), "smooth", (smooth / n).toFixed(3));
+    let correct = 0, n = 0, smooth = 0, forcedLeaderCorrect = 0;
+    for (const id of game.ids) for (let s = 1; s <= 500; s++) {
+      const r = play(id, bias, s * 7919 + id.length);
+      n++;
+      correct += Number(r.quiz === id);
+      smooth += Number(r.quiz === "smooth");
+      forcedLeaderCorrect += Number(r.order[0] === id);
+    }
+    console.log(JSON.stringify({ bias, n, correct, accuracy: correct / n, smooth, forcedLeaderCorrect }));
   }
-  console.log(JSON.stringify(play("hot", 0.3, 42)));
 }
