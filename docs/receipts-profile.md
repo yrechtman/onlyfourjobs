@@ -56,15 +56,15 @@ We have no real players with quiz answers and handles together yet. Build it fro
 
 **Real profiles (the receipts half).** A few hundred public GitHub and X accounts with a job label:
 
-- **Hand labels.** The author labels 50 to 100 people they know. This is the anchor set. Hold out 20 for evaluation and never train on them.
-- **Weak labels.** Job titles and bios (a head of sales leans Hot Person, a staff SRE leans SRE). The author's network CRM has titles and X followers for a lot of startup people. It stays offline: only learned weights ship, never names or handles.
-- **Teacher labels.** One larger model reads each full profile once and labels it with a rationale. Then check which small model agrees with it most cheaply on the hand-labeled set, and use that model live.
+- **Weak labels.** Titles in public bios ("eng @ X", "head of growth"). A head of sales leans Hot Person, a staff SRE leans SRE.
+- **Teacher labels.** One larger model reads each full profile once and labels it with a rationale. These are the training labels.
+- **Hand labels.** The author labels 30 to 50 people they know. This is the test set only: never train on it. It checks the teacher, picks the cheapest small model that agrees with it, and scores the calibrator.
 
 **Simulated quiz runs (the quiz half).** The biased-player simulation already produces quiz scores for a player of a known type. Pair each labeled real profile with simulated runs for its label. The joint dataset gives the calibrator quiz + GitHub + X rows for every presence combination: drop a source at random to train the one-source and no-source cases, and use the opt-out state for profiles that really don't have one.
 
 **Real players (later).** After launch, an opt-in "help tune this" checkbox logs derived features, the quiz scores, the result, and a one-tap "felt right / felt wrong" on the read card. No handles, titles or post text. Retrain on it as it grows.
 
-**Circularity.** If quiz results become the label, the receipts learn to agree with the quiz and stop adding anything. Keep hand labels and "felt right" as the ground truth. Use the quiz only as a feature.
+**Circularity.** If quiz results become the label, the receipts learn to agree with the quiz and stop adding anything. Keep teacher labels, hand labels and "felt right" as the ground truth. Use the quiz only as a feature.
 
 **Cost.** Feature extraction for 500 profiles with a small model is a few dollars. X reads are the expensive part: about $0.06 each at current prices, so 500 X profiles is about $30, outside the 100-lookup player pilot. Budget them separately.
 
@@ -146,13 +146,12 @@ Keep the split. Calibrator weights and the scoring function in `game.js`. Featur
 
 ## Risks
 
-- **Labels are thin.** 50 to 100 hand labels is enough for a small linear model and nothing bigger. Don't reach for a bigger calibrator until there's real player data.
+- **Labels are thin.** Teacher labels are noisy and the hand-labeled test set is small. That's enough for a small linear model and nothing bigger. Don't reach for a bigger calibrator until there's real player data.
 - **Simulated quiz runs are not players.** The joint data assumes quiz behavior and profile are independent given the job. Real players will break that. The opt-in data is what fixes it.
 - **Borrowed handles.** Anyone can type a famous dev's handle. Fine for PNG cards. A profile URL would need sign-in.
 - **X pilot cap.** The intro field means more X attempts. The result has to look complete with GitHub alone.
 
 ## Open questions
 
-1. Who hand-labels the anchor set, and from which pool: friends, portfolio founders, public figures?
-2. Is the CRM fair game for weak labels if only weights leave it?
-3. Should the 6 pm award or the Launch Wire mention receipts? Recommendation: no.
+1. Which pool the author hand-labels from: friends, portfolio founders, public figures.
+2. Should the 6 pm award or the Launch Wire mention receipts? Recommendation: no.
