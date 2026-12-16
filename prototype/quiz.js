@@ -712,7 +712,7 @@
         "p",
         "guide",
         id
-          ? "AI rates what you do in each post. These scores show how strongly each style comes through. Reply counts don’t earn points. Posts are numbered newest first."
+          ? "AI looks for the same move in two different posts. A third can boost the score. Replies count the same as original posts. Newest first."
           : xReceipt.mode === "unavailable"
             ? "The AI read was unavailable. Counts alone don’t decide your job."
             : total < 5

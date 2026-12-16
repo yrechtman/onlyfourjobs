@@ -343,19 +343,31 @@ test("The same work can have different rhythms, and caption text cannot change a
 });
 
 const { readX, samplePosts } = require("./x-read.cjs");
-const { analyzePosts, interpret } = require("./x-model.cjs");
+const { analyzePosts, interpret, selectEvidence } = require("./x-model.cjs");
 const xPosts = (lines) =>
   lines.map((text, i) => ({ id: String(i + 1), author_id: "42", text }));
+const move = (post, role, strength = "clear") => ({
+  post,
+  role,
+  strength,
+  action: "test description",
+});
+const reviewX = { moves: [move(1, "sre"), move(2, "sre"), move(3, "slop")] };
 const syntheticX = {
-  scores: { hot: 1, slop: 3, sre: 9, adult: 4 },
+  check: "supported",
+  captionPost: 1,
   examples: [
-    { post: 1, observation: "You test a billing retry on a slow connection." },
+    {
+      post: 1,
+      observation: "You test a billing retry on a slow connection.",
+      caption: "Your default icebreaker is a failing test.",
+    },
     {
       post: 2,
       observation: "You trace the duplicate to a lock that expires early.",
+      caption: "You caught the lock clocking out early.",
     },
   ],
-  caption: "Your default icebreaker is a failing test.",
   habit: "Checks the failure path",
 };
 test("X separates conversation context from scoring and strips identifiers", async () => {
@@ -390,6 +402,7 @@ test("X separates conversation context from scoring and strips identifiers", asy
   });
   assert.equal(sample.items[1].format, "thread");
   assert.doesNotMatch(JSON.stringify(sample), /example|https|42|99/);
+  const calls = [];
   const verdict = await analyzePosts(
     sample.items,
     "example",
@@ -398,24 +411,113 @@ test("X separates conversation context from scoring and strips identifiers", asy
       const body = JSON.parse(opts.body);
       assert.equal(body.providerOptions.gateway.zeroDataRetention, true);
       assert.equal(body.store, false);
-      assert.deepEqual(JSON.parse(body.messages[1].content), sample.items);
+      calls.push(JSON.parse(body.messages[1].content));
+      const reply = calls.length === 1 ? reviewX : syntheticX;
       return Response.json({
-        choices: [{ message: { content: JSON.stringify(syntheticX) } }],
+        choices: [{ message: { content: JSON.stringify(reply) } }],
       });
     },
   );
   assert.equal(verdict.id, "sre");
-  assert.equal(verdict.line, syntheticX.caption);
+  assert.equal(calls.length, 2);
+  const expected = sample.items.map(({ post, text }) => ({ post, text }));
+  assert.deepEqual(calls[0], expected);
+  assert.deepEqual(calls[1].posts, expected.slice(0, 2));
+  assert.doesNotMatch(JSON.stringify(calls), /example|reply|thread|42|99/);
+  assert.deepEqual(verdict.points, { hot: 0, slop: 4, sre: 8, adult: 0 });
+  assert.equal(verdict.line, syntheticX.examples[0].caption);
   assert.equal(verdict.examples.length, 2);
 });
-test("X rejects unsupported evidence, ties, copied posts and unsafe model text", () => {
+test("X requires distinct evidence, a clear example and an outright lead", () => {
+  const choose = (...moves) => selectEvidence({ moves }, Array(6));
+  const [a, b, c] = reviewX.moves;
+  for (const moves of [
+    [],
+    [a],
+    [a, c],
+    [a, a],
+    [a, b, move(1, "hot")],
+    [a, b, c, move(4, "slop")],
+    [a, b, move(7, "hot")],
+    [a, b, move(4, "other")],
+    [a, b, move(4, "adult", "unknown")],
+    [move(1, "adult", "suggestive"), move(2, "adult", "suggestive")],
+  ])
+    assert.equal(choose(...moves), null);
+  const mixed = choose(move(6, "sre", "suggestive"), a, b, c, move(4, "slop"));
+  assert.deepEqual(mixed, {
+    id: "sre",
+    posts: [1, 2],
+    points: { sre: 9, slop: 8, adult: 0, hot: 0 },
+  });
+  assert.equal(choose(a, b, move(3, "sre"), move(4, "sre")).points.sre, 10);
+});
+test("X ignores copies and skips the caption when evidence fails", async () => {
+  const items = samplePosts(
+    xPosts(["Made a prototype.", "MADE A PROTOTYPE!", "yes", "no", "later"]),
+    "42",
+  ).items;
+  let calls = 0;
+  const result = await analyzePosts(
+    items,
+    "example",
+    "fake",
+    async (_, opts) => {
+      calls++;
+      const input = JSON.parse(JSON.parse(opts.body).messages[1].content);
+      assert.deepEqual(
+        input.map((p) => p.post),
+        [1, 3, 4, 5],
+      );
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                moves: [move(1, "slop"), move(2, "slop")],
+              }),
+            },
+          },
+        ],
+      });
+    },
+  );
+  assert.equal(result, null);
+  assert.equal(calls, 1);
+});
+test("X rejects unrelated evidence, copied posts and unsafe model text", () => {
   const items = [
     { text: "We only found the bug after we restarted every worker" },
     { text: "Another independent report" },
+    { text: "I made a demo for the team" },
   ];
+  const decision = selectEvidence(reviewX, items);
+  const forged = interpret(
+    { ...syntheticX, scores: { hot: 10 }, id: "hot" },
+    items,
+    "example",
+    decision,
+  );
+  assert.equal(forged.id, "sre");
+  assert.equal(forged.points.hot, 0);
+  const copied = {
+    ...syntheticX.examples[0],
+    caption: "You only found the bug after we restarted every worker.",
+  };
+  const backup = interpret(
+    { ...syntheticX, examples: [copied, syntheticX.examples[1]] },
+    items,
+    "example",
+    decision,
+  );
+  assert.equal(backup.line, syntheticX.examples[1].caption);
+  assert.doesNotMatch(JSON.stringify(backup), /restarted every worker/);
   for (const patch of [
-    { scores: { ...syntheticX.scores, hot: 9 } },
-    { scores: { ...syntheticX.scores, slop: 11 } },
+    { check: "same_event" },
+    { check: "thin" },
+    { check: "mismatch" },
+    { captionPost: 3 },
+
     { examples: [] },
     { examples: [syntheticX.examples[0], syntheticX.examples[0]] },
     {
@@ -424,13 +526,16 @@ test("X rejects unsupported evidence, ties, copied posts and unsafe model text",
         { post: 3, observation: "You made a demo." },
       ],
     },
-    { caption: "You copied @example." },
-    { caption: "You want example to see this." },
+    ...[9, "You copied @example.", "You want example to see this."].map(
+      (caption) => ({
+        examples: syntheticX.examples.map((e) => ({ ...e, caption })),
+      }),
+    ),
     { habit: "We only found the bug after we restarted every worker" },
     { habit: "Read https://example.org" },
   ]) {
     assert.equal(
-      interpret({ ...syntheticX, ...patch }, items, "example"),
+      interpret({ ...syntheticX, ...patch }, items, "example", decision),
       null,
     );
   }
@@ -467,7 +572,7 @@ test("Replies alone never produce a verdict, even when the model fails", async (
   assert.equal(failed.mode, "unavailable");
   assert.equal(failed.id, null);
   const verdict = await run(9, async (items) =>
-    interpret(syntheticX, items, "example"),
+    interpret(syntheticX, items, "example", selectEvidence(reviewX, items)),
   );
   assert.equal(verdict.id, "sre");
   assert.equal(verdict.replies, 9);
