@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { parseHTML } = require("linkedom");
 const vm = require("node:vm");
-require("./build.cjs");
+if (!fs.existsSync("dist/agent-art.json")) require("./build.cjs");
 
 function page(file) {
   const { document, window } = parseHTML(fs.readFileSync(file, "utf8"));

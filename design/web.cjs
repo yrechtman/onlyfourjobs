@@ -55,6 +55,12 @@ function buildWeb(dest, posters, fontFiles, quizPage) {
       url: asset("match-" + m.slug, "png", m.png),
       alt: m.alt,
     };
+  // Both agent functions use this build's exact artwork. Old hashed assets
+  // can coexist on disk, so looking up a filename by prefix is ambiguous.
+  const covers = Object.fromEntries(
+    Object.entries(webPosters).map(([title, { url, caption }]) => [title, { url, caption }]),
+  );
+  fs.writeFileSync(path.join(dest, "agent-art.json"), JSON.stringify({ covers, matches }));
   // A new preview gets a new URL on the next crawl. Keep /og.png for old links.
   const wide = require("./brand.cjs")(dir);
   const preview = asset("only-four-jobs", "png", wide);

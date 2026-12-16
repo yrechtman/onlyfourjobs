@@ -1,7 +1,7 @@
 // The link is the entire state of an agent game. Don't read the visitor's
 // local quiz, social accounts or handles when showing someone else's result.
 const game = require("../prototype/game.js");
-const { deck } = require("./card.cjs");
+const { deck, imagePath } = require("./card.cjs");
 
 const escape = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -156,7 +156,7 @@ function shareBody(r) {
   const max = r.points[r.order[0]];
   const figures = cards.map(({ format, label, alt }, i) =>
     `<figure data-format="${format}" data-label="${escape(label)}" aria-label="${escape(label)}">
-      <a href="${base}${format}.png"><img src="${base}${format}.png" width="1080" height="1350" alt="${escape(alt)}"${i ? ' loading="lazy"' : ''}></a>
+      <a href="${base}${imagePath(format)}"><img src="${base}${imagePath(format)}" width="1080" height="1350" alt="${escape(alt)}"${i ? ' loading="lazy"' : ''}></a>
     </figure>`).join("");
   const scores = r.order.map(id =>
     `<div class="score"><span class="job">${escape(title(id))}</span><span class="track" aria-hidden="true"><i style="width:${100 * Math.max(0, r.points[id]) / max}%;background:${game.roles[id].color}"></i></span><span class="points">${r.points[id]}</span></div>`).join("");
@@ -172,7 +172,7 @@ function shareBody(r) {
       <div class="position" aria-live="polite" aria-atomic="true"><span id="card-title">${escape(cards[0].label)}</span><span id="counter">1 / ${cards.length}</span></div>
       <button type="button" aria-label="Next card">→</button>
     </div>
-    <div class="tools"><a href="${base}card.png" download="only-four-jobs-card.png">Save card ↓</a><button type="button" id="share" hidden>Share card</button></div>
+    <div class="tools"><a href="${base}${imagePath("card")}" download="only-four-jobs-card.png">Save card ↓</a><button type="button" id="share" hidden>Share card</button></div>
     </section>
     <section class="summary">
       <div class="heading"><a href="/">Only Four Jobs</a><span>${escape(r.agentName)}</span></div>

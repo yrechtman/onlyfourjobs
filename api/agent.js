@@ -139,7 +139,7 @@ function share(r) {
   return page({
     title: "My agent says I'm " + (r.id === "adult" ? "an " : r.id === "smooth" ? "" : "a ") + verdict,
     description: r.agentName + " took Only Four Jobs for me. " + (r.tell || r.mix),
-    image: url + "/og.png",
+    image: url + "/" + card.imagePath("og"),
     url,
     brand: false,
     body: shareBody(r),
@@ -161,7 +161,7 @@ module.exports = async function agentPage(req, res) {
     return send(405, "text/plain", "", "no-store");
   }
   // The output depends only on the code, so the CDN can keep it.
-  const forever = "public, max-age=3600, s-maxage=31536000";
+  const imageCache = "public, max-age=0, s-maxage=86400, must-revalidate";
   if (!code) return send(200, "text/html; charset=utf-8", setup(), "public, max-age=300, s-maxage=86400");
   // A link from the pasted prompt: /a/new?monday=b&... Agents sometimes rename
   // "new", so any answers in the query count. Score it, then send it to its code.
@@ -186,7 +186,7 @@ module.exports = async function agentPage(req, res) {
   if (format) {
     if (!Object.hasOwn(card.sizes, format))
       return send(404, "text/plain; charset=utf-8", "No such card.", "no-store");
-    return send(200, "image/png", card.png(r, format), forever);
+    return send(200, "image/png", card.png(r, format), imageCache);
   }
   return send(200, "text/html; charset=utf-8", share(r), "public, max-age=0, s-maxage=3600, must-revalidate");
 };

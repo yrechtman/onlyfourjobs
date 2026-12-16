@@ -32,10 +32,10 @@
   ],
   "functions": {
     "api/agent.js": {
-      "includeFiles": "node_modules/@fontsource/{inter,anton}/files/*-latin-{400,500,800}-normal.woff2"
+      "includeFiles": "{node_modules/@fontsource/{inter,anton}/files/*-latin-{400,500,800}-normal.woff2,dist/agent-art.json,dist/web/assets/*.png}"
     },
     "api/mcp.js": {
-      "includeFiles": "node_modules/@fontsource/{inter,anton}/files/*-latin-{400,500,800}-normal.woff2"
+      "includeFiles": "{node_modules/@fontsource/{inter,anton}/files/*-latin-{400,500,800}-normal.woff2,dist/agent-art.json,dist/web/assets/{adult,sre,slop-cannon,hot-person,smooth}-*.png}"
     }
   }
 }

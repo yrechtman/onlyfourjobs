@@ -1,5 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+if (!require("node:fs").existsSync("dist/agent-art.json")) require("../design/build.cjs");
 const agent = require("./quiz.cjs");
 const game = require("../prototype/game.js");
 const mcp = require("../api/mcp.js");
@@ -261,7 +262,7 @@ test("Share page, card and link preview rebuild from the code alone", async () =
   assert.match(setup.body, /claude mcp add --transport http onlyfourjobs https:\/\/onlyfourjobs.com\/mcp/);
   const share = await get("/api/agent?c=" + code);
   assert.equal(share.status, 200);
-  assert.match(share.body, new RegExp('og:image" content="https://onlyfourjobs.com/a/' + code + '/og.png'));
+  assert.ok(share.body.includes('og:image" content="https://onlyfourjobs.com/a/' + code + '/og.png?art=2"'));
   assert.match(share.body, /My agent says I&#39;m a Slop Cannon/);
   assert.match(share.headers["cache-control"], /s-maxage=3600/);
   assert.deepEqual(pngSize((await get("/api/agent?c=" + code + "&f=card")).body), [1080, 1350]);
@@ -540,8 +541,10 @@ test("All six agent images are addressable from chat and the share page", async 
   assert.ok(cards[4].alt.includes(report.blind));
   const hashes = new Set();
   for (const item of cards) {
-    assert.equal(item.url, share + "/" + item.format + ".png");
-    assert.ok(html.includes('src="' + new URL(item.url).pathname + '"'));
+    const url = new URL(item.url);
+    assert.equal(url.origin + url.pathname, share + "/" + item.format + ".png");
+    assert.equal(url.search, ["card", "match"].includes(item.format) ? "?art=2" : "");
+    assert.ok(html.includes('src="' + url.pathname + url.search + '"'));
     assert.ok(item.alt.includes("Answered by Claude Code."));
     assert.ok(done.content[0].text.includes(item.url));
     const image = await get("&f=" + item.format);
@@ -593,4 +596,47 @@ test("Current and historical agent decks explain exactly the 14 scored rounds", 
     }
   }
   assert.equal(ids.size, 20);
+});
+
+test("Every playable match has the web quiz's portrait and supporting cast", () => {
+  const { existsSync } = require("node:fs");
+  const { peers, slug } = require("../design/match.cjs");
+  const { matches } = require("../dist/agent-art.json");
+  assert.equal(Object.keys(matches).length, game.comps.length);
+  for (const comp of game.comps) {
+    const entry = matches[comp.name];
+    assert.ok(entry.url.startsWith("assets/match-" + slug(comp.name) + "-"));
+    assert.ok(existsSync("dist/web/" + entry.url));
+    for (const person of [comp, ...peers(comp)]) assert.ok(entry.alt.includes(person.name));
+  }
+});
+
+test("Agent cards preserve the web portraits and match tiles beneath the agent credit", () => {
+  const { readFileSync } = require("node:fs");
+  const { createCanvas, Image } = require("@napi-rs/canvas");
+  const card = require("./card.cjs");
+  const { covers, matches } = require("../dist/agent-art.json");
+  function pixels(png, y, height) {
+    const image = new Image();
+    image.src = png;
+    const ctx = createCanvas(1080, height).getContext("2d");
+    ctx.drawImage(image, 0, -y);
+    return Buffer.from(ctx.getImageData(0, 0, 1080, height).data.buffer);
+  }
+  const rnd = rng(11), seen = new Set();
+  for (let i = 0; i < 2000 && seen.size < Object.keys(game.roles).length; i++) {
+    const report = agent.report({ ...randomInput(rnd), tell: "You built a prototype to settle a lunch bet." });
+    if (seen.has(report.id)) continue;
+    seen.add(report.id);
+    const cover = covers[report.title], match = matches[report.comp.name];
+    for (const [format, source, y, height] of [
+      ["card", cover, 447, 566],
+      ["match", match, 114, 1236],
+    ]) {
+      const expected = pixels(readFileSync("dist/web/" + source.url), y, height);
+      const actual = pixels(card.png(report, format), y, height);
+      assert.ok(actual.equals(expected), source.url);
+    }
+  }
+  assert.deepEqual(seen, new Set(Object.keys(game.roles)));
 });

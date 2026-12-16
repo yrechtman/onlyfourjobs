@@ -37,7 +37,7 @@ function base(req) {
 // The personal observation is already on the card. Don't ask for a second one.
 function summary(r, root, cards) {
   const share = root + "/a/" + r.code;
-  const png = share + "/card.png";
+  const png = cards[0].url;
   const roles = { hot: "Hot Person", slop: "Slop Cannon", sre: "SRE", adult: "Adult" };
   // A template up top works better than rules at the end: real runs ignored
   // "under 80 words" and wrote 300-400 explaining every answer.
@@ -88,7 +88,7 @@ function call(name, args, root) {
     const r = agent.report(args);
     const share = root + "/a/" + r.code;
     const cards = card.deck(r).map(({ format, label, alt }) => ({
-      format, label, alt, url: share + "/" + format + ".png",
+      format, label, alt, url: share + "/" + card.imagePath(format),
     }));
     console.log("agent_result", r.id, args.agent);
     return {

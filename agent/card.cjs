@@ -1,6 +1,7 @@
 // Draws agent-mode cards on the server with the quiz's own fonts and renderer.
 const path = require("node:path");
-const { createCanvas, GlobalFonts } = require("@napi-rs/canvas");
+const fs = require("node:fs");
+const { createCanvas, GlobalFonts, Image } = require("@napi-rs/canvas");
 
 globalThis.game = require("../prototype/game.js");
 const { agentPages, cardNames, agentSubtitle, agentWords, cofounderAd, renderAgentCard } =
@@ -16,6 +17,25 @@ GlobalFonts.registerFromPath(
   "Anton",
 );
 
+// Only read the requested PNG, never an entire deck or a remote URL.
+// Filenames come from the private build manifest, never from query data.
+const artwork = require("../dist/agent-art.json");
+function imageFor(report, format) {
+  const entry = format === "match" ? artwork.matches[report.comp.name]
+    : format === "card" || format === "og" ? artwork.covers[report.title] : null;
+  if (!entry) return null;
+  const image = new Image();
+  image.src = fs.readFileSync(path.join(__dirname, "../dist/web", entry.url));
+  return image;
+}
+
+// Keep existing unversioned URLs working. New deck and chat links bypass
+// cached versions of the old text-only covers, match cards and previews.
+function imagePath(format) {
+  const changed = format === "card" || format === "match" || format === "og";
+  return format + ".png" + (changed ? "?art=2" : "");
+}
+
 const sizes = Object.fromEntries(Object.keys(agentPages).map((format) => [format, [1080, 1350]]));
 sizes.og = [1200, 630];
 
@@ -29,13 +49,13 @@ function deck(r) {
     .map((id) => roles[id].title + " " + r.points[id] + " points").join(", ");
   const cover = r.tell
     ? "What gave me away. " + r.tell
-    : r.receipts.join(". ") + ". Blind spot: " + r.blind;
+    : artwork.covers[title].caption;
   const alt = {
-    card: title + ". " + agentSubtitle(r) + ". " + r.mix + " " + cover,
+    card: title + ". " + agentSubtitle(r) + ". " + cover,
     read: title + ". " + (r.evidence?.pick.headline || r.core) + " " +
       (r.evidence?.lines || r.receipts).join(" ") + " " + r.pairing,
     split: r.subtype + ". " + points + ". " + r.mix,
-    match: title + ". Your match: " + r.comp.name + ", " + r.comp.from + ". " + r.comp.why,
+    match: artwork.matches[r.comp.name].alt,
     blind: title + ". " + r.blind + (r.experiment ? " " + r.experiment : ""),
     cofounder: "Cofounder wanted. " + target + ". Me: " + title + ". " + offer + " You: " + ask + " DM me.",
   };
@@ -47,7 +67,7 @@ function deck(r) {
 function png(report, format = "card") {
   if (!Object.hasOwn(sizes, format)) throw new RangeError("Unknown card format");
   const canvas = createCanvas(...sizes[format]);
-  renderAgentCard(canvas, report, format);
+  renderAgentCard(canvas, report, format, imageFor(report, format));
   return canvas.encodeSync("png");
 }
-module.exports = { png, sizes, deck };
+module.exports = { png, sizes, deck, imagePath };

@@ -44,6 +44,8 @@ There are three ways in, simplest first:
 
 The server draws cards using `prototype/results.js`, `@napi-rs/canvas` and the quiz's fonts. The read uses two moments from the same scoring replay. The split plots the four raw scores. Smooth names the actual spread and explains the rule below the scores. There is no timing card or automatic access to the visitor's profiles. The links carry all the state needed to regenerate the images.
 
+The cover, inline MCP image and wide link preview use the same job artwork as the web quiz. Card four uses its matching portrait, star plot and up to three supporting portraits. Run `npm run build` before serving the functions locally. It writes `dist/agent-art.json` with the exact hashed artwork paths for that build. The functions read only the requested PNG. Current links add `?art=2` to the three updated formats to refresh cached images. Original URLs still work.
+
 ## Original v1 testing with real clients
 
 - **Claude Code** (headless, against the preview and a local server, eight runs): it found the tools, took the quiz, sent valid answers on the first try every time, and returned the share link. 4 to 5 turns, $0.14 to $0.27 a run. In a repo it reads `git log` before answering; with no repo it reads you from your installed skills.
