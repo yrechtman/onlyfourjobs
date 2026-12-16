@@ -1,5 +1,6 @@
 const { createHmac } = require("node:crypto");
 const { ipAddress } = require("@vercel/functions");
+const { getVercelOidcTokenSync } = require("@vercel/functions/oidc");
 const { sample, analyze } = require("../stats/github-model.cjs");
 const database = require("../stats/database.cjs");
 module.exports = async function github(req, res) {
@@ -31,16 +32,20 @@ module.exports = async function github(req, res) {
     return end(400);
   }
   if (!input) return end(400);
-  const token = process.env.VERCEL_OIDC_TOKEN;
-  if (
-    !token ||
-    !process.env.DATABASE_URL ||
-    process.env.VERCEL_ENV !== "production"
-  )
+  if (!process.env.DATABASE_URL || process.env.VERCEL_ENV !== "production")
     return end(503);
+  let stage = "identity";
   try {
-    const ip = ipAddress(new Headers(req.headers));
-    if (!ip) return end(503);
+    // Vercel supplies the per-request identity in function context at runtime.
+    const token = getVercelOidcTokenSync();
+    const ip =
+      ipAddress(new Headers(req.headers)) ||
+      req.headers["x-vercel-forwarded-for"]?.split(",")[0];
+    if (!ip) {
+      console.warn("github_network_missing");
+      return end(503);
+    }
+    stage = "quota";
     const bucket = createHmac("sha256", process.env.DATABASE_URL)
       .update(Math.floor(Date.now() / 600000) + ":" + ip)
       .digest("hex")
@@ -50,12 +55,15 @@ module.exports = async function github(req, res) {
       [bucket],
     );
     if (!rows[0]?.allowed) return end(429);
+    stage = "model";
     const read = await analyze(input, token);
     if (!read) return end(204);
     return end(200, read);
   } catch (e) {
     console.warn(
-      /^gateway_\d{3}$/.test(e.message) ? e.message : "github_read_unavailable",
+      /^gateway_\d{3}$/.test(e.message)
+        ? e.message
+        : "github_" + stage + "_unavailable",
     );
     return end(503);
   }
