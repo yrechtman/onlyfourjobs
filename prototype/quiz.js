@@ -690,14 +690,12 @@
         dialog,
         "p",
         "summary",
-        total +
-          " public posts · " +
-          replies +
-          " replies to others · " +
-          threads +
-          " replies to yourself · " +
-          quotes +
-          " quote posts",
+        [
+          `${total} public ${xPost(total)}`,
+          `${replies} ${xReply(replies)} to others`,
+          `${threads} ${xReply(threads)} to yourself`,
+          `${quotes} quote ${xPost(quotes)}`,
+        ].join(" · "),
       );
       for (const [key, clue] of Object.entries(xClues)) {
         const row = add(dialog, "div", "decision");

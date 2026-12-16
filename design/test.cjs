@@ -1302,6 +1302,10 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   assert.match($(".actions a").download, /-x\.png$/);
   $("#why").click();
   assert.match($(".breakdown").textContent, /The X read/);
+  assert.equal(
+    $(".breakdown .summary").textContent,
+    "8 public posts · 1 reply to others · 1 reply to yourself · 0 quote posts",
+  );
   $(".review-head button").click();
   $("#github-results .github-link").click();
   $("#gh-user").value = "octocat";

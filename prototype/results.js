@@ -11,6 +11,8 @@ const cardNames = [
 ];
 const githubPage = cardNames.indexOf("The receipts");
 const xPage = cardNames.indexOf("The timeline");
+const xPost = (count) => (count === 1 ? "post" : "posts");
+const xReply = (count) => (count === 1 ? "reply" : "replies");
 const xClues = {
   hot: "Replies to others, introductions and invitations.",
   slop: "Demos, launches and things you built.",
@@ -119,15 +121,15 @@ function renderCard(report, posters, index, bonus) {
     block(label.toUpperCase(), 215, 265, 148, true);
     rect(48, 515, 984, 3);
     const rows = [
-      [total, "PUBLIC POSTS"],
-      [replies, "REPLIES TO OTHERS"],
-      [threads, "SELF-REPLIES"],
-      [quotes, "QUOTE POSTS"],
+      [total, "public " + xPost(total)],
+      [replies, xReply(replies) + " to others"],
+      [threads, "self-" + xReply(threads)],
+      [quotes, "quote " + xPost(quotes)],
     ];
     rows.forEach(([count, name], i) => {
       const y = 640 + 134 * i;
       text(String(count), 48, y, 110, "400 Anton", "#52e3ff", 165);
-      text(name, 240, y, 68, "400 Anton", ink, 780);
+      text(name.toUpperCase(), 240, y, 68, "400 Anton", ink, 780);
     });
     block(
       total < 5
@@ -141,7 +143,7 @@ function renderCard(report, posters, index, bonus) {
       "X. " +
         label +
         ". " +
-        rows.map(([n, name]) => name.toLowerCase() + " " + n).join(". ") +
+        rows.map(([n, name]) => n + " " + name).join(". ") +
         ".",
     );
   }
