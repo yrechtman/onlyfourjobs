@@ -688,12 +688,23 @@
           `${quotes} quote ${xPost(quotes)}`,
         ].join(" · "),
       );
-      if (id) {
+      if (id || xReceipt.reason === "mixed" || xReceipt.reason === "single") {
         for (const example of xReceipt.examples) {
           const row = add(dialog, "div", "decision");
-          add(row, "small", "", "POST " + example.post + " OF " + total);
+          add(
+            row,
+            "small",
+            "",
+            (example.role ? roles[example.role].title + " · " : "") +
+              "POST " +
+              example.post +
+              " OF " +
+              total,
+          );
           add(row, "p", "", example.observation);
         }
+      }
+      if (id) {
         const scores = add(dialog, "div", "scores");
         for (const key of ids) {
           const score = add(scores, "div", "score");
@@ -713,11 +724,7 @@
         "guide",
         id
           ? "AI looks for the same move in two different posts. A third can boost the score. Replies count the same as original posts. Newest first."
-          : xReceipt.mode === "unavailable"
-            ? "The AI read was unavailable. Counts alone don’t decide your job."
-            : total < 5
-              ? "We need five public posts to compare."
-              : "The AI couldn’t find a clear pattern across two different posts.",
+          : xExplanation(xReceipt),
       );
       dialog.onclose = () => dialog.remove();
       dialog.showModal();

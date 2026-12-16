@@ -443,7 +443,7 @@ test("X requires distinct evidence, a clear example and an outright lead", () =>
     [a, b, move(4, "adult", "unknown")],
     [move(1, "adult", "suggestive"), move(2, "adult", "suggestive")],
   ])
-    assert.equal(choose(...moves), null);
+    assert.ok(!choose(...moves)?.id);
   const mixed = choose(move(6, "sre", "suggestive"), a, b, c, move(4, "slop"));
   assert.deepEqual(mixed, {
     id: "sre",
@@ -451,6 +451,101 @@ test("X requires distinct evidence, a clear example and an outright lead", () =>
     points: { sre: 9, slop: 8, adult: 0, hot: 0 },
   });
   assert.equal(choose(a, b, move(3, "sre"), move(4, "sre")).points.sre, 10);
+});
+test("X keeps two conflicting clues separate and never promotes one into a verdict", async () => {
+  const items = samplePosts(
+    xPosts([
+      "I made a prototype.",
+      "We dropped Friday to keep the team rested.",
+      "yes",
+      "no",
+      "later",
+    ]),
+    "42",
+  ).items;
+  const examples = [
+    { post: 1, observation: "You built a first version." },
+    { post: 2, observation: "You made room for a break." },
+  ];
+  async function read(evidence) {
+    let calls = 0;
+    return analyzePosts(items, "example", "fake", async (_, opts) => {
+      const body = JSON.parse(opts.body);
+      const reply =
+        calls++ === 0
+          ? { moves: [move(1, "slop"), move(2, "adult")] }
+          : { examples: evidence };
+      if (calls === 2)
+        assert.deepEqual(
+          JSON.parse(body.messages[1].content).map((p) => p.post),
+          [1, 2],
+        );
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify(reply) } }],
+      });
+    });
+  }
+  const split = await read(examples);
+  assert.deepEqual(split, {
+    id: null,
+    reason: "mixed",
+    examples: [
+      { role: "slop", ...examples[0] },
+      { role: "adult", ...examples[1] },
+    ],
+  });
+  assert.equal((await read(examples.slice(0, 1))).reason, "single");
+  assert.equal((await read([])).reason, "thin");
+  for (const bad of [
+    { post: 1, observation: "You copied @example." },
+    { ...examples[1], post: 3 },
+    examples[0],
+  ]) {
+    assert.deepEqual(await read([examples[0], bad]), {
+      id: null,
+      reason: "copy",
+    });
+  }
+});
+test("X allows one copy rewrite with the same evidence and deadline, never a new verdict", async () => {
+  const items = samplePosts(
+    xPosts([
+      "We fixed the test.",
+      "The lock expired early.",
+      "let's do a demo",
+      "yes",
+      "later",
+    ]),
+    "42",
+  ).items;
+  const invalid = { ...syntheticX, habit: "Read @example" };
+  async function run(first, last) {
+    const calls = [];
+    const result = await analyzePosts(
+      items,
+      "example",
+      "fake",
+      async (_, opts) => {
+        const reply = [reviewX, first, last][calls.length];
+        calls.push({
+          signal: opts.signal,
+          input: JSON.parse(opts.body).messages[1].content,
+        });
+        return Response.json({
+          choices: [{ message: { content: JSON.stringify(reply) } }],
+        });
+      },
+    );
+    if (last) {
+      assert.equal(calls.length, 3);
+      assert.equal(calls[1].input, calls[2].input);
+      assert.equal(calls[0].signal, calls[2].signal);
+    } else assert.equal(calls.length, 2);
+    return result;
+  }
+  assert.equal((await run(invalid, syntheticX)).id, "sre");
+  assert.equal((await run(invalid, invalid)).reason, "copy");
+  assert.equal((await run({ ...syntheticX, check: "thin" })).reason, "thin");
 });
 test("X ignores copies and skips the caption when evidence fails", async () => {
   const items = samplePosts(

@@ -329,12 +329,25 @@ async function main() {
         const read = await analyzePosts(items, "fictional_test", token);
         const id = read?.id ?? null;
         const refs =
-          read?.examples.map((e) => rows[e.post - 1]?.original) ?? [];
+          read?.examples?.map((e) => rows[e.post - 1]?.original) ?? [];
         const ok = id === target;
+        const partialRoles = read?.examples
+          ?.map((e) => e.role)
+          .sort()
+          .join(",");
         const grounded =
           ok &&
-          (!target ||
-            (refs.length === 2 && refs.every((n) => support.includes(n))));
+          (target
+            ? refs.length === 2 && refs.every((n) => support.includes(n))
+            : name.startsWith("mixed /")
+              ? read?.reason === "mixed" && partialRoles === "adult,slop"
+              : ["one signal repeated", "same event retold"].includes(name)
+                ? read?.reason === "single" &&
+                  partialRoles === "slop" &&
+                  (name === "one signal repeated" ? [1, 2] : [1, 3]).includes(
+                    refs[0],
+                  )
+                : read?.reason === "thin" && !refs.length);
         matches += Number(ok);
         supported += Number(grounded);
         console.log(
@@ -344,6 +357,7 @@ async function main() {
             target,
             id,
             refs,
+            reason: read?.reason,
             grounded,
             caption: read?.line,
             ms: Date.now() - start,

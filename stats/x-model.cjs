@@ -85,24 +85,22 @@ function selectEvidence(review, items) {
     points[id] === points[runner] ||
     groups[id].length < 2 ||
     groups[id][0].weight < 4
-  )
-    return null;
+  ) {
+    // Show each leading style with a clear example. Do not break ties by
+    // role order or present one observation as a personality result.
+    const leads = roles.filter(
+      (k) => points[k] === points[id] && groups[k][0]?.weight === 4,
+    );
+    const signals = leads
+      .map((role) => ({ role, post: groups[role][0].post }))
+      .sort((a, b) => a.post - b.post);
+    return { id: null, signals };
+  }
   return { id, points, posts: groups[id].slice(0, 2).map((m) => m.post) };
 }
 
-function interpret(output, items, handle, selection) {
-  const { habit, examples } = output || {};
-  if (
-    output?.check !== "supported" ||
-    !selection ||
-    !selection.posts.includes(output.captionPost) ||
-    !Array.isArray(examples) ||
-    examples.length !== 2
-  )
-    return null;
-  const numbers = new Set(),
-    observations = new Set();
-  const clean = (s, max) => {
+function safeCopy(items, handle) {
+  return (s, max) => {
     if (
       typeof s !== "string" ||
       s.trim().length < 5 ||
@@ -127,6 +125,21 @@ function interpret(output, items, handle, selection) {
       );
     });
   };
+}
+
+function interpret(output, items, handle, selection) {
+  const { habit, examples } = output || {};
+  if (
+    output?.check !== "supported" ||
+    !selection ||
+    !selection.posts.includes(output.captionPost) ||
+    !Array.isArray(examples) ||
+    examples.length !== 2
+  )
+    return null;
+  const numbers = new Set(),
+    observations = new Set();
+  const clean = safeCopy(items, handle);
   if (!clean(habit, 70)) return null;
   for (const e of examples) {
     if (
@@ -164,6 +177,15 @@ function interpret(output, items, handle, selection) {
     })),
   };
 }
+const partialPrompt = `${guardrails}
+There is no overall verdict. Check each post against its own proposed contribution. Check authorship first. If the post only reports what someone else did, omit it. Never transfer a third party's actions to the author. Only include a post if the author personally makes that specific move and you can tell what it is without inventing context. Skip bare reactions, ambiguous fragments and repeated accounts of one event. For each accepted post, return its original number and one short second-person paraphrase, 14 words max. Include a concrete detail. Keep suggestions as suggestions. Use fresh wording. No punchlines, conclusions about the person or job names. Return an empty list if none qualify.`;
+const partialSchema = object({
+  examples: {
+    type: "array",
+    items: object({ post: integer, observation: text }),
+  },
+});
+const noResult = (reason) => ({ id: null, reason });
 async function analyzePosts(items, handle, token, request = fetch) {
   if (!token || items.length < 5) return null;
   const seen = new Set();
@@ -179,7 +201,7 @@ async function analyzePosts(items, handle, token, request = fetch) {
       seen.add(key);
       return true;
     });
-  if (posts.length < 2) return null;
+  if (posts.length < 2) return noResult("thin");
   const signal = AbortSignal.timeout(14500);
   async function infer(name, system, schema, input, temperature) {
     const response = await request(
@@ -219,16 +241,60 @@ async function analyzePosts(items, handle, token, request = fetch) {
     review.moves.some((m) => !posts.some((p) => p.post === m.post))
   )
     return null;
-  const card = await infer(
+  if (!selection.id) {
+    if (!selection.signals.length) return noResult("thin");
+    const input = selection.signals.map(({ role, post }) => ({
+      post,
+      text: items[post - 1].text,
+      contribution: definitions[role],
+    }));
+    const result = await infer(
+      "partial",
+      partialPrompt,
+      partialSchema,
+      input,
+      0,
+    );
+    if (!Array.isArray(result?.examples)) return noResult("copy");
+    const clean = safeCopy(items, handle);
+    const examples = [];
+    for (const { post, observation } of result.examples) {
+      const signal = selection.signals.find((s) => s.post === post);
+      if (
+        !signal ||
+        !clean(observation, 125) ||
+        examples.some(
+          (e) => e.post === post || e.observation === observation.trim(),
+        )
+      )
+        return noResult("copy");
+      examples.push({ ...signal, observation: observation.trim() });
+    }
+    if (!examples.length) return noResult("thin");
+    return {
+      id: null,
+      reason: examples.length > 1 ? "mixed" : "single",
+      examples,
+    };
+  }
+  const input = {
+    habitDefinition: definitions[selection.id],
+    posts: posts.filter((p) => selection.posts.includes(p.post)),
+  };
+  const card = await infer("card", writeCard, cardSchema, input, 0.15);
+  if (card?.check !== "supported") return noResult("thin");
+  const read = interpret(card, items, handle, selection);
+  if (read) return read;
+  // Rewrite only supported evidence that failed copy validation. Same
+  // references, deadline and privacy checks. Never retry a negative verdict.
+  const rewrite = await infer(
     "card",
-    writeCard,
+    writeCard +
+      "\nRewrite compactly in new language. Use different sentence structures from the source. Under 12 words per observation and under 9 per caption. Keep the same meaning.",
     cardSchema,
-    {
-      habitDefinition: definitions[selection.id],
-      posts: posts.filter((p) => selection.posts.includes(p.post)),
-    },
-    0.15,
+    input,
+    0.2,
   );
-  return interpret(card, items, handle, selection);
+  return interpret(rewrite, items, handle, selection) ?? noResult("copy");
 }
 module.exports = { analyzePosts, interpret, selectEvidence };

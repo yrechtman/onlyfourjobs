@@ -1342,6 +1342,26 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   reply(Response.json({ ...result, id: null }));
   await third;
   assert.match($(".card").alt, /Too close to call/);
+  for (const reason of ["mixed", "single", "thin", "copy"]) {
+    $(".x-link").click();
+    $("#x-user").value = "@example";
+    const pending = submit();
+    const examples = [
+      { role: "slop", post: 1, observation: "You tried a quick sketch." },
+      { role: "adult", post: 2, observation: "You protected the weekend." },
+    ].slice(0, reason === "mixed" ? 2 : reason === "single" ? 1 : 0);
+    reply(Response.json({ total: 8, replies: 2, threads: 0, quotes: 0, id: null, mode: "unclear", reason, examples }));
+    await pending;
+    const alt = $(".card").alt;
+    if (reason === "mixed") assert.match(alt, /Split decision.+Slop Cannon.+Adult/);
+    if (reason === "single") assert.match(alt, /One clue.+Slop Cannon/);
+    if (reason === "thin") assert.match(alt, /No clear pattern/);
+    if (reason === "copy") assert.match(alt, /Counts only/);
+    $("#why").click();
+    assert.equal($$(".breakdown .decision").length, examples.length);
+    assert.equal($$(".breakdown .score").length, 0);
+    $(".review-head button").click();
+  }
   $("#note button").click();
   for (let i = 0; i < 20; i++) click(0);
   tick(25000);
