@@ -1,4 +1,4 @@
-// Choice keys identify the main instinct. The calendar inverts that choice.
+// Choice keys name the main instinct. Weights hide it: most replies count toward two jobs.
 const game = (() => {
   const roles = {
     hot: {
@@ -28,8 +28,16 @@ const game = (() => {
   };
   const ids = Object.keys(roles);
   roles.smooth = { title: "Smooth", color: "#deddd5", ink: "#171715" };
-  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-  const day = (i) => days[Math.floor(i / 3)];
+  // Monday to Friday. Friday holds the final call and the launch itself.
+  const schedule = "MMMTTTWWWHHHFF";
+  const names = {
+    M: "Monday",
+    T: "Tuesday",
+    W: "Wednesday",
+    H: "Thursday",
+    F: "Friday",
+  };
+  const day = (i) => names[schedule[Math.min(i, schedule.length - 1)]];
   function options(kind, prompt, items) {
     const choices = {};
     for (const [id, [text, weights = { [id]: 3 }, from]] of Object.entries(
@@ -44,6 +52,7 @@ const game = (() => {
     messages,
   });
   const confess = (role, prompt) => ({ kind: "confess", role, prompt });
+  // Tuesday: two replies per crisis. Each one counts toward two jobs.
   const followup = {
     slop: chat(
       "The Wednesday build",
@@ -53,13 +62,11 @@ const game = (() => {
         ["Max", "people are signing up. there’s no logout button"],
       ],
       {
-        slop: ["logout in 20 min. keep going"],
+        slop: ["logout in 20 min. keep going", { slop: 2, hot: 1 }],
         sre: [
           "freeze signups. it’s held together with tape",
           { sre: 2, adult: 1 },
         ],
-        adult: ["who decided wednesday was real?"],
-        hot: ["i’ll dm the first 50. founding members", { hot: 2, slop: 1 }],
       },
     ),
     hot: chat(
@@ -70,10 +77,8 @@ const game = (() => {
         ["Jo", "a reporter wants a demo in 15 min"],
       ],
       {
-        adult: ["what’s on the record?"],
-        sre: ["let me try it on a fresh account"],
-        slop: ["put her through. i’ll wing the demo", { slop: 3, hot: 1 }],
-        hot: ["i know her. she came to our last dinner", { hot: 3, adult: 1 }],
+        hot: ["i know her. she came to our last dinner", { hot: 2, slop: 1 }],
+        adult: ["what’s on the record?", { adult: 2, sre: 1 }],
       },
     ),
     sre: chat(
@@ -84,10 +89,8 @@ const game = (() => {
         ["Max", "so… thursday?"],
       ],
       {
-        sre: ["give me tonight. i’ll fix it for good"],
-        slop: ["skip signup. google form for now", { slop: 3, sre: 1 }],
-        adult: ["friday. like we said"],
-        hot: ["call it a private beta. sounds exclusive", { hot: 2, adult: 1 }],
+        sre: ["give me tonight. i’ll fix it for good", { sre: 2, adult: 1 }],
+        slop: ["skip signup. google form for now", { slop: 2, hot: 1 }],
       },
     ),
     adult: chat(
@@ -98,10 +101,8 @@ const game = (() => {
         ["Jo", "someone got a screenshot. they think we got hacked"],
       ],
       {
-        slop: ["put a countdown on the site", { slop: 3, hot: 1 }],
-        hot: ["i’ll dm the guy who posted it"],
-        sre: ["let me check the login history"],
-        adult: ["post what happened. own it", { adult: 3, hot: 1 }],
+        hot: ["i’ll dm the guy who posted it", { hot: 2, slop: 1 }],
+        sre: ["let me check the login history first", { sre: 2, adult: 1 }],
       },
     ),
   };
@@ -112,10 +113,8 @@ const game = (() => {
     adult: "that screenshot got us a lead",
   };
   const deal = chat("The $100k feature", "3:42 PM", [], {
-    adult: ["what does it cost us in a year?", { adult: 3, sre: 1 }],
-    slop: ["i can get a prototype in their hands tonight"],
-    sre: ["only if every customer gets it", { sre: 3, adult: 1 }],
-    hot: ["get me ten minutes with their team"],
+    adult: ["what does it cost us in a year?", { adult: 2, sre: 1 }],
+    slop: ["prototype in their hands tonight", { slop: 2, hot: 1 }],
   });
   const deals = Object.fromEntries(
     ids.map((id) => [
@@ -129,6 +128,27 @@ const game = (() => {
       },
     ]),
   );
+  // Six gut calls, about two seconds each. Every pair of jobs meets once.
+  const speed = {
+    kind: "speed",
+    prompt: "Speed round. Don’t think.",
+    seconds: 2.4,
+    pairs: [
+      { slop: "Demo", adult: "Doc" },
+      { hot: "Dinner", sre: "Dashboard" },
+      { slop: "Workaround", sre: "Root cause" },
+      { hot: "Yes, and", adult: "No, but" },
+      { slop: "Build it", hot: "Pitch it" },
+      { sre: "Runbook", adult: "Gut call" },
+    ],
+  };
+  // The laptop pits your second and third strongest jobs, so it settles the blend.
+  const laptops = {
+    sre: "Datadog’s been green for 11 days. You don’t trust it.",
+    hot: "Calendar, LinkedIn and a group chat called “launch party 🔥”",
+    slop: "Cursor, three terminals and localhost:3000 saying “test test test”",
+    adult: "A doc with 40 comments. 38 are yours.",
+  };
   const questions = [
     chat(
       "Max’s tweet",
@@ -145,24 +165,19 @@ const game = (() => {
       },
     ),
     confess("hot", "I’ve picked my outfit based on who’s in the meeting."),
-    options("inbox", "Who gets the first reply?", {
-      adult: [
-        "got 5 min? i think i’m doing this wrong",
-        { adult: 3, hot: 1 },
-        "Priya · new hire",
+    {
+      ...options("react", "React to Max", {
+        hot: ["🔥", { hot: 2, slop: 1 }],
+        slop: ["🫡", { slop: 2, sre: 1 }],
+        sre: ["👀", { sre: 2, hot: 1 }],
+        adult: ["🤔", { adult: 2, sre: 1 }],
+      }),
+      time: "4:20 PM",
+      messages: [
+        ["Max", "WE’RE ON THE FRONT PAGE OF HACKER NEWS"],
+        ["Jo", "top comment: “this is just a spreadsheet”"],
       ],
-      slop: [
-        "can we demo the thing they asked for. by tmrw",
-        { slop: 3 },
-        "Sam · sales",
-      ],
-      sre: ["prod-db disk at 91%", { sre: 3 }, "pagerbot"],
-      hot: [
-        "our top candidate wants to talk to someone who isn’t the founder",
-        { hot: 3 },
-        "Recruiting",
-      ],
-    }),
+    },
     { branches: followup },
     options("calendar", "Your calendar’s full.", {
       hot: [
@@ -175,20 +190,10 @@ const game = (() => {
       adult: ["Priya’s 1:1. She has “a few thoughts”", { adult: -2 }, "4 PM"],
     }),
     confess("sre", "I’ve spent a whole day automating a five-minute task."),
-    options("either", "What drives you crazier?", {
-      slop: ["We talked for a month and built nothing."],
-      adult: ["We built for a month and nobody asked why."],
-    }),
     { branches: deals },
+    speed,
     confess("slop", "I’ve built a demo to win an argument."),
-    options("screen", "Your laptop right now. Closest match?", {
-      sre: ["Datadog’s been green for 11 days. You don’t trust it."],
-      hot: ["Calendar, LinkedIn and a group chat called “launch party 🔥”"],
-      slop: [
-        "Cursor, three terminals and localhost:3000 saying “test test test”",
-      ],
-      adult: ["A doc with 40 comments. 38 are yours.", { adult: 2, sre: 1 }],
-    }),
+    { kind: "screen" },
     options("review", "Your manager’s one note this quarter?", {
       hot: ["Everyone loves you. Where’s the doc?"],
       adult: ["You’re allowed to say yes."],
@@ -196,6 +201,8 @@ const game = (() => {
       slop: ["Finish things before starting new things."],
     }),
     confess("adult", "I’ve killed a project I fought to start."),
+    { kind: "final" },
+    { kind: "chaos" },
   ];
   const final = (prompt, items) => options("final", prompt, items);
   const finals = [
@@ -224,75 +231,258 @@ const game = (() => {
       adult: ["The budget meeting with no numbers."],
     }),
   ];
-  const total = questions.length + 1;
-  function round(i, answers) {
+  // Launch chaos: notifications arrive in rounds of four, one per job, in a fixed order.
+  const pings = {
+    hot: [
+      ["Mentions", "@dana: wait is this live??"],
+      ["Mentions", "@vc_guy: who’s the founder? let’s talk"],
+      ["Recruiting", "three candidates applied in the last hour"],
+      ["Mentions", "@sarah: my whole team wants in"],
+      ["Priya", "can i post about this on linkedin?"],
+    ],
+    slop: [
+      ["Sam", "can we add dark mode real quick"],
+      ["Sam", "customer wants CSV export. today?"],
+      ["Max", "what if the logo spun"],
+      ["Jo", "can you add a waitlist counter"],
+      ["Sam", "demo in 1 hr. can it do SSO"],
+    ],
+    sre: [
+      ["pagerbot", "502s on /signup"],
+      ["pagerbot", "p95 latency 4.2s"],
+      ["pagerbot", "prod-db disk at 97%"],
+      ["pagerbot", "queue backed up: 12k jobs"],
+      ["pagerbot", "cert expires in 2 days"],
+    ],
+    adult: [
+      ["Legal", "did anyone check the terms page?"],
+      ["Finance", "who approved $4k in ads?"],
+      ["Priya", "should we be promising that?"],
+      ["Jo", "are we announcing pricing or not"],
+      ["Legal", "is that a real customer logo?"],
+    ],
+  };
+  const rounds = [
+    ["sre", "hot", "slop", "adult"],
+    ["slop", "adult", "sre", "hot"],
+    ["hot", "sre", "adult", "slop"],
+    ["adult", "slop", "hot", "sre"],
+    ["sre", "hot", "adult", "slop"],
+  ];
+  // One ping per Tuesday outcome, so the launch remembers your week.
+  const echoes = {
+    slop: {
+      slop: ["sre", "pagerbot", "logout endpoint: 500"],
+      sre: ["hot", "Mentions", "@jen: when do signups reopen??"],
+    },
+    hot: {
+      hot: ["hot", "Mentions", "@reporter: piece goes live at 6. one more quote?"],
+      adult: ["adult", "Legal", "she wants to quote the off-record part"],
+    },
+    sre: {
+      sre: ["sre", "pagerbot", "signup error rate back to 0.1%"],
+      slop: ["slop", "Sam", "the google form hit 10,000 rows"],
+    },
+    adult: {
+      hot: ["hot", "Mentions", "@screenshot_guy: ok this is actually cool"],
+      sre: ["sre", "pagerbot", "new login: JetBlue Wi-Fi (Max)"],
+    },
+  };
+  function feed(answers) {
+    const items = [];
+    rounds.forEach((order, r) =>
+      order.forEach((role) => {
+        const [from, text] = pings[role][r];
+        items.push({ role, from, text });
+      }),
+    );
+    const echo = echoes[answers[0]]?.[answers[3]];
+    if (echo) {
+      const [role, from, text] = echo;
+      items.splice(1, 0, { role, from, text });
+    }
+    return items;
+  }
+  const chaos = {
+    kind: "chaos",
+    prompt: "We’re live. Handle what you can.",
+    seconds: 15,
+    every: 0.7,
+  };
+  const total = questions.length;
+  // Resolve round i from the standings so far. The laptop and the final adapt.
+  function resolve(i, answers, order) {
     const q = questions[i];
-    return q?.branches ? q.branches[answers[0]] : q;
+    if (!q) return null;
+    if (q.branches) return q.branches[answers[0]];
+    if (q.kind === "screen") {
+      const [, second, third] = order;
+      return options("screen", "Your laptop right now. Closest match?", {
+        [second]: [laptops[second]],
+        [third]: [laptops[third]],
+      });
+    }
+    if (q.kind === "final")
+      return finals.find((f) => f.choices[order[0]] && f.choices[order[1]]);
+    if (q.kind === "chaos") return { ...chaos, feed: feed(answers) };
+    return q;
   }
-  function credits(answers, i) {
-    const answer = answers[i];
-    if (i === total - 1) return [[answer, 3]];
-    const q = round(i, answers);
-    return q.kind === "confess"
-      ? [[q.role, answer ? 2 : -1]]
-      : Object.entries(q.choices[answer].weights);
+  function tally(entries) {
+    const sum = {};
+    for (const [k, n] of entries) sum[k] = (sum[k] || 0) + n;
+    return Object.entries(sum).filter(([, n]) => n);
   }
-  function standings(answers) {
-    const points = { hot: 0, slop: 0, sre: 0, adult: 0 },
-      latest = { ...points };
-    answers.forEach((answer, i) => {
-      for (const [key, n] of credits(answers, i)) points[key] += n;
-      // A cancellation is evidence against that role. It can't win a tie.
-      if (typeof answer === "string" && round(i, answers)?.kind !== "calendar")
-        latest[answer] = i + 1;
-    });
-    const order = ids
+  function score(q, answer) {
+    if (q.kind === "confess") return [[q.role, answer ? 2 : -1]];
+    if (q.kind === "final") return [[answer, 3]];
+    if (q.kind === "speed")
+      return tally(answer.filter(Boolean).map((id) => [id, 1]));
+    if (q.kind === "chaos")
+      return tally(
+        ids.map((id) => [
+          id,
+          Math.min(answer.handled[id] || 0, 3) + (answer.first === id ? 1 : 0),
+        ]),
+      );
+    return Object.entries(q.choices[answer].weights);
+  }
+  const rank = (points, latest) =>
+    ids
       .slice()
       .sort((a, b) => points[b] - points[a] || latest[b] - latest[a]);
-    return { order, points };
+  // One pass through the week. Each round sees only the answers before it.
+  function replay(answers) {
+    const points = { hot: 0, slop: 0, sre: 0, adult: 0 },
+      latest = { ...points },
+      rounds = [];
+    answers.forEach((answer, i) => {
+      const q = resolve(i, answers, rank(points, latest));
+      rounds.push(q);
+      for (const [key, n] of score(q, answer)) points[key] += n;
+      // Only a deliberate positive pick breaks ties. Canceled meetings never do.
+      if (typeof answer === "string" && q.kind !== "calendar")
+        latest[answer] = i + 1;
+      if (q.kind === "chaos" && answer.first) latest[answer.first] = i + 1;
+    });
+    return { points, latest, rounds };
   }
   function current(answers) {
-    if (answers.length === total - 1) {
-      const [a, b] = standings(answers).order;
-      return finals.find((q) => q.choices[a] && q.choices[b]);
-    }
-    return round(answers.length, answers);
+    const { points, latest } = replay(answers);
+    return resolve(answers.length, answers, rank(points, latest));
+  }
+  function credits(answers, i) {
+    return score(replay(answers.slice(0, i + 1)).rounds[i], answers[i]);
+  }
+  // How you play counts a little. Nothing on screen says it is being measured.
+  function habits(answers, signals = {}) {
+    const out = [];
+    const times = (signals.ms || []).filter((n) => n > 0).sort((a, b) => a - b);
+    const median = times.length ? times[Math.floor(times.length / 2)] : null;
+    if (median !== null && median < 2500) out.push(["slop", 1, "fast"]);
+    if ((median !== null && median > 7000) || (signals.nudged || 0) >= 2)
+      out.push(["adult", 1, "slow"]);
+    if ((signals.undos || 0) >= 2) out.push(["sre", 1, "undo"]);
+    return out;
+  }
+  function standings(answers, signals) {
+    const { points, latest } = replay(answers);
+    for (const [key, n] of habits(answers, signals)) points[key] += n;
+    return { order: rank(points, latest), points };
   }
   const callbacks = {
     slop: {
       slop: "logout took 19 minutes btw",
       sre: "signups are back. logout made the cut",
-      adult: "for the record wednesday was your idea",
-      hot: "all 50 founding members are still logged in",
     },
     hot: {
-      slop: "she quoted you. including “let’s see if this works”",
       hot: "she wants to know when the next dinner is",
       adult: "good news. the first half was off the record",
-      sre: "thank god you tried a fresh account first",
     },
     sre: {
       slop: "the google form has 800 rows",
-      hot: "everyone wants an invite to our “private beta”",
       sre: "signup works. i could cry",
-      adult: "friday. like you said",
     },
     adult: {
-      slop: "the countdown hit zero and nothing exploded",
       hot: "the screenshot guy just signed up",
       sre: "the suspicious login was max on jetblue wifi",
-      adult: "your correction got more likes than the tweet",
     },
   };
-  function epilogue(answers) {
+  const headlines = {
+    slop: {
+      slop: "Startup launches two days early. Logout button arrives 19 minutes later.",
+      sre: "Startup launches two days early, then pauses signups to find more tape",
+    },
+    hot: {
+      hot: "Launch story written by reporter who “came to a dinner once”",
+      adult: "Startup launch coverage contains nothing anyone regrets",
+    },
+    sre: {
+      slop: "Startup launches with a Google Form. It works.",
+      sre: "Startup launches a day late. Signup works on the first try.",
+    },
+    adult: {
+      hot: "Man who posted “hack” screenshot is now a paying customer",
+      sre: "Startup’s “breach” traced to CEO on JetBlue Wi-Fi",
+    },
+  };
+  function launch(answers) {
+    const c = answers[13] || { handled: {}, shown: {} };
+    const handled = ids.reduce((n, id) => n + (c.handled[id] || 0), 0);
+    const shown = ids.reduce((n, id) => n + (c.shown?.[id] || 0), 0);
+    return { handled, missed: Math.max(0, shown - handled), c };
+  }
+  // The award reads your week back to you, including how you played.
+  function award(answers, signals = {}) {
+    const { handled, missed, c } = launch(answers);
+    const guilty = [1, 5, 8, 11].every((i) => answers[i] === true);
+    const alerts = (c.shown?.sre || 0) - (c.handled.sre || 0);
+    const slow = (answers[7] || []).filter((x) => !x).length;
+    const habit = habits(answers, signals).map(([, , tag]) => tag);
+    if (guilty) return "pleading guilty to literally everything";
+    if (handled >= 14) return "answering " + handled + " things in 15 seconds";
+    if (handled === 0) return "watching the entire launch like a movie";
+    if (alerts >= 4 && !c.handled.sre)
+      return "ignoring " + alerts + " error alerts with a straight face";
+    if (habit.includes("undo")) return "changing your mind on the record";
+    if (habit.includes("slow")) return "making max say “hello??” more than once";
+    if (habit.includes("fast")) return "replying before anyone finished typing";
+    if (slow >= 3) return "freezing during the speed round";
+    const top = ids
+      .slice()
+      .sort((a, b) => (c.handled[b] || 0) - (c.handled[a] || 0))[0];
+    return {
+      hot: "answering every single @mention",
+      slop: "shipping three features during the launch",
+      sre: "fixing prod while everyone else posted",
+      adult: "reading the terms page during the launch",
+    }[top] + (missed ? ". and letting " + missed + " things slide" : "");
+  }
+  function epilogue(answers, signals) {
     return {
       kind: "epilogue",
       time: "6:00 PM",
       messages: [
         ["Max", "we’re live 🎉"],
         ["Jo", callbacks[answers[0]][answers[3]]],
+        ["Max", "retro award goes to you"],
+        ["Jo", "for " + award(answers, signals) + " 🏆"],
       ],
     };
+  }
+  function headline(answers) {
+    const { handled, missed } = launch(answers);
+    const sub = !handled
+      ? "One employee reportedly watched the whole thing."
+      : missed > handled
+        ? "Sources say one employee handled " +
+          handled +
+          " things and let " +
+          missed +
+          " slide."
+        : "Sources say one employee handled " +
+          handled +
+          " things at once.";
+    return [headlines[answers[0]][answers[3]], sub];
   }
   const blends = {
     hot: {
@@ -367,49 +557,36 @@ const game = (() => {
       "Let Priya run the experiment.",
     ],
   };
-  function tell(answers, id) {
-    // Prefer a matching admission. The screen and review are always literal quotes.
-    const guilty = [1, 5, 8, 11].filter((i) => answers[i]);
-    const pick =
-      guilty.find((i) => questions[i].role === id) ??
-      (answers[9] === id ? 9 : answers[10] === id ? 10 : (guilty[0] ?? 9));
-    const q = questions[pick];
-    if (q.kind === "confess") return ["Guilty", q.prompt];
-    return [
-      pick === 9 ? "Your screen" : "Your review",
-      q.choices[answers[pick]].text,
-    ];
-  }
   const smoothSpread = 7,
-    smoothFloor = 2;
+    smoothFloor = 4;
   function verdict({ order, points }) {
     return points[order[3]] >= smoothFloor &&
       points[order[0]] - points[order[3]] <= smoothSpread
       ? "smooth"
       : order[0];
   }
-  function result(answers) {
-    const stats = standings(answers);
+  function result(answers, signals) {
+    const stats = standings(answers, signals);
     const [leader, runner] = stats.order;
     const id = verdict(stats),
       smooth = id === "smooth";
-    const [context, line] = tell(answers, id);
+    const [line, sub] = headline(answers);
     const [subtype, mix] = smooth
       ? ["Smooth", "To be spiky in all things is to be smooth."]
       : blends[leader][runner];
-    const [blind, experiment] = smooth
-      ? ["Pick one.", ""]
-      : roasts[answers[10]];
+    const [blind, experiment] = smooth ? ["Pick one.", ""] : roasts[answers[10]];
     return {
       ...stats,
       id,
       runner,
-      context,
+      context: "Friday, 6 PM",
       line,
+      sub,
       subtype,
       mix,
       blind,
       experiment,
+      habits: habits(answers, signals),
     };
   }
   return {
@@ -421,8 +598,10 @@ const game = (() => {
     day,
     current,
     credits,
+    habits,
     standings,
     epilogue,
+    headline,
     verdict,
     result,
     smoothSpread,
