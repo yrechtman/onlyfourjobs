@@ -624,7 +624,7 @@
     pitch.append(
       "Play through launch week to find yours. From ",
     );
-    credit(pitch, "the post", links.post);
+    credit(pitch, "the world-historic post", links.post);
     pitch.append(" by ");
     credit(pitch, "@yrechtman", links.x);
     pitch.append(".");
@@ -633,7 +633,8 @@
     if (profile) {
       const box = add(form, "div", "intro-github");
       const title = add(box, "div", "bonus-title",
-        xEnabled ? "Add a secret bonus " : "Add your GitHub for a secret bonus ");
+        (xEnabled ? "Add your GitHub and X" : "Add your GitHub") +
+          " for best results on your truest self ");
       add(title, "span", "", "optional");
       const fields = add(box, "div", xEnabled ? "profile-fields" : "");
       function account(id, name, placeholder) {
@@ -644,7 +645,6 @@
         input.placeholder = placeholder;
         input.autocomplete = "off";
         input.setAttribute("autocapitalize", "none");
-        input.setAttribute("aria-describedby", "profile-note");
         input.spellcheck = false;
         input.maxLength = 120;
         return input;
@@ -653,10 +653,6 @@
       if (xEnabled) xField = account("intro-x", "X", "@handle");
       error = add(box, "p", "gh-error");
       error.setAttribute("role", "alert");
-      add(box, "small", "", xEnabled
-        ? "AI reads up to 25 public X posts including replies and public GitHub commit, PR and issue titles, timing and counts. This browser saves X results for 7 days and GitHub for up to a day."
-        : "No sign-in. AI reads public commit, PR and issue titles, timing and activity counts. This browser saves the result for up to a day."
-      ).id = "profile-note";
     }
     const go = add(form, "button", "action dark", "Start →");
     go.type = "submit";
