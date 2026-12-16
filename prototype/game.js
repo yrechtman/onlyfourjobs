@@ -316,7 +316,7 @@ const game = (() => {
       ],
       sre: [
         "The Tinkerer",
-        "One of your weekend projects is now load-bearing.",
+        "One of your weekend projects now runs payroll.",
       ],
       adult: [
         "The Scout",
