@@ -50,15 +50,17 @@ The optional one-liner appears on the card and in link previews. Check it before
 
 ## Scoring
 
-[Questions and scoring](prototype/game.js), [interactions](prototype/quiz.js) and [card rendering](prototype/results.js) are separate. Most answers score two jobs. Guilty adds two points, Not me subtracts one, and canceling a meeting subtracts two. Each speed-round pick adds one point. The final adds three. In the launch email each job earns up to three points for its edits, plus one for the first thing you touched. Send counts as a Slop Cannon edit. Ties favor the latest deliberate positive choice.
+[Questions and scoring](prototype/game.js), [interactions](prototype/quiz.js) and [card rendering](prototype/results.js) are separate. The opening reply, review and final each add three points. Tuesday’s crisis and Wednesday’s deal split three points across two jobs. Guilty adds three points, Not me subtracts one, and canceling a meeting subtracts two. Reactions give one point to each of two jobs. The laptop gives one. Speed picks add one each, capped at two per job. In the launch email each job earns up to three points for its edits, plus one for the first thing you touched. Send counts as a Slop Cannon edit. Ties favor the latest deliberate positive choice.
 
-How people play also counts, without telling them. A median answer time under 2.5 seconds adds a point to Slop Cannon. Over 7 seconds, or letting Max say “hello??” twice, adds one to Adult. Going back twice or more adds one to SRE. The breakdown shows these as “How you played”.
+The [evidence selector](prototype/evidence.js) ranks pairs of decisions for the second card. A supported X or GitHub reading can change the examples and add a labeled observation. It has no effect on points, the star plot, or the job. See [the scoring notes](docs/output-cards.md) for the distinction and versioning.
+
+How people play also counts. A median answer time under 2.5 seconds adds a point to Slop Cannon. Over 7 seconds, or letting Max say “hello??” twice, adds one to Adult. Going back twice or more adds one to SRE. The breakdown shows these as “How you played”.
 
 The four axes stay fixed across players. Each radius is relative to the highest score, with negative scores plotted at the center. Smooth overrides the pair when all four scores are at least 4 and their spread is 7 or less.
 
 ## Balance checks
 
-The tests walk all 65,536 combinations of the regular rounds, rotate through five speed-round patterns and try five launch patterns at each leaf, for 327,680 results. They check all six finals and five results, and verify that no single earlier answer guarantees a verdict. A seeded simulation plays 20,000 runs per job, favoring that job on half of decisions. Players get their own job 84–88% of the time. Smooth appears in about 4% of runs.
+The tests walk all 65,536 combinations of the regular rounds, rotate through five speed-round patterns and try five launch patterns at each leaf, for 327,680 results. They check all six finals and five results, and verify that no single earlier answer guarantees a verdict. A seeded simulation plays 20,000 runs per job, favoring that job on half of decisions. With the same seed, the intended job won 85.7% under the previous weights and 86.5% in v4. Smooth stayed at 4.2%. These runs check scoring consistency under simulated preferences. They cannot test the effect of wording on real players.
 
 These are synthetic checks. The next step is a playtest with about ten people to check pacing and how often the results feel right.
 

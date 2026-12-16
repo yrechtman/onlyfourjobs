@@ -177,6 +177,7 @@ function quizPage(posters, faces, track = false, web = false, matches = null) {
     Boolean(process.env.X_BEARER_TOKEN);
   const scripts = [
     "game.js",
+    "evidence.js",
     "results.js",
     ...(track ? ["telemetry.js"] : []),
     ...(web ? ["stash.js", "github.js"] : []),

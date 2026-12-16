@@ -553,8 +553,12 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     );
   }
   if (index === 1) {
-    // Who you are, then the receipts from your own week.
-    const { core, receipts, pairing } = report;
+    // Answer pairs are selected once, then shared by preview, PNG and explanation.
+    // Standalone agent cards keep their own evidence and never consult the browser.
+    const { evidence, pairing } = report;
+    const core = evidence?.pick.headline || report.core;
+    const receipts = evidence ? evidence.lines.slice() : report.receipts;
+    if (evidence?.extra) receipts.push(evidence.extra.source + " · " + evidence.extra.text);
     frame(
       "#f8f7ef",
       "#131311",
@@ -565,15 +569,18 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     ink = role.ink;
     block(core.toUpperCase(), 262, 432, 132, true, 88, 904);
     ink = "#131311";
-    text("FROM YOUR WEEK", 48, 800, 32, "800 Inter", "#77756f");
+    text(evidence ? "WHAT GAVE YOU AWAY" : "FROM YOUR WEEK", 48, 800, 32, "800 Inter", "#67655f");
+    const rowHeight = receipts.length === 2 ? 158 : 109;
     receipts.forEach((line, i) => {
-      rect(48, 850 + i * 108, 24, 24, game.roles[report.order[0]].color);
-      block(line, 822 + i * 108, 104, 50, false, 96, 936);
+      const y = 821 + i * rowHeight;
+      const axis = i === 2 && evidence?.extra ? evidence.extra.role : report.order[0];
+      rect(48, y + rowHeight / 2 - 12, 24, 24, game.roles[axis].color);
+      block(line, y, rowHeight - 4, 50, false, 96, 936);
     });
     rect(48, 1170, 984, 3);
     block(pairing, 1180, 70, 40);
     return capture(
-      role.title + ". " + core + " " + receipts.join(". ") + ". " + pairing,
+      role.title + ". " + core + " " + receipts.join(" ") + " " + pairing,
     );
   }
   if (index === 2 || comparison) {

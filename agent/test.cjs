@@ -66,6 +66,8 @@ test("Agent answers become the browser's 14 answers and score with game.js", () 
     const handled = Object.values(c.handled).reduce((x, y) => x + y, 0);
     assert.equal(handled, input.email_edits.length + (input.hit_send ? 1 : 0));
     assert.equal(c.sent, input.hit_send);
+    assert.deepEqual(c.edits, input.email_edits.map((n) => game.email[n - 1].key));
+    assert.equal(c.elapsed, undefined);
     assert.ok(game.result(answers, {}).id);
   }
 });
@@ -101,13 +103,37 @@ test("Share codes round-trip and reject anything malformed", () => {
     "",
     code + "h", // line 8 twice
     "2" + code.slice(1),
-    code.replace(/^1./, "19"),
+    code.replace(/^3./, "39"),
     code + "z",
     code.slice(0, 17) + "aaaa" + code.slice(21), // laptop ranks one screen four times
     "<script>",
     null,
   ])
     assert.equal(agent.decode(bad), null, String(bad));
+});
+
+test("Old links replay the original adaptive laptop, final and weights, with or without a tell", async () => {
+  // Synthetic player whose laptop, final and verdict all change under the new weights.
+  const body = "6bnnggbaabbbaabaabcdcaabbbanj";
+  const tell = "You fixed the typo in the typo report.";
+  const suffix = "-" + Buffer.from(tell).toString("base64url");
+  const bare = agent.fromCode("1" + body);
+  assert.equal(bare.id, "sre");
+  assert.deepEqual(bare.points, { hot: 5, slop: 10, sre: 11, adult: 3 });
+  assert.ok(bare.receipts.some((line) => line.includes("Not everything has to last forever.")));
+  const old = agent.fromCode("2" + body + suffix);
+  assert.equal(old.code, "2" + body + suffix);
+  assert.equal(old.tell, tell);
+  assert.deepEqual(old.points, bare.points);
+  const share = await call(page, { method: "GET", url: "/api/agent?c=" + old.code });
+  assert.equal(share.status, 200);
+  assert.match(share.body, /SRE/);
+  for (const code of ["3" + body, "4" + body + suffix]) {
+    const current = agent.fromCode(code);
+    assert.equal(current.id, "smooth");
+    assert.deepEqual(current.points, { hot: 9, slop: 10, sre: 4, adult: 5 });
+    assert.equal(agent.encode(agent.decode(code)), code);
+  }
 });
 
 test("Bad answers get a list of what to fix", () => {
@@ -340,7 +366,7 @@ function linkFor(input, extra = "") {
     "&speed=" + input.speed.join("") + "&laptop=" + input.laptop.join("") +
     "&review=" + input.review + "&finals=" + input.finals.join("") +
     "&email_edits=" + input.email_edits.join(",") +
-    "&hit_send=" + (input.hit_send ? "yes" : "no") + extra
+    "&hit_send=" + (input.hit_send ? "yes" : "no") + "&v=4" + extra
   );
 }
 
@@ -348,6 +374,7 @@ test("The paste prompt carries the whole week and the link format", () => {
   const text = agent.pastePrompt();
   assert.ok(text.includes(agent.questionnaire("").trim()));
   assert.match(text, /https:\/\/onlyfourjobs\.com\/a\/new\?agent=AGENT&monday=X/);
+  assert.match(text, /&v=4/);
   assert.doesNotMatch(text, /submit_answers/);
   for (const [k] of agent.agents) assert.ok(text.includes(k), k);
   // Every field the link needs is named in the template.
@@ -381,6 +408,10 @@ test("A pasted link redirects to its card; a broken one says what to fix", async
   assert.equal(ok.status, 302);
   assert.equal(ok.headers.location, "/a/" + agent.encode(sample));
   assert.equal(ok.headers["cache-control"], "no-store");
+  // Pasted links sent before the score change also replay their original quiz.
+  const old = new URL(linkFor(sample)).searchParams;
+  old.delete("v");
+  assert.equal((await get("/api/agent?c=new&" + old)).headers.location, "/a/" + agent.encode(sample, true));
   // Agents sometimes rename "new". The answers still count.
   const renamed = await get("/api/agent?c=claude&" + new URL(linkFor(sample)).search.slice(1));
   assert.equal(renamed.headers.location, "/a/" + agent.encode(sample));

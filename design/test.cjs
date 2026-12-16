@@ -101,7 +101,7 @@ const balanced = [
   true,
   "hot",
   "sre",
-  "hot",
+  "sre",
   true,
   "slop",
   ["slop", "hot", "slop", "adult", "slop", "adult"],
@@ -161,22 +161,19 @@ test("The laptop pits your second and third jobs, and the final your top two", (
 });
 test("Signed scores, split replies, speed picks, launch taps and ties", () => {
   const a = ["sre", false, "adult", "sre", "adult", true];
-  assert.deepEqual(game.credits(a, 0), [
-    ["sre", 2],
-    ["adult", 1],
-  ]);
+  assert.deepEqual(game.credits(a, 0), [["sre", 3]]);
   assert.deepEqual(game.credits(a, 1), [["hot", -1]]);
   assert.deepEqual(game.credits(a, 2), [
-    ["adult", 2],
+    ["adult", 1],
     ["sre", 1],
   ]);
   assert.deepEqual(game.credits(a, 4), [["adult", -2]]);
-  assert.deepEqual(game.credits(a, 5), [["sre", 2]]);
+  assert.deepEqual(game.credits(a, 5), [["sre", 3]]);
   assert.deepEqual(game.standings(a).points, {
     hot: -1,
     slop: 0,
-    sre: 7,
-    adult: 2,
+    sre: 9,
+    adult: 0,
   });
   const b = consistent("slop");
   b[SPEED] = ["slop", null, "slop", null, "hot", "sre"];
@@ -185,11 +182,29 @@ test("Signed scores, split replies, speed picks, launch taps and ties", () => {
     ["hot", 1],
     ["sre", 1],
   ]);
-  b[CHAOS] = { first: "sre", handled: { sre: 7, adult: 2 }, shown: {} };
-  assert.deepEqual(game.credits(b, CHAOS), [
+  // The changed speed picks can also change the laptop and final.
+  const friday = consistent("slop", b.slice(0, SPEED + 1));
+  friday[CHAOS] = { first: "sre", handled: { sre: 7, adult: 2 }, shown: {} };
+  assert.deepEqual(game.credits(friday, CHAOS), [
     ["sre", 4],
     ["adult", 2],
   ]);
+});
+test("Reactions and laptop choices are weak, while confessions outweigh a speed sweep", () => {
+  const exposure = { hot: 0, slop: 0, sre: 0, adult: 0 };
+  for (const role of game.ids) {
+    const a = consistent(role);
+    for (const [id, n] of game.credits(a, 2)) {
+      assert.equal(n, 1);
+      exposure[id] += n;
+    }
+    assert.deepEqual(game.credits(a, LAPTOP), [[a[LAPTOP], 1]]);
+    const confession = game.questions.findIndex((q) => q.role === role);
+    assert.deepEqual(game.credits(a, confession), [[role, 3]]);
+    assert.equal(a[SPEED].filter((id) => id === role).length, 3);
+    assert.equal(Object.fromEntries(game.credits(a, SPEED))[role], 2);
+  }
+  assert.deepEqual(Object.values(exposure), [2, 2, 2, 2]);
 });
 test("Ties after a timed round go to the most recent tap, not the first", () => {
   let speedTies = 0,
@@ -1482,7 +1497,7 @@ test("The intro explains the premise, credits the post and offers GitHub", async
       : "Add your GitHub for best results on your truest self optional",
   );
   assert.equal($(".agent-link").getAttribute("href"), "/agent");
-  assert.equal($(".intro-github small"), null);
+  assert.match($("#profile-note").textContent, /handle and examples can appear on cards/);
   assert.deepEqual(
     $$(".jobs b").map((b) => b.textContent),
     ["Slop Cannon", "SRE", "Adult", "Hot Person"],
@@ -2076,4 +2091,79 @@ test("Reference checks use supported sources only and omit account metadata", ()
   assert.equal(agent.rows[0].source, "Codex");
   assert.equal(agent.rows[0].line, "You brought a demo.");
   assert.notEqual(agent.headline, check.headline);
+});
+
+const { playerEvidence } = require("../prototype/evidence.js");
+test("The read follows the actual review and ordered launch edits, including a timeout", () => {
+  const answers = consistent("slop");
+  const report = game.result(answers);
+  const read = (a) => playerEvidence(game, a, game.result(a));
+  const draft = { ...answers[CHAOS], edits: ["next", "demo"] };
+  answers[CHAOS] = draft;
+  const evidence = read(answers);
+  assert.equal(evidence.pick.key, "sequel");
+  assert.deepEqual(evidence.pick.refs, [11, 14]);
+  assert.match(evidence.lines.join(" "), /Finish things.*Teased v2/);
+  assert.deepEqual(evidence.rounds[CHAOS].edits, ["next", "demo"]);
+  assert.equal(evidence.candidates.some(c => c.key === "demo-first"), false);
+  draft.edits.reverse();
+  assert.ok(read(answers).candidates.some(c => c.key === "demo-first"));
+  assert.deepEqual(evidence.rounds[CHAOS].edits, ["next", "demo"]);
+  assert.deepEqual(game.result(answers), report);
+  answers[CHAOS] = { ...launch(answers.slice(0, CHAOS), null), edits: [], sent: false };
+  assert.ok(!read(answers).candidates.some(c => c.refs.includes(14)));
+  assert.equal(read(answers).rounds[CHAOS].sent, false);
+});
+
+test("Only supported, distinct public examples can change evidence rank, never the quiz score", () => {
+  const answers = consistent("slop");
+  answers[CHAOS].edits = ["next", "demo"];
+  const report = game.result(answers);
+  const read = (gh, x) => playerEvidence(game, answers, report, gh, x);
+  const base = read();
+  const gh = {
+    state: "read", id: "adult", subject: "slop", sampled: 9,
+    evidence: "You built a demo and a quick export tool.",
+    citations: [{ title: "private-title", url: "https://example.test/private" }],
+  };
+  const x = {
+    mode: "ai", id: "slop", total: 25, handle: "private-handle",
+    examples: [
+      { post: 3, observation: "You mocked up a checkout." },
+      { post: 7, observation: "You proposed a return label printer." },
+      { post: 12, observation: "You suggested making an app for the queue." },
+    ],
+  };
+  const full = read(gh, x);
+  assert.equal(full.pick.rank, base.pick.rank + 2);
+  assert.equal(read(null, x).pick.rank, base.pick.rank + 1);
+  assert.equal(full.extra.post, 12);
+  assert.equal(read(gh).extra.source, "GitHub");
+  assert.equal(read(gh).extra.role, "slop");
+  assert.doesNotMatch(JSON.stringify(full), /private-title|private-handle|https?:/);
+  assert.deepEqual(read({ ...gh, state: "counts" }, { ...x, mode: "unclear" }), base);
+  assert.deepEqual(read({ ...gh, evidence: "Contact @sample" }, {
+    ...x, examples: [x.examples[0], x.examples[0], { post: 99, observation: "Out of range." }],
+  }), base);
+  assert.deepEqual(read(null, null), base);
+  assert.deepEqual(game.result(answers), report);
+});
+
+test("Every branch has two traceable observations even when every timer runs out", () => {
+  const branches = new Set();
+  for (const first of game.ids) {
+    for (const reply of Object.keys(game.questions[3].branches[first].choices)) {
+      const a = consistent(first, [first, false, first, reply, "hot", false, "adult", Array(6).fill(null), false]);
+      a[CHAOS] = { ...launch(a.slice(0, CHAOS), null), edits: [], sent: false };
+      const report = game.result(a);
+      const e = playerEvidence(game, a, report);
+      const branch = e.candidates.find(c => c.key === first + "/" + reply);
+      assert.ok(branch?.headline);
+      branches.add(branch.key);
+      assert.equal(new Set(e.pick.refs).size, 2);
+      assert.deepEqual(e.rounds.map(r => r.points), a.map((_, i) => Object.fromEntries(game.credits(a, i))));
+      assert.doesNotMatch(e.lines.join(" "), /undefined|null/);
+    }
+  }
+  assert.equal(branches.size, 8);
 });

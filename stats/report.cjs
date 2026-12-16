@@ -1,5 +1,13 @@
 const { Client } = require("pg");
 const fs = require("node:fs");
+const launchEdits = `SELECT version, verdict, edit, count(*) AS picks,
+  count(*) FILTER (WHERE pos = 1) AS first_pick,
+  count(*) FILTER (WHERE answers->13->>'sent' = 'true') AS player_sent
+FROM quiz.runs
+CROSS JOIN LATERAL jsonb_array_elements_text(answers->13->'edits') WITH ORDINALITY AS e(edit, pos)
+WHERE version = 4 AND verdict IS NOT NULL
+GROUP BY version, verdict, edit
+ORDER BY version, verdict, edit`;
 async function main() {
   const init = process.argv.includes("--init");
   const connectionString = init
@@ -43,12 +51,17 @@ async function main() {
         );
         console.table(rows);
       }
+      console.log("launch edits");
+      console.table((await client.query(launchEdits)).rows);
     }
   } finally {
     await client.end();
   }
 }
-main().catch((e) => {
-  console.error("Quiz database unavailable", e.code || "Check DATABASE_URL");
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((e) => {
+    console.error("Quiz database unavailable", e.code || "Check DATABASE_URL");
+    process.exitCode = 1;
+  });
+}
+module.exports = { launchEdits };

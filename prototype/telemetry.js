@@ -13,7 +13,7 @@ window.startQuizStats = function (answers, signals) {
     started = Date.now();
     finished = last = null;
     state = {
-      v: 3,
+      v: 4,
       id: crypto.randomUUID(),
       seen: false,
       saved: 0,
@@ -32,6 +32,8 @@ window.startQuizStats = function (answers, signals) {
           ? {
               count: Object.values(a.shown).reduce((n, x) => n + x, 0),
               taps: a.taps,
+              edits: a.edits,
+              sent: a.sent,
             }
           : a,
       );
