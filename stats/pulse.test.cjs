@@ -1,0 +1,73 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { PGlite } = require("@electric-sql/pglite");
+const { parseHTML } = require("linkedom");
+const { probe } = require("./smoke.cjs");
+const { hourly, budgets, summarize, alerts } = require("./pulse.cjs");
+const { render } = require("./pulse-html.cjs");
+
+test("Hourly buckets include idle hours, respect cutoffs and count a share once per play", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  for (const file of ["schema", "work-limit", "profile-limit", "github-limit"])
+    await db.exec(fs.readFileSync(__dirname + "/" + file + ".sql", "utf8"));
+  await db.exec(`INSERT INTO quiz.runs
+    SELECT gen_random_uuid(), now()-age, 1, 4, 14, 90, '[]', 0, 0, 'hot', 'adult',
+    '{}', true, 0, 3, false, false, null FROM unnest(ARRAY[
+      interval '3 minutes', interval '15 minutes', interval '23 hours',
+      interval '24 hours', interval '168 hours']) AS age`);
+  const result = summarize((await db.query(hourly)).rows);
+  assert.equal(result.hour.mature, 1);
+  assert.equal(result.hour.finishes, 2);
+  assert.equal(result.day.shares, 3);
+  assert.equal(result.previous.plays, 1);
+  assert.equal(result.week.hot, 4);
+  assert.deepEqual(result.chart, [1, ...Array(22).fill(0), 2]);
+  assert.deepEqual((await db.query(budgets)).rows.map(x => x.used), [0, 0, 0]);
+});
+
+test("Healthy idle periods stay quiet and failure signals remain separate", () => {
+  const usage = summarize([]);
+  const data = { usage, limits: [], checks: [] };
+  assert.deepEqual(alerts(data), []);
+  Object.assign(usage.hour, { plays: 100, faults: 5, mature: 15 });
+  usage.day.plays = 200;
+  assert.equal(alerts(data).length, 3);
+  assert.equal(alerts({ usage: null, checks: [{name:"Database", error:"Unavailable"}],
+    limits: [{name:"Profile", used:80, cap:100}] }).length, 2);
+});
+
+test("Dashboard switches ranges and never reports zero usage for an unavailable database", () => {
+  const usage = summarize([]);
+  Object.assign(usage.day, { starts: 4, finishes: 3 });
+  for (const data of [usage, null]) {
+    const html = render({ time: new Date(), usage: data, checks: [], alerts: [], limits: [] });
+    const { document } = parseHTML(html);
+    const location = { hash: "" }, window = {};
+    require("node:vm").runInNewContext(document.querySelector("script").textContent,
+      { document, window, location, setInterval() {} });
+    const totals = document.getElementById("totals");
+    if (!data) {
+      assert.match(totals.textContent, /unavailable/);
+      continue;
+    }
+    assert.match(totals.textContent, /75.0%/);
+    location.hash = "#hour";
+    window.onhashchange();
+    assert.doesNotMatch(totals.textContent, /75.0%/);
+    assert.equal(document.querySelector('[aria-pressed="true"]').dataset.range, "hour");
+  }
+});
+
+test("Read-only smoke checks catch a tiled preview, a broken API and a timeout", async () => {
+  const page = '<title>Only Four Jobs</title><main id="stage"></main>' +
+    '<script>window.startQuizStats = function(){return "/api/runs"}</script>' +
+    '<meta property="og:image" content="https://onlyfourjobs.com/assets/only-four-jobs-aaaaaaaaaaaa.png">'.repeat(2);
+  const checks = await probe(async url => {
+    if (url.endsWith("/mcp")) throw new DOMException("Timed out", "TimeoutError");
+    if (url.endsWith("/api/runs")) return new Response("", { status: 503 });
+    return new Response(page);
+  });
+  assert.deepEqual(checks.map(x => x.error), ["Preview metadata", "Unexpected HTTP 503", "Timeout"]);
+});

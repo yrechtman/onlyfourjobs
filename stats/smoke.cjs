@@ -1,0 +1,66 @@
+// Public, read-only probes. No browser sessions, simulated plays or model calls.
+const { Script } = require("node:vm");
+const { createHash } = require("node:crypto");
+const origin = "https://onlyfourjobs.com";
+
+async function probe(request = fetch) {
+  const get = (path, init) => request(origin + path, {
+    signal: AbortSignal.timeout(12000), redirect: "error", ...init,
+  });
+  const checks = {
+    async Homepage() {
+      const response = await get("/");
+      if (!response.ok) return "HTTP " + response.status;
+      const html = await response.text();
+      if (!html.includes("<title>Only Four Jobs</title>") || !html.includes('id="stage"'))
+        return "Quiz missing";
+      const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+      if (!script?.includes("window.startQuizStats = function") || !script.includes("/api/runs"))
+        return "Recorder missing";
+      // Parse the shipped bundle without running downloaded JavaScript.
+      new Script(script);
+      const images = [...html.matchAll(/property="og:image" content="([^"]+)"/g)];
+      const url = images[0]?.[1];
+      const hash = url?.match(/^https:\/\/onlyfourjobs\.com\/assets\/only-four-jobs-([a-f0-9]{12})\.png$/)?.[1];
+      if (images.length !== 1 || !hash) return "Preview metadata";
+      const image = await get(new URL(url).pathname);
+      if (!image.ok) return "Preview HTTP " + image.status;
+      const png = Buffer.from(await image.arrayBuffer());
+      if (png.length < 24 || png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630 ||
+          createHash("sha256").update(png).digest("hex").slice(0, 12) !== hash)
+        return "Preview mismatch";
+    },
+    async "Quiz API"() {
+      // GET should reach the POST-only handler without writing an analytics row.
+      const r = await get("/api/runs");
+      if (r.status !== 405 || r.headers.get("allow") !== "POST") return "Unexpected HTTP " + r.status;
+    },
+    async "Agent API"() {
+      const r = await get("/mcp", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+      if (!r.ok) return "HTTP " + r.status;
+      const tools = (await r.json()).result?.tools;
+      if (!["take_quiz", "submit_answers"].every(name => tools?.some(t => t.name === name)))
+        return "Tools missing";
+    },
+  };
+  return Promise.all(Object.entries(checks).map(async ([name, run]) => {
+    const start = Date.now();
+    let error;
+    try { error = await run(); }
+    catch (e) {
+      error = e.name === "TimeoutError" ? "Timeout" : e.name === "SyntaxError" ? "Invalid response" : "Unreachable";
+    }
+    return { name, error: error || null, ms: Date.now() - start };
+  }));
+}
+
+if (require.main === module) {
+  probe().then(results => {
+    console.table(results);
+    if (results.some(r => r.error)) process.exitCode = 1;
+  });
+}
+module.exports = { probe };

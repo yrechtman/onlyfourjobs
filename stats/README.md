@@ -1,5 +1,15 @@
 # Quiz analytics
 
+## Production dashboard
+
+Run `npm run pulse` from the repository root to refresh the private `outputs/Only-Four-Jobs.html` report. Pass another output path with `npm run pulse -- /path/to/report.html`. Open the file directly. It reloads the saved snapshot every five minutes and marks it stale after 45 minutes. Refreshing the file in your browser does not query the database. The local report reads only aggregate counts over the past seven days and the three monthly AI budgets. Keep the file private and outside the hosted build.
+
+The buttons select rolling one-hour, 24-hour and seven-day cohorts by play start time. The chart always shows the last 24 hours. Reloads and replays create new plays. The report covers web quiz usage. Agent results are logged separately as `agent_result` in Vercel. A quiet hour alone is fine.
+
+Investigate three or more browser faults affecting at least 5% of plays in an hour, zero finishes among at least 15 starts aged 10–60 minutes, or a monthly counter at 80% or more. A traffic spike means at least 100 plays in an hour and three times the preceding 23-hour average. Check Vercel production logs for server errors, rejected analytics writes and provider failures. The database read and the API route check alone cannot prove writes are succeeding.
+
+Run `npm run smoke` to check production without a database connection. It verifies the quiz bundle parses, the recorder and one content-hashed preview are present, the preview downloads intact, the quiz endpoint rejects GET as expected and the agent endpoint lists both tools. It generates no plays or AI requests. A failed probe returns a nonzero exit status.
+
 Run `npm run stats` for private aggregate tables. The command uses the local reporting connection in the ignored `.env.local` file. You can also read the views in the Neon SQL editor.
 
 | View | What it answers |

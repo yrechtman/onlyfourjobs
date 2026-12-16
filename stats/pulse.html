@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="300">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Only Four Jobs · Production</title>
+<style>
+@font-face{font-family:Anton;src:url(data:font/woff2;base64,ANTON_FONT)}
+@font-face{font-family:Inter;src:url(data:font/woff2;base64,INTER_FONT)}
+*{box-sizing:border-box}
+body{margin:0;background:#f8f7ef;color:#141412;font:15px/1.45 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1100px;margin:auto;padding:32px 28px 50px}
+header,nav,.line,footer{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:3px solid;padding-bottom:16px}
+h1,h2,p{margin:0}h1{font:32px Anton;display:flex;align-items:center;gap:12px}
+h2{font-size:18px;letter-spacing:-.5px;margin-bottom:12px}
+small,footer,.stamp{font-size:13px;color:#5a5b51}
+#health{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:15px 0;border-bottom:1px solid #c3c2ba}
+#health span{font-size:13px}#health b{margin-right:6px}
+#alerts p,#stale{background:#ffdc92;padding:10px 14px;margin-top:10px}
+.good{color:#206146}.bad{color:#a42621}
+[hidden]{display:none!important}nav{margin:24px 0 15px}button{background:transparent;border:1px solid #b8b7b0;padding:8px 16px;cursor:pointer;font:14px Inter;color:inherit}
+button[aria-pressed=true]{background:#141412;color:white;border-color:#141412}
+#totals{display:grid;grid-template-columns:repeat(4,1fr);background:#151513;color:#f8f7ef}
+#totals div{padding:18px 22px;border-right:1px solid #454540}
+#totals b{display:block;font:clamp(36px,5vw,61px)/1.3 Anton;margin:7px 0}
+#totals div:first-child b{color:#b3fa18}#totals small{color:#cccac0}
+section{border-bottom:1px solid #c3c2ba;padding:23px 0}
+#chart{height:124px;display:flex;gap:5px;align-items:flex-end;border-bottom:1px solid}
+#chart div{flex:1;background:#3264ef;position:relative;min-width:0}
+#chart div:last-child{background:#141412}
+#chart div span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:12px;padding-bottom:3px}
+.labels{display:flex;justify-content:space-between;margin-top:6px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:52px}
+.row{display:grid;grid-template-columns:105px 1fr 64px;align-items:center;gap:12px;font-size:14px;min-height:30px}
+.row strong{text-align:right}
+.track{height:10px;background:#e5e4db}.track i{height:100%;display:block;background:#141412}
+#budget{display:grid;grid-template-columns:repeat(3,1fr);gap:36px}
+#budget .track{margin-top:10px}footer{margin-top:20px}a{color:inherit}footer a{margin-right:16px}
+@media(max-width:700px){main{padding:16px}#totals,#health{grid-template-columns:1fr 1fr}#totals div{padding:14px}
+.split,#budget{grid-template-columns:1fr;gap:22px}#chart{gap:2px}#chart div span{font-size:10px}
+#chart div:not(:hover):not(:last-child) span{display:none}h1{font-size:26px}#health span{font-size:12px}}
+</style>
+<main>
+<header>
+<h1><svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><path fill="#8bc519" d="M20 0 25 15 20 20 15 15Z"/><path fill="#3264ef" d="M40 20 25 25 20 20 25 15Z"/><path fill="#ffb415" d="M20 40 15 25 20 20 25 25Z"/><path fill="#ff625b" d="M0 20 15 15 20 20 15 25Z"/></svg>ONLY FOUR JOBS</h1>
+<div id="stamp" class="stamp"></div>
+</header>
+<div hidden id="stale">This report is over 45 minutes old. Check the timestamp before relying on it.</div>
+<div id="alerts" role="status"></div>
+<div id="health"></div>
+<nav><h2 style="margin:0">Web quiz</h2><div><button data-range="hour">1 hour</button><button data-range="day">24 hours</button><button data-range="week">7 days</button></div></nav>
+<div id="totals"></div>
+<section>
+<div class="line"><h2>Plays by hour</h2><small id="comparison"></small></div>
+<div id="chart"></div><div class="labels"><small>24 hours ago</small><small>12 hours ago</small><small>Now</small></div>
+</section>
+<section class="split"><div><h2>Activity</h2><div id="activity"></div></div>
+<div><h2>Results</h2><div id="results"></div></div></section>
+<section><h2>Monthly AI requests</h2><div id="budget"></div></section>
+<footer><span>Plays include reloads and replays. Completion measures finishes per start. All windows use play start time.</span>
+<span><a href="https://vercel.com/yonis-projects-4ceac8c4/onlyfourjobs/logs">Function logs ↗</a><a href="https://vercel.com/yonis-projects-4ceac8c4/onlyfourjobs/deployments">Deployments ↗</a><a href="https://onlyfourjobs.com">Quiz ↗</a></span></footer>
+</main>
+<script>
+const report = REPORT_DATA;
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("en-US");
+const pct = (n,d) => d ? (100*n/d).toFixed(1)+"%" : "—";
+const stamp = time => new Date(time).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/New_York",timeZoneName:"short"});
+$("stamp").textContent = "Production  /  Checked " + stamp(report.time);
+function freshness(){ $("stale").hidden = Date.now() - Date.parse(report.time) < 45*60000; }
+freshness();
+setInterval(freshness,60000);
+for(const message of report.alerts){
+  const p=document.createElement("p"); p.textContent=message; $("alerts").append(p);
+}
+$("health").innerHTML = report.checks.map(c=>`<span><b class="${c.error?"bad":"good"}">${c.error?"✕":"✓"} ${c.name}</b>${c.error||c.ms+" ms"}</span>`).join("");
+const bar=(n,total,color)=>`<div class="track"><i style="background:${color};width:${total?100*n/total:0}%"></i></div>`;
+$("budget").innerHTML=report.limits.map(b=>`<div><div class="line"><b>${b.name}</b><small>${fmt(b.used)} / ${fmt(b.cap)}</small></div>${bar(b.used,b.cap,b.used/b.cap>=.8?"#e43624":"#3264ef")}</div>`).join("") || "Unavailable";
+const u=report.usage;
+function draw(range){
+  const d=u[range];
+  document.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.range===range));
+  $("totals").innerHTML=[
+    ["Plays",fmt(d.plays),fmt(d.replays)+" replays"],
+    ["Starts",fmt(d.starts),pct(d.starts,d.plays)+" of plays"],
+    ["Finishes",fmt(d.finishes),fmt(d.seen)+" saw results"],
+    ["Completion",pct(d.finishes,d.starts),fmt(d.faults)+" plays with errors"]
+  ].map(([k,v,s])=>`<div>${k}<b>${v}</b><small>${s}</small></div>`).join("");
+  const row=(name,n,total,color)=>`<div class="row"><span>${name}</span>${bar(n,total,color)}<strong>${fmt(n)}</strong></div>`;
+  $("activity").innerHTML=[["Started",d.starts],["Finished",d.finishes],["Saw results",d.seen],["Saved a card",d.saves],["Shared a card",d.shares]].map(([name,n])=>row(name,n,d.plays,"#141412")).join("");
+  $("results").innerHTML=[["Hot Person","hot","#f54b46"],["Slop Cannon","slop","#91d514"],["SRE","sre","#3264ef"],["Adult","adult","#f6b219"],["Smooth","smooth","#878780"]].map(([name,k,c])=>row(name,d[k],d.finishes,c)).join("");
+}
+if(u){
+  const peak=Math.max(1,...u.chart);
+  $("comparison").textContent=fmt(u.day.plays)+" in 24h · "+fmt(u.previous.plays)+" in prior 24h";
+  $("chart").innerHTML=u.chart.map((n,i)=>`<div title="${24-i}–${23-i} hours ago · ${fmt(n)} plays" style="height:${100*n/peak}px"><span>${n?fmt(n):""}</span></div>`).join("");
+  const current=()=>draw(["hour","week"].includes(location.hash.slice(1))?location.hash.slice(1):"day");
+  for(const button of document.querySelectorAll("button")) button.onclick=()=>{location.hash=button.dataset.range;};
+  window.onhashchange=current; current();
+}else{
+  document.querySelector("nav").hidden=true;
+  $("totals").textContent="Usage data unavailable";
+  $("chart").closest("section").hidden=true;
+  document.querySelector(".split").hidden=true;
+  document.querySelectorAll("button").forEach(b=>b.disabled=true);
+}
+</script>
+</html>

@@ -5,8 +5,10 @@
   "scripts": {
     "build": "node design/build.cjs",
     "check:profile": "node --test stats/github-tune/profile-check.cjs",
-    "test": "npm run build && node --test design/test.cjs stats/test.cjs stats/x-web.test.cjs stats/github-tune/profile-check.cjs agent/test.cjs",
+    "test": "npm run build && node --test stats/pulse.test.cjs design/test.cjs stats/test.cjs stats/x-web.test.cjs stats/github-tune/profile-check.cjs agent/test.cjs",
     "db:init": "node --env-file-if-exists=.env.local stats/report.cjs --init",
+    "pulse": "node --env-file-if-exists=.env.local stats/pulse.cjs",
+    "smoke": "node stats/smoke.cjs",
     "stats": "node --env-file-if-exists=.env.local stats/report.cjs"
   },
   "devDependencies": {
