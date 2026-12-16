@@ -16,21 +16,25 @@ npm test
 
 Open `dist/quiz.html` in a browser. The single file includes all four portraits, fonts, questions, and result cards. It works offline. Answers stay in memory and reset on reload. The [source page](prototype/quiz.html) runs with text-only results before a build.
 
-**Launch Week** follows Max, Jo and a new hire named Priya from Monday’s accidental launch announcement to Friday at 6 pm. The 13 decisions include three group chats, four swipeable confessions, a DM inbox, a calendar, a laptop screen, a performance review and two dilemmas. Monday changes Tuesday’s crisis and Wednesday’s lead. Jo's final message remembers how you handled Tuesday.
+**Launch Week** follows Max, Jo and a new hire named Priya from Monday’s accidental launch announcement to Friday at 6 pm. The 14 rounds mix group chats, emoji reactions, four swipeable confessions, a calendar, a six-pair speed round, a laptop check, a performance review, a final dilemma and 15 seconds of launch chaos. Monday changes Tuesday’s crisis, Wednesday’s lead, one launch notification, the 6 pm callback and the headline.
 
-Tap a meeting or drag it to the trash. Swipe a confession left for Not me or right for Guilty. On a keyboard use 1–4 to answer, Backspace to undo, and the left and right arrows for confessions, dilemmas and results. Chat nudges have no effect on scores.
+Only three rounds offer one answer per job: Monday’s opener, the calendar and the review. Everything else is two choices or hides its split. The laptop shows the screens of your current second and third jobs, so it settles your blend. The final pits your top two.
 
-Swipe through four 1080 × 1350 cards. The poster gives your job. The tell quotes an answer you picked. The split names the combination of your two leading styles and shows your star plot. The blind spot comes from your review. Choose **Why this result?** for all 13 decisions and their signed points. Save the current PNG or share it through the browser’s native share sheet when supported.
+Tap a meeting or drag it to the trash. Swipe a confession left for Not me or right for Guilty. In the speed round each pair disappears after 2.4 seconds. At launch, notifications arrive every 0.7 seconds; tap the ones you’d handle. Anything pushed past the fifth slot is missed. On a keyboard use 1–5 to answer or handle, Backspace to undo, and the left and right arrows for confessions, the speed round, the final and results.
+
+After launch, Jo hands you a retro award built from your week, then The Launch Wire runs its headline. Swipe through four 1080 × 1350 cards: your job, the headline, your blend with its star plot, and a roast from your review. Choose **Why this result?** for every round and its points.
 
 ## Scoring
 
-[Questions and scoring](prototype/game.js), [interactions](prototype/quiz.js) and [card rendering](prototype/results.js) are separate. Some answers score two styles. Guilty adds two points, Not me subtracts one, and canceling a meeting subtracts two from its style. Friday pits your two leading styles against each other and gives the chosen one three points. Ties favor the latest direct positive choice. Neither a confession nor a canceled meeting breaks a tie.
+[Questions and scoring](prototype/game.js), [interactions](prototype/quiz.js) and [card rendering](prototype/results.js) are separate. Most answers score two jobs. Guilty adds two points, Not me subtracts one, and canceling a meeting subtracts two. Each speed-round pick adds one point. The final adds three. At launch each job earns up to three points for notifications handled, plus one for the first one tapped. Ties favor the latest deliberate positive choice.
 
-The four axes stay fixed across players. Each radius is relative to the highest score, with negative scores plotted at the center. The labels retain the actual scores. The 12 ordered pairs have distinct names and one-liners. Smooth overrides the pair when all four scores are at least 2 and their spread is 7 or less. Its cover combines all four portraits in grayscale.
+How people play also counts, without telling them. A median answer time under 2.5 seconds adds a point to Slop Cannon. Over 7 seconds, or letting Max say “hello??” twice, adds one to Adult. Going back twice or more adds one to SRE. The breakdown shows these as “How you played”.
+
+The four axes stay fixed across players. Each radius is relative to the highest score, with negative scores plotted at the center. Smooth overrides the pair when all four scores are at least 4 and their spread is 7 or less.
 
 ## Balance checks
 
-The tests enumerate 1,048,576 paths, check all six finals and five results, and verify that no single earlier answer guarantees a verdict. A separate seeded simulation plays 20,000 runs per style. On half of decisions the player favors that style, when available. On the rest they pick uniformly at random. Favoring a style means admitting its confession, denying the others, and sparing its meeting. The test prints a confusion matrix with intended styles in rows and actual results in columns.
+The tests walk all 65,536 combinations of the regular rounds, rotate through five speed-round patterns and try five launch patterns at each leaf, for 327,680 results. They check all six finals and five results, and verify that no single earlier answer guarantees a verdict. A seeded simulation plays 20,000 runs per job, favoring that job on half of decisions. Players get their own job 84–88% of the time. Smooth appears in about 4% of runs.
 
 These are synthetic checks. The next step is a playtest with about ten people to check pacing and how often the results feel right. The quiz has no account connections or analytics.
 

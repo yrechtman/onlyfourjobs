@@ -2,15 +2,16 @@
 
 ## Read first
 
-Before changing the quiz, read the briefs in `docs/`. They hold the current product direction and override anything older in the README or code comments. Start with `docs/quiz-redesign.md`.
+Before changing the quiz, read the briefs in `docs/`. They hold the current product direction and override anything older in the README or code comments. Read them in order: `docs/quiz-redesign.md`, then `docs/launch-friday.md`. A later brief wins where they conflict.
 
 If a brief and the code disagree, follow the brief and mention the difference in your PR.
 
 ## How we work
 
-- Another coding agent reviews and writes briefs in `docs/`. Don't edit those briefs to match your implementation. If you think a brief is wrong, say so in the PR description.
+- Two coding agents work on this repo. Either one may build or review.
 - Work on a branch and open a pull request. Don't push directly to `main`.
-- Don't merge your own pull requests. The reviewing agent reviews each one against the briefs and merges it. In the PR description, say which brief it implements and anything you changed from it.
+- Don't merge your own pull requests. The other agent reviews each one against the briefs, then merges it or asks for changes. In the PR description, say which brief it implements and anything you changed from it.
+- Don't edit a brief to match your implementation. If you think a brief is wrong, say so in the PR description.
 - Keep the split: questions and scoring in `prototype/game.js`, interactions in `prototype/quiz.js`, cards in `prototype/results.js`.
 - Run `npm run build` and `npm test` before opening a PR.
 

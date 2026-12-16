@@ -1,6 +1,7 @@
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 function renderCards(report, posters) {
-  const { id, points, line, subtype, context, mix, blind, experiment } = report;
+  const { id, points, line, sub, subtype, context, mix, blind, experiment } =
+    report;
   const role = game.roles[id];
   const all = [
     {
@@ -8,7 +9,7 @@ function renderCards(report, posters) {
       alt: role.title + ". " + posters[role.title].caption,
     },
   ];
-  const names = ["The type", "The tell", "The split", "The blind spot"];
+  const names = ["The type", "The headline", "The split", "The blind spot"];
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1350;
@@ -78,12 +79,14 @@ function renderCards(report, posters) {
   function capture(alt) {
     all.push({ url: canvas.toDataURL("image/png"), alt });
   }
-  frame("#f8f7ef", "#131311", 1, role.title + "   /   " + context);
-  // Print the actual words the player picked, without rewriting their answer.
+  // A front page written by the player's week.
+  frame("#f8f7ef", "#131311", 1, "The Launch Wire   /   " + context);
   rect(48, 232, 984, 22, role.color);
-  block("“" + line + "”", 289, 880, 148, true);
+  block(line.toUpperCase(), 290, 650, 150, true);
+  rect(48, 968, 984, 3);
+  block(sub, 990, 190, 50);
   rect(48, 1200, 984, 22, role.color);
-  capture(role.title + ". " + context + ". “" + line + "”");
+  capture("The Launch Wire. " + line + " " + sub);
 
   frame(
     "#141412",

@@ -61,124 +61,268 @@ test("Every gallery position saves the corresponding PNG", () => {
 });
 const game = require("../prototype/game.js");
 const outcomes = [...game.ids, "smooth"];
-const balanced = [
-  "hot",
-  true,
-  "slop",
-  "sre",
-  "hot",
-  false,
-  "slop",
-  "hot",
-  true,
-  "sre",
-  "adult",
-  true,
-  "slop",
-];
-function consistent(id) {
-  const answers = [];
+const SPEED = 7,
+  LAPTOP = 9,
+  REVIEW = 10,
+  CHAOS = 13;
+// Launch-chaos answers the UI can reproduce: tap every ping for one job, or none.
+function launch(answers, role) {
+  const shown = {},
+    handled = {};
+  for (const item of game.current(answers).feed) {
+    shown[item.role] = (shown[item.role] || 0) + 1;
+    if (item.role === role) handled[role] = (handled[role] || 0) + 1;
+  }
+  return {
+    first: role,
+    taps: Array(handled[role] || 0).fill(role),
+    handled,
+    shown,
+  };
+}
+const leaning = (id) => (pair) => (pair[id] ? id : Object.keys(pair)[0]);
+function consistent(id, answers = []) {
+  answers = answers.slice();
   while (answers.length < game.total) {
     const q = game.current(answers),
       keys = Object.keys(q.choices || {});
     if (q.kind === "confess") answers.push(q.role === id);
     else if (q.kind === "calendar") answers.push(keys.find((k) => k !== id));
+    else if (q.kind === "speed") answers.push(q.pairs.map(leaning(id)));
+    else if (q.kind === "chaos") answers.push(launch(answers, id));
     else answers.push(q.choices[id] ? id : keys[0]);
   }
   return answers;
 }
-test("Monday changes Tuesday and Wednesday, and Friday remembers Tuesday", () => {
-  const callbacks = new Set();
-  for (const i of [3, 7]) {
-    const scenarios = new Set();
-    for (const id of game.ids) {
-      const a = consistent(id);
-      const q = game.current(a.slice(0, i));
-      scenarios.add(q.messages[0][1]);
-      assert.deepEqual(Object.keys(q.choices).sort(), [...game.ids].sort());
-      for (const answer of game.ids) {
-        a[3] = answer;
-        callbacks.add(game.epilogue(a).messages[1][1]);
-      }
+const balanced = [
+  "sre",
+  true,
+  "hot",
+  "sre",
+  "hot",
+  true,
+  "slop",
+  ["slop", "hot", "slop", "adult", "slop", "adult"],
+  false,
+  "slop",
+  "sre",
+  true,
+  "sre",
+];
+balanced.push(launch(balanced, "hot"));
+test("Monday shapes Tuesday, Wednesday and the launch, and Friday remembers Tuesday", () => {
+  const callbacks = new Set(),
+    headlines = new Set(),
+    echoes = new Set(),
+    leads = new Set();
+  for (const id of game.ids) {
+    const a = consistent(id);
+    const tuesday = game.current(a.slice(0, 3));
+    // Two replies on Tuesday, each worth points to two jobs.
+    assert.equal(Object.keys(tuesday.choices).length, 2);
+    for (const { weights } of Object.values(tuesday.choices))
+      assert.equal(Object.keys(weights).length, 2);
+    leads.add(game.current(a.slice(0, 6)).messages[0][1]);
+    for (const answer of Object.keys(tuesday.choices)) {
+      const b = consistent(id, [...a.slice(0, 3), answer]);
+      callbacks.add(game.epilogue(b).messages[1][1]);
+      headlines.add(game.headline(b)[0]);
+      echoes.add(game.current(b.slice(0, CHAOS)).feed[1].text);
     }
-    assert.equal(scenarios.size, 4);
   }
-  assert.equal(callbacks.size, 16);
+  assert.equal(leads.size, 4);
+  assert.equal(callbacks.size, 8);
+  assert.equal(headlines.size, 8);
+  assert.equal(echoes.size, 8);
 });
-test("Signed scores, split replies, confession ties and adaptive final", () => {
-  const a = ["sre", false, "adult", "hot", "adult", true];
+test("Four-way rounds are rare, and the emoji hide their split", () => {
+  const a = consistent("hot");
+  const four = [];
+  for (let i = 0; i < game.total; i++) {
+    const q = game.current(a.slice(0, i));
+    if (Object.keys(q.choices || {}).length === 4) four.push(q.kind);
+    if (q.kind === "react")
+      for (const { weights } of Object.values(q.choices))
+        assert.equal(Object.keys(weights).length, 2);
+  }
+  assert.deepEqual(four, ["chat", "react", "calendar", "review"]);
+});
+test("The laptop pits your second and third jobs, and the final your top two", () => {
+  for (const id of game.ids) {
+    const a = consistent(id);
+    const before = game.standings(a.slice(0, LAPTOP)).order;
+    assert.deepEqual(
+      Object.keys(game.current(a.slice(0, LAPTOP)).choices).sort(),
+      [before[1], before[2]].sort(),
+    );
+    const top = game.standings(a.slice(0, 12)).order;
+    const final = game.current(a.slice(0, 12));
+    assert.ok(final.choices[top[0]] && final.choices[top[1]]);
+  }
+});
+test("Signed scores, split replies, speed picks, launch taps and ties", () => {
+  const a = ["sre", false, "adult", "sre", "adult", true];
   assert.deepEqual(game.credits(a, 0), [
     ["sre", 2],
     ["adult", 1],
   ]);
   assert.deepEqual(game.credits(a, 1), [["hot", -1]]);
   assert.deepEqual(game.credits(a, 2), [
-    ["adult", 3],
-    ["hot", 1],
+    ["adult", 2],
+    ["sre", 1],
   ]);
   assert.deepEqual(game.credits(a, 4), [["adult", -2]]);
   assert.deepEqual(game.credits(a, 5), [["sre", 2]]);
   assert.deepEqual(game.standings(a).points, {
-    hot: 2,
+    hot: -1,
     slop: 0,
-    sre: 4,
-    adult: 3,
+    sre: 7,
+    adult: 2,
   });
-  // Both styles have 8 points. The review wins despite the later confession.
-  const tie = game.standings([
-    "hot",
-    false,
-    "slop",
-    "adult",
-    "sre",
-    false,
-    "adult",
-    "hot",
-    true,
-    "sre",
-    "slop",
-    true,
+  const b = consistent("slop");
+  b[SPEED] = ["slop", null, "slop", null, "hot", "sre"];
+  assert.deepEqual(game.credits(b, SPEED), [
+    ["slop", 2],
+    ["hot", 1],
+    ["sre", 1],
   ]);
-  assert.equal(tie.points.slop, tie.points.adult);
-  assert.equal(tie.order[0], "slop");
-  assert.deepEqual(game.credits(balanced, 12), [["slop", 3]]);
+  b[CHAOS] = { first: "sre", handled: { sre: 7, adult: 2 }, shown: {} };
+  assert.deepEqual(game.credits(b, CHAOS), [
+    ["sre", 4],
+    ["adult", 2],
+  ]);
 });
-test("Every path produces a verdict and no earlier answer forces a result", () => {
+test("Ties after a timed round go to the most recent tap, not the first", () => {
+  let speedTies = 0,
+    launchTies = 0,
+    seed = 99;
+  const random = () =>
+    (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32;
+  // Varied weeks, so plenty of rounds end level.
+  const week = (n) => {
+    const a = [];
+    while (a.length < n) {
+      const q = game.current(a);
+      const keys = Object.keys(q.choices || {});
+      if (q.kind === "confess") a.push(random() < 0.5);
+      else if (q.kind === "speed")
+        a.push(q.pairs.map((p) => Object.keys(p)[random() < 0.5 ? 0 : 1]));
+      else a.push(keys[Math.floor(random() * keys.length)]);
+    }
+    return a;
+  };
+  for (let trial = 0; trial < 200; trial++) {
+    const before = week(SPEED);
+    const pairs = game.questions[SPEED].pairs;
+    for (let mask = 0; mask < 64; mask++) {
+      const picks = pairs.map((p, k) => Object.keys(p)[(mask >> k) & 1]);
+      const { order, points } = game.standings([...before, picks]);
+      const [a, b] = order;
+      const last = (x) => picks.lastIndexOf(x);
+      if (points[a] !== points[b] || (last(a) < 0 && last(b) < 0)) continue;
+      speedTies++;
+      assert.ok(last(a) > last(b), "speed tie went to " + a);
+    }
+    const friday = week(CHAOS);
+    for (const taps of [
+      ["sre", "hot", "slop", "adult"],
+      ["adult", "slop"],
+      ["slop", "adult", "hot"],
+      ["hot", "sre", "sre", "adult", "slop"],
+    ]) {
+      const handled = {};
+      for (const t of taps) handled[t] = (handled[t] || 0) + 1;
+      const run = [...friday, { first: taps[0], taps, handled, shown: {} }];
+      const { order, points } = game.standings(run);
+      const [a, b] = order;
+      const last = (x) => taps.lastIndexOf(x);
+      if (points[a] !== points[b] || (last(a) < 0 && last(b) < 0)) continue;
+      launchTies++;
+      assert.ok(last(a) > last(b), "launch tie went to " + a);
+    }
+  }
+  assert.ok(speedTies > 0 && launchTies > 0, speedTies + " / " + launchTies);
+});
+test("Awards and headlines only claim what was recorded", () => {
+  const a = consistent("hot");
+  const award = (chaos, signals = { ms: [4000] }) => {
+    const run = [...a.slice(0, CHAOS), chaos];
+    return game.epilogue(run, signals).messages[3][1];
+  };
+  const shown = { hot: 5, slop: 5, sre: 5, adult: 6 };
+  const two = {
+    first: "hot",
+    taps: ["hot", "sre"],
+    handled: { hot: 1, sre: 1 },
+    shown,
+  };
+  assert.doesNotMatch(award(two), /every|all /);
+  assert.match(award(two), /1 (dm|alert) mid-launch/);
+  const quiet = { hot: 5, slop: 5, sre: 3, adult: 6 };
+  const allHot = { first: "hot", taps: [], handled: { hot: 5 }, shown: quiet };
+  assert.match(award(allHot), /answering all 5 dms/);
+  // Slow answers alone never claim Max had to nudge.
+  assert.doesNotMatch(award(two, { ms: [7100] }), /hello/);
+  assert.match(award(two, { ms: [7100] }), /sweet time/);
+  assert.match(award(two, { ms: [4000], nudged: 3 }), /hello\?\?” 3 times/);
+  const one = { first: "sre", taps: ["sre"], handled: { sre: 1 }, shown };
+  assert.match(
+    game.headline([...a.slice(0, CHAOS), one])[1],
+    /handled 1 thing /,
+  );
+  // The Google Form only grows between the launch and 6 pm.
+  const form = consistent("sre", ["sre", true, "sre", "slop"]);
+  assert.match(game.current(form.slice(0, CHAOS)).feed[1].text, /800 rows/);
+  assert.match(game.epilogue(form).messages[1][1], /10,000 rows/);
+});
+test("How you play adds a hidden point or two", () => {
+  const a = consistent("hot");
+  const base = game.standings(a).points;
+  const fast = game.standings(a, { ms: [900, 1200, 1500] }).points;
+  assert.equal(fast.slop, base.slop + 1);
+  const slow = game.standings(a, { ms: [9000, 8000, 9500] }).points;
+  assert.equal(slow.adult, base.adult + 1);
+  const nudged = game.standings(a, { ms: [4000], nudged: 2 }).points;
+  assert.equal(nudged.adult, base.adult + 1);
+  const undos = game.standings(a, { ms: [4000], undos: 3 }).points;
+  assert.equal(undos.sre, base.sre + 1);
+  assert.deepEqual(game.standings(a, { ms: [4000] }).points, base);
+  assert.match(game.epilogue(a, { ms: [900] }).messages[3][1], /^for /);
+});
+test("Every regular path produces a verdict and no earlier answer forces a result", () => {
   const wins = Object.fromEntries(outcomes.map((k) => [k, 0]));
   const seen = new Map(),
     pairs = new Set(),
     blends = new Set();
   const a = [],
     evidence = [];
+  const speeds = [
+    Array(6).fill(null),
+    ...game.ids.map((id) => game.questions[SPEED].pairs.map(leaning(id))),
+  ];
+  let turn = 0;
   function walk() {
     const q = game.current(a);
-    if (q.kind === "final") {
-      const [first, second] = game.standings(a).order;
-      if (!q.choices[first] || !q.choices[second])
-        assert.fail("Wrong final pair");
-      pairs.add(q);
-      for (const id of Object.keys(q.choices)) {
-        a.push(id);
-        const r = game.result(a);
-        if (!(r.id in wins) || !r.line || !r.mix || !r.blind)
-          assert.fail("Invalid result");
-        if (
-          r.id !== "smooth" &&
-          r.points[r.id] === r.points[r.runner] &&
-          r.id !== id
-        )
-          assert.fail("Wrong tiebreak");
-        wins[r.id]++;
-        blends.add(r.subtype);
-        for (const set of evidence) set.add(r.id);
-        a.pop();
-      }
+    if (!q) {
+      const r = game.result(a);
+      if (!(r.id in wins) || !r.line || !r.sub || !r.mix || !r.blind)
+        assert.fail("Invalid result");
+      wins[r.id]++;
+      blends.add(r.subtype);
+      for (const set of evidence) set.add(r.id);
       return;
     }
-    for (const id of q.kind === "confess"
-      ? [true, false]
-      : Object.keys(q.choices)) {
-      const key = [a.length, q.prompt, id].join("/");
+    if (q.kind === "final") pairs.add(q);
+    const opts =
+      q.kind === "confess"
+        ? [true, false]
+        : q.kind === "speed"
+          ? [speeds[turn++ % speeds.length]]
+          : q.kind === "chaos"
+            ? [null, ...game.ids].map((x) => launch(a, x))
+            : Object.keys(q.choices);
+    for (const id of opts) {
+      const key = [a.length, q.prompt, JSON.stringify(id)].join("/");
       if (!seen.has(key)) seen.set(key, new Set());
       evidence.push(seen.get(key));
       a.push(id);
@@ -192,7 +336,7 @@ test("Every path produces a verdict and no earlier answer forces a result", () =
   assert.equal(blends.size, 13);
   assert.equal(
     Object.values(wins).reduce((a, b) => a + b),
-    1048576,
+    327680,
   );
   for (const n of Object.values(wins)) assert.ok(n > 0);
   for (const [key, set] of seen) assert.ok(set.size > 1, key);
@@ -216,10 +360,30 @@ test("Biased players favor their own type half the time, otherwise choose random
           a.push(biased ? q.role === id : random() < 0.5);
         else if (q.kind === "calendar")
           a.push(pick(game.ids.filter((x) => !biased || x !== id)));
-        else
+        else if (q.kind === "speed")
+          a.push(
+            q.pairs.map((p) =>
+              random() < 0.1
+                ? null
+                : random() < 0.5 && p[id]
+                  ? id
+                  : pick(Object.keys(p)),
+            ),
+          );
+        else if (q.kind === "chaos") {
+          const handled = {};
+          for (const r of game.ids)
+            handled[r] =
+              Math.floor(random() * 3) + (r === id && random() < 0.5 ? 2 : 0);
+          a.push({ first: biased ? id : pick(game.ids), handled, shown: {} });
+        } else
           a.push(biased && q.choices[id] ? id : pick(Object.keys(q.choices)));
       }
-      row[game.result(a).id]++;
+      const signals = {
+        ms: Array.from({ length: 10 }, () => 1500 + random() * 6000),
+        undos: random() < 0.2 ? 2 : 0,
+      };
+      row[game.result(a, signals).id]++;
     }
     smooth += row.smooth;
     assert.ok(row[id] / n >= 0.7, id);
@@ -229,24 +393,21 @@ test("Biased players favor their own type half the time, otherwise choose random
   console.log("Smooth share", rate);
   assert.ok(rate >= 0.03 && rate <= 0.05);
 });
-test("The tell quotes an answer, the roast follows the review and Smooth stays distinct", () => {
+test("The headline reads the week, the roast follows the review and Smooth stays distinct", () => {
   const a = consistent("slop");
-  const original = game.result(a);
-  assert.equal(original.line, game.questions[8].prompt);
+  const [line, sub] = game.headline(a);
+  assert.equal(game.result(a).line, line);
+  assert.match(sub, /handled \d+ things/);
   const roasts = new Set();
   for (const id of game.ids) {
-    a[10] = id;
+    a[REVIEW] = id;
     const r = game.result(a);
-    assert.equal(r.id, "slop");
     roasts.add(r.blind);
     assert.ok(r.experiment);
   }
   assert.equal(roasts.size, 4);
-  a[8] = false;
-  assert.equal(game.result(a).line, game.questions[9].choices.slop.text);
-  a[9] = "sre";
-  a[10] = "slop";
-  assert.equal(game.result(a).line, game.questions[10].choices.slop.text);
+  a[CHAOS] = launch(a.slice(0, CHAOS), null);
+  assert.match(game.headline(a)[1], /watched the whole thing/);
   assert.equal(game.result(balanced).id, "smooth");
   assert.equal(game.result(balanced).blind, "Pick one.");
 });
@@ -257,16 +418,25 @@ function quiz(reduce = true) {
   );
   window.matchMedia = () => ({ matches: reduce });
   const timers = new Map();
+  let serial = 0;
   window.setTimeout = (fn, ms) => {
-    timers.set(ms, fn);
-    return ms;
+    timers.set(++serial, [ms, fn]);
+    return serial;
   };
   window.clearTimeout = (id) => timers.delete(id);
+  // Run the oldest timer with this delay.
   const tick = (ms) => {
-    const fn = timers.get(ms);
-    timers.delete(ms);
-    fn();
+    for (const [id, [wait, fn]] of timers)
+      if (wait === ms) {
+        timers.delete(id);
+        fn();
+        return;
+      }
+    assert.fail("No " + ms + " ms timer");
   };
+  // Three seconds per answer keeps the pace signal neutral.
+  let clock = 0;
+  const FakeDate = { now: () => (clock += 3000) };
   // The first card is the actual exported PNG. Exercise navigation independently of canvas layout.
   const drawing = new Proxy(
     { measureText: (s) => ({ width: s.length * 40 }) },
@@ -285,10 +455,12 @@ function quiz(reduce = true) {
     window,
     document,
     navigator: {},
+    Date: FakeDate,
   });
   const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
   const click = (i) => $("#scene").querySelectorAll("button")[i].click();
-  return { $, click, timers, tick };
+  return { $, $$, click, timers, tick };
 }
 test("Chat nudges never answer and stop on navigation", () => {
   const { $, click, timers, tick } = quiz(false);
@@ -298,7 +470,7 @@ test("Chat nudges never answer and stop on navigation", () => {
   assert.match($("#scene").textContent, /hello\?\?/);
   tick(12500);
   assert.match($("#scene").textContent, /👀/);
-  assert.equal($("#count").textContent, "01 / 13");
+  assert.equal($("#count").textContent, "01 / 14");
   click(0);
   tick(300);
   $("#back").click();
@@ -308,36 +480,60 @@ test("Chat nudges never answer and stop on navigation", () => {
   tick(300);
   assert.equal(timers.size, 0);
 });
-test("All five results support the epilogue, four PNGs, back and replay", () => {
-  const { $, click } = quiz();
+test("All five results play through speed, launch, coverage, four PNGs, back and replay", () => {
+  const { $, $$, click, tick } = quiz();
+  const pick = (text) =>
+    click(
+      Array.from($("#scene").querySelectorAll("button")).findIndex((b) =>
+        b.textContent.includes(text),
+      ),
+    );
   for (const id of outcomes) {
     const run = id === "smooth" ? balanced : consistent(id);
     for (let i = 0; i < run.length; i++) {
       const q = game.current(run.slice(0, i));
       assert.equal(
         $("#count").textContent,
-        String(i + 1).padStart(2, "0") + " / 13",
+        String(i + 1).padStart(2, "0") + " / 14",
       );
       const answer = run[i];
-      const pick = () =>
-        q.kind === "confess"
-          ? click(+answer)
-          : click(
-              Array.from($("#scene").querySelectorAll("button")).findIndex(
-                (b) => b.textContent.includes(q.choices[answer].text),
-              ),
-            );
-      pick();
+      if (q.kind === "speed") {
+        answer.forEach((choice, k) =>
+          choice ? pick(q.pairs[k][choice]) : tick(q.seconds * 1000),
+        );
+        continue;
+      }
+      if (q.kind === "chaos") {
+        const mine = new Set(
+          q.feed.filter((x) => x.role === answer.first).map((x) => x.text),
+        );
+        const handle = () => {
+          for (const b of $$(".ping:not(.handled)"))
+            if (mine.has(b.lastChild.textContent)) b.click();
+        };
+        handle();
+        for (let k = 1; k < q.feed.length; k++) {
+          tick(q.every * 1000);
+          handle();
+        }
+        tick(q.seconds * 1000);
+        continue;
+      }
+      const choose = () =>
+        q.kind === "confess" ? click(+answer) : pick(q.choices[answer].text);
+      choose();
       if (i === 4) {
         $("#back").click();
         assert.ok($(".bin"));
-        pick();
+        choose();
       }
     }
     assert.match($("#scene").textContent, /we’re live/);
     assert.ok(
       $("#scene").textContent.includes(game.epilogue(run).messages[1][1]),
     );
+    click(0);
+    assert.ok($(".paper").textContent.includes(game.headline(run)[0]));
     click(0);
     const title = game.roles[id].title;
     assert.equal($("#scene h2").textContent, title);
@@ -346,7 +542,7 @@ test("All five results support the epilogue, four PNGs, back and replay", () => 
       $(".actions a").href.split(",")[1],
       fs.readFileSync("dist/jobs/" + file + ".png", "base64"),
     );
-    for (const suffix of ["", "-tell", "-split", "-blind-spot"]) {
+    for (const suffix of ["", "-headline", "-split", "-blind-spot"]) {
       assert.equal(
         $(".actions a").download,
         "onlyfourjobs-" + file + suffix + ".png",
@@ -355,7 +551,7 @@ test("All five results support the epilogue, four PNGs, back and replay", () => 
       $('[aria-label="Next card"]').click();
     }
     $("#note button").click();
-    assert.equal($("#count").textContent, "01 / 13");
+    assert.equal($("#count").textContent, "01 / 14");
   }
 });
 
