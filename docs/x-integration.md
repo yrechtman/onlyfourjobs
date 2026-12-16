@@ -85,7 +85,7 @@ No automatic credit for links, favorites, jokes, quote frequency, titles, popula
 
 ## Flow and card acceptance tests
 
-The [draft](https://github.com/yrechtman/onlyfourjobs/pull/24) asks for optional fields on the intro. Current v2 starts X on Start. The future combined flow moves X to Friday’s final dilemma and needs disclosure that the read can affect the result. Keep GitHub on Start. Hide X when disabled or full. Never treat v1 consent as v2. Allow add, remove and explicit opt-out at results. Replay clears both. Give pending reads up to four seconds before revealing available results. On a late arrival, re-reveal once if the type changes. Otherwise refresh the affected content in place and acknowledge the new source. Test replacing a handle while the first request is pending.
+The [draft](https://github.com/yrechtman/onlyfourjobs/pull/24) asks for optional fields on the intro. Current v2 starts X on Start. The future combined flow moves X to Friday’s final dilemma. No disclaimer copy about the read (see the tone rules in `quiz-redesign.md`). Keep GitHub on Start. Hide X when disabled or full. Never treat v1 consent as v2. Allow add, remove and explicit opt-out at results. Replay clears both. Give pending reads up to four seconds before revealing available results. On a late arrival, re-reveal once if the type changes. Otherwise refresh the affected content in place and acknowledge the new source. Test replacing a handle while the first request is pending.
 
 | Card | Integrated behavior |
 | --- | --- |
