@@ -76,7 +76,7 @@ async function readX(handle, token, request = fetch, analyze = null) {
   if (analyze) {
     try {
       const read = await analyze(items);
-      if (read) return { ...counts, ...read, mode: "ai" };
+      if (read) return { ...counts, ...read, mode: read.id ? "ai" : "unclear" };
       return { ...counts, id: null, mode: "unclear" };
     } catch (error) {
       console.warn(

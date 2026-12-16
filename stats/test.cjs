@@ -48,6 +48,9 @@ test("Only possible choices, durations and launch counts reach SQL", () => {
   for (const patch of [
     { v: 2 },
     { seconds: -1 },
+    { field: "personal@example.com" },
+    { field: ["sales"] },
+    { field: null },
     { median: Infinity },
     { id: "x" },
     { shared: 32 },
@@ -116,6 +119,19 @@ test("Real Postgres reports stay accurate after duplicate or reordered writes", 
   assert.equal((await report("results")).length, 1);
   assert.equal(+(await report("cards")).find((c) => c.card === 2).shares, 1);
   assert.equal((await report("progress")).length, 2);
+  // Only allowlisted fields reach the report. An older revision cannot change one.
+  const withField = { ...complete(), saved: 0, shared: 0, field: "sales" };
+  for (const s of [withField, { ...withField, seq: 3, field: "legal" },
+    { ...complete(), field: "declined" }]) await db.query(insert, snapshot(s));
+  const fields = await report("work_results");
+  assert.deepEqual(fields.map((row) => row.field).sort(), ["declined", "sales"]);
+  assert.ok(fields.every((row) => +row.plays === 1 && row.verdict === snapshot(done)[8]));
+  const bad = snapshot(complete());
+  bad[16] = "arbitrary text";
+  await assert.rejects(db.query(insert, bad), { code: "23514" });
+  const old = snapshot({ ...withField, seq: 5 }).slice(0, 16);
+  await db.query(insert.replace("_with_field", "").replace(",$17", ""), old);
+  assert.equal((await report("work_results")).length, 2);
   // Match was inserted in v3. The original deck ended at card four.
   const current = snapshot({ ...complete(), saved: 16, shared: 8 });
   await db.query(insert, current);
@@ -175,8 +191,19 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
 
 const githubModel = require("./github-model.cjs");
 const githubHandler = require("../api/github.js");
+const githubSignals = (patch = {}) => ({
+  ...Object.fromEntries(
+    require("../prototype/github.js").signalKeys.map((k) => [k, 0]),
+  ),
+  actions: 12,
+  pushes: 9,
+  opened: 1,
+  reviews: 1,
+  closed: 2,
+  ...patch,
+});
 const githubInput = {
-  counts: [9, 1, 1, 2, 0],
+  signals: githubSignals(),
   items: [
     ["commit", 0, 1, "Stop duplicate writes"],
     ["PR", 2, 1, "Add a regression check"],
@@ -196,7 +223,11 @@ test("GitHub model requests reject unexpected fields, identifiers and oversized 
   for (const patch of [
     { login: "unwanted" },
     { path: [] },
-    { counts: [0] },
+    { counts: [9, 1, 1, 2, 0] },
+    { signals: { actions: 1 } },
+    { signals: githubSignals({ weight: 10 }) },
+    { signals: githubSignals({ reviews: 101 }) },
+    { signals: githubSignals({ reviews: 1.5 }) },
     { items: githubInput.items.slice(0, 2) },
     { items: Array(21).fill(githubInput.items[0]) },
     ...[
@@ -293,27 +324,35 @@ test("AI limits reserve before use, expire and stop at the network and monthly c
   assert.equal(await allowed("b".repeat(32)), false);
 });
 
-test("The same work can have different rhythms, and caption text cannot change a score", async (t) => {
-  const sample = (step) =>
+test("The same work can have different habits, and caption text cannot change a score", async (t) => {
+  const sample = (patch) =>
     githubModel.sample({
-      counts: [6, 0, 0, 0, 0],
+      signals: githubSignals(patch),
       items: Array.from({ length: 6 }, (_, i) => [
         "commit",
-        i * step,
+        i * 7,
         1,
         "Repair import case " + i,
       ]),
     });
-  const short = sample(7),
-    long = sample(12000);
+  // A client can send counts but not weights: the server scores them.
+  const short = sample({
+      commits: 30,
+      spread: 6,
+      focus: 30,
+      stay: 3,
+      created: 2,
+    }),
+    long = sample({ commits: 30, spread: 1, focus: 100, stay: 20 });
   const fast = githubModel.verdict(modelOutput, short);
   const slow = githubModel.verdict(modelOutput, long);
   assert.equal(fast.subject, slow.subject);
+  assert.deepEqual(fast.what, { slop: 3, sre: 8, adult: 4, hot: 2 });
   assert.equal(fast.style, "slop");
   assert.equal(slow.style, "sre");
-  assert.equal(fast.proof, "6 commits in 35 min");
-  assert.match(slow.proof, /41 days/);
-  assert.equal(githubModel.verdict(modelOutput, sample(0)).style, null);
+  assert.equal(fast.proof, "2 new repos in 30 days");
+  assert.match(slow.proof, /same repo on 20 different days/);
+  assert.equal(githubModel.verdict(modelOutput, sample({})).style, null);
   const calls = [];
   t.mock.method(globalThis, "fetch", async (_, opts) => {
     const request = JSON.parse(opts.body);
@@ -334,28 +373,41 @@ test("The same work can have different rhythms, and caption text cannot change a
   assert.equal(calls.length, 2);
   assert.doesNotMatch(
     JSON.stringify(calls[0]),
-    /minutesAgo|burst|project|reviews/,
+    /minutesAgo|project|reviews|focus/,
   );
   assert.doesNotMatch(JSON.stringify(calls[1]), /Repair import/);
   assert.equal(compared.headline, fast.headline);
   assert.equal(compared.headline, "You build the guardrails at full speed.");
+  assert.doesNotMatch(JSON.stringify(calls), /focus|spread|signals/);
   assert.deepEqual(compared.points, fast.points);
 });
 
 const { readX, samplePosts } = require("./x-read.cjs");
-const { analyzePosts, interpret } = require("./x-model.cjs");
+const { analyzePosts, interpret, selectEvidence } = require("./x-model.cjs");
 const xPosts = (lines) =>
   lines.map((text, i) => ({ id: String(i + 1), author_id: "42", text }));
+const move = (post, role, strength = "clear") => ({
+  post,
+  role,
+  strength,
+  action: "test description",
+});
+const reviewX = { moves: [move(1, "sre"), move(2, "sre"), move(3, "slop")] };
 const syntheticX = {
-  scores: { hot: 1, slop: 3, sre: 9, adult: 4 },
+  check: "supported",
+  captionPost: 1,
   examples: [
-    { post: 1, observation: "You test a billing retry on a slow connection." },
+    {
+      post: 1,
+      observation: "You test a billing retry on a slow connection.",
+      caption: "Your default icebreaker is a failing test.",
+    },
     {
       post: 2,
       observation: "You trace the duplicate to a lock that expires early.",
+      caption: "You caught the lock clocking out early.",
     },
   ],
-  caption: "Your default icebreaker is a failing test.",
   habit: "Checks the failure path",
 };
 test("X separates conversation context from scoring and strips identifiers", async () => {
@@ -390,6 +442,7 @@ test("X separates conversation context from scoring and strips identifiers", asy
   });
   assert.equal(sample.items[1].format, "thread");
   assert.doesNotMatch(JSON.stringify(sample), /example|https|42|99/);
+  const calls = [];
   const verdict = await analyzePosts(
     sample.items,
     "example",
@@ -398,24 +451,208 @@ test("X separates conversation context from scoring and strips identifiers", asy
       const body = JSON.parse(opts.body);
       assert.equal(body.providerOptions.gateway.zeroDataRetention, true);
       assert.equal(body.store, false);
-      assert.deepEqual(JSON.parse(body.messages[1].content), sample.items);
+      calls.push(JSON.parse(body.messages[1].content));
+      const reply = calls.length === 1 ? reviewX : syntheticX;
       return Response.json({
-        choices: [{ message: { content: JSON.stringify(syntheticX) } }],
+        choices: [{ message: { content: JSON.stringify(reply) } }],
       });
     },
   );
   assert.equal(verdict.id, "sre");
-  assert.equal(verdict.line, syntheticX.caption);
+  assert.equal(calls.length, 2);
+  const expected = sample.items.map(({ post, text }) => ({ post, text }));
+  assert.deepEqual(calls[0], expected);
+  assert.deepEqual(calls[1].posts, expected.slice(0, 2));
+  assert.doesNotMatch(JSON.stringify(calls), /example|reply|thread|42|99/);
+  assert.deepEqual(verdict.points, { hot: 0, slop: 4, sre: 8, adult: 0 });
+  assert.equal(verdict.line, syntheticX.examples[0].caption);
   assert.equal(verdict.examples.length, 2);
 });
-test("X rejects unsupported evidence, ties, copied posts and unsafe model text", () => {
+test("X requires distinct evidence, a clear example and an outright lead", () => {
+  const choose = (...moves) => selectEvidence({ moves }, Array(6));
+  const [a, b, c] = reviewX.moves;
+  for (const moves of [
+    [],
+    [a],
+    [a, c],
+    [a, a],
+    [a, b, move(1, "hot")],
+    [a, b, c, move(4, "slop")],
+    [a, b, move(7, "hot")],
+    [a, b, move(4, "other")],
+    [a, b, move(4, "adult", "unknown")],
+    [move(1, "adult", "suggestive"), move(2, "adult", "suggestive")],
+  ])
+    assert.ok(!choose(...moves)?.id);
+  const mixed = choose(move(6, "sre", "suggestive"), a, b, c, move(4, "slop"));
+  assert.deepEqual(mixed, {
+    id: "sre",
+    posts: [1, 2],
+    points: { sre: 9, slop: 8, adult: 0, hot: 0 },
+  });
+  assert.equal(choose(a, b, move(3, "sre"), move(4, "sre")).points.sre, 10);
+});
+test("X keeps two conflicting clues separate and never promotes one into a verdict", async () => {
+  const items = samplePosts(
+    xPosts([
+      "I made a prototype.",
+      "We dropped Friday to keep the team rested.",
+      "yes",
+      "no",
+      "later",
+    ]),
+    "42",
+  ).items;
+  const examples = [
+    { post: 1, observation: "You built a first version." },
+    { post: 2, observation: "You made room for a break." },
+  ];
+  async function read(evidence) {
+    let calls = 0;
+    return analyzePosts(items, "example", "fake", async (_, opts) => {
+      const body = JSON.parse(opts.body);
+      const reply =
+        calls++ === 0
+          ? { moves: [move(1, "slop"), move(2, "adult")] }
+          : { examples: evidence };
+      if (calls === 2)
+        assert.deepEqual(
+          JSON.parse(body.messages[1].content).map((p) => p.post),
+          [1, 2],
+        );
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify(reply) } }],
+      });
+    });
+  }
+  const split = await read(examples);
+  assert.deepEqual(split, {
+    id: null,
+    reason: "mixed",
+    examples: [
+      { role: "slop", ...examples[0] },
+      { role: "adult", ...examples[1] },
+    ],
+  });
+  assert.equal((await read(examples.slice(0, 1))).reason, "single");
+  assert.equal((await read([])).reason, "thin");
+  for (const bad of [
+    { post: 1, observation: "You copied @example." },
+    { ...examples[1], post: 3 },
+    examples[0],
+  ]) {
+    assert.deepEqual(await read([examples[0], bad]), {
+      id: null,
+      reason: "copy",
+    });
+  }
+});
+test("X allows one copy rewrite with the same evidence and deadline, never a new verdict", async () => {
+  const items = samplePosts(
+    xPosts([
+      "We fixed the test.",
+      "The lock expired early.",
+      "let's do a demo",
+      "yes",
+      "later",
+    ]),
+    "42",
+  ).items;
+  const invalid = { ...syntheticX, habit: "Read @example" };
+  async function run(first, last) {
+    const calls = [];
+    const result = await analyzePosts(
+      items,
+      "example",
+      "fake",
+      async (_, opts) => {
+        const reply = [reviewX, first, last][calls.length];
+        calls.push({
+          signal: opts.signal,
+          input: JSON.parse(opts.body).messages[1].content,
+        });
+        return Response.json({
+          choices: [{ message: { content: JSON.stringify(reply) } }],
+        });
+      },
+    );
+    if (last) {
+      assert.equal(calls.length, 3);
+      assert.equal(calls[1].input, calls[2].input);
+      assert.equal(calls[0].signal, calls[2].signal);
+    } else assert.equal(calls.length, 2);
+    return result;
+  }
+  assert.equal((await run(invalid, syntheticX)).id, "sre");
+  assert.equal((await run(invalid, invalid)).reason, "copy");
+  assert.equal((await run({ ...syntheticX, check: "thin" })).reason, "thin");
+});
+test("X ignores copies and skips the caption when evidence fails", async () => {
+  const items = samplePosts(
+    xPosts(["Made a prototype.", "MADE A PROTOTYPE!", "yes", "no", "later"]),
+    "42",
+  ).items;
+  let calls = 0;
+  const result = await analyzePosts(
+    items,
+    "example",
+    "fake",
+    async (_, opts) => {
+      calls++;
+      const input = JSON.parse(JSON.parse(opts.body).messages[1].content);
+      assert.deepEqual(
+        input.map((p) => p.post),
+        [1, 3, 4, 5],
+      );
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                moves: [move(1, "slop"), move(2, "slop")],
+              }),
+            },
+          },
+        ],
+      });
+    },
+  );
+  assert.equal(result, null);
+  assert.equal(calls, 1);
+});
+test("X rejects unrelated evidence, copied posts and unsafe model text", () => {
   const items = [
     { text: "We only found the bug after we restarted every worker" },
     { text: "Another independent report" },
+    { text: "I made a demo for the team" },
   ];
+  const decision = selectEvidence(reviewX, items);
+  const forged = interpret(
+    { ...syntheticX, scores: { hot: 10 }, id: "hot" },
+    items,
+    "example",
+    decision,
+  );
+  assert.equal(forged.id, "sre");
+  assert.equal(forged.points.hot, 0);
+  const copied = {
+    ...syntheticX.examples[0],
+    caption: "You only found the bug after we restarted every worker.",
+  };
+  const backup = interpret(
+    { ...syntheticX, examples: [copied, syntheticX.examples[1]] },
+    items,
+    "example",
+    decision,
+  );
+  assert.equal(backup.line, syntheticX.examples[1].caption);
+  assert.doesNotMatch(JSON.stringify(backup), /restarted every worker/);
   for (const patch of [
-    { scores: { ...syntheticX.scores, hot: 9 } },
-    { scores: { ...syntheticX.scores, slop: 11 } },
+    { check: "same_event" },
+    { check: "thin" },
+    { check: "mismatch" },
+    { captionPost: 3 },
+
     { examples: [] },
     { examples: [syntheticX.examples[0], syntheticX.examples[0]] },
     {
@@ -424,13 +661,16 @@ test("X rejects unsupported evidence, ties, copied posts and unsafe model text",
         { post: 3, observation: "You made a demo." },
       ],
     },
-    { caption: "You copied @example." },
-    { caption: "You want example to see this." },
+    ...[9, "You copied @example.", "You want example to see this."].map(
+      (caption) => ({
+        examples: syntheticX.examples.map((e) => ({ ...e, caption })),
+      }),
+    ),
     { habit: "We only found the bug after we restarted every worker" },
     { habit: "Read https://example.org" },
   ]) {
     assert.equal(
-      interpret({ ...syntheticX, ...patch }, items, "example"),
+      interpret({ ...syntheticX, ...patch }, items, "example", decision),
       null,
     );
   }
@@ -467,7 +707,7 @@ test("Replies alone never produce a verdict, even when the model fails", async (
   assert.equal(failed.mode, "unavailable");
   assert.equal(failed.id, null);
   const verdict = await run(9, async (items) =>
-    interpret(syntheticX, items, "example"),
+    interpret(syntheticX, items, "example", selectEvidence(reviewX, items)),
   );
   assert.equal(verdict.id, "sre");
   assert.equal(verdict.replies, 9);
@@ -646,4 +886,117 @@ test("X endpoint requires consent, production and a successful reservation befor
   calls = [];
   assert.equal(await post({ handle: "down" }), 503);
   assert.deepEqual(calls, ["reserve", "X", "pause"]);
+});
+
+const workModel = require("./work-model.cjs");
+const workHandler = require("../api/work.js");
+const workOutput = {
+  field: "sales",
+  label: "Enterprise Sales",
+  roasts: {
+    slop: "You demo features the roadmap hasn't heard of yet.",
+    sre: "Your CRM has fewer duplicates than the product has bugs.",
+    adult: "You've talked three deals out of closing because the customer wasn't ready.",
+    hot: "Procurement sends you a holiday card.",
+    smooth: "Your pipeline is balanced, which means nothing is closing.",
+  },
+  chat: "who let sales demo the build that doesn't exist yet",
+  headline: "Local Rep Sells Feature Before Standup Ends",
+};
+test("Work input is one short plain line, and the endpoint refuses everything else", async () => {
+  assert.equal(workModel.input({ text: "  Enterprise   sales " }), "Enterprise sales");
+  for (const contact of ["a@example.com", "@handle", "+1 (212) 555-1234",
+    "https://example.org/job", "example.net/jobs", "＠account"]) {
+    assert.equal(workModel.input({ text: contact }), null);
+    assert.equal(workModel.input({ text: "Sales " + contact }), "Sales");
+  }
+  for (const body of [
+    null,
+    {},
+    { text: "" },
+    { text: "   " },
+    { text: 5 },
+    { text: "x".repeat(81) },
+    { text: "one\ntwo" },
+    { text: "sales", quiz: "hot" },
+  ])
+    assert.equal(workModel.input(body), null);
+  const headers = {
+    "sec-fetch-site": "same-origin",
+    origin: "https://onlyfourjobs.com",
+    "content-type": "application/json",
+  };
+  for (const [options, expected] of [
+    [{ method: "GET" }, 405],
+    [{ headers: { ...headers, origin: "https://elsewhere.example" } }, 403],
+    [{ headers: { ...headers, "sec-fetch-site": "cross-site" } }, 403],
+    [{ headers: { ...headers, "content-type": "text/plain" } }, 415],
+    [{ body: { text: "" } }, 400],
+    [{ body: "{" }, 400],
+    [{ body: { text: "x".repeat(600) } }, 413],
+    // Outside production nothing reaches the model.
+    [{}, 503],
+  ]) {
+    const res = { setHeader() {}, end() {} };
+    await workHandler(
+      { method: "POST", headers, body: { text: "sales" }, ...options },
+      res,
+    );
+    assert.equal(res.statusCode, expected);
+  }
+});
+test("Work reads keep a closed field and drop long, linked or missing lines", async (t) => {
+  assert.deepEqual(workModel.check(workOutput), workOutput);
+  for (const patch of [
+    { field: "astronaut" },
+    { label: "x".repeat(25) },
+    { label: "" },
+    { chat: "see https://example.com" },
+    { headline: "Ask @someone" },
+    { chat: "go to example.org" },
+    { chat: "call 212-555-1234" },
+    { roasts: { ...workOutput.roasts, smooth: undefined } },
+    { roasts: { ...workOutput.roasts, hot: "x".repeat(141) } },
+    { headline: "x".repeat(101) },
+  ])
+    assert.equal(workModel.check({ ...workOutput, ...patch }), null);
+  let sent;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    sent = JSON.parse(options.body);
+    return Response.json({
+      choices: [{ message: { content: JSON.stringify(workOutput) } }],
+    });
+  });
+  const safe = workModel.input({ text: "Enterprise sales me@example.com" });
+  const read = await workModel.analyze(safe, "test");
+  assert.equal(sent.store, false);
+  assert.equal(read.label, "Enterprise Sales");
+  // The model sees the typed line and nothing from the quiz.
+  assert.deepEqual(JSON.parse(sent.messages[1].content), {
+    work: "Enterprise sales",
+  });
+  assert.equal(sent.response_format.json_schema.strict, true);
+  // Hidden reasoning can use up the budget and return nothing.
+  assert.deepEqual(sent.reasoning, { enabled: false });
+  assert.equal(sent.model, "anthropic/claude-sonnet-5.5");
+});
+test("Work limits reserve before use and stop at the network and monthly caps", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("CREATE SCHEMA quiz");
+  const sql = fs.readFileSync(__dirname + "/work-limit.sql", "utf8");
+  await db.exec(sql);
+  await db.exec(sql);
+  const allowed = async (bucket) =>
+    (await db.query("SELECT quiz.reserve_work_read($1) AS ok", [bucket]))
+      .rows[0].ok;
+  const key = "c".repeat(32);
+  assert.equal(await allowed("invalid"), false);
+  for (let i = 0; i < 6; i++) assert.equal(await allowed(key), true);
+  assert.equal(await allowed(key), false);
+  await db.exec(
+    "UPDATE quiz.work_budget SET attempts=14999 WHERE bucket='month'",
+  );
+  assert.equal(await allowed("d".repeat(32)), true);
+  assert.equal(await allowed("e".repeat(32)), false);
 });

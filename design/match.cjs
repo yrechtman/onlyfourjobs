@@ -264,7 +264,7 @@ function miniPlot(comp, cx, cy, r, pad = 18) {
 }
 
 // Name each corner of the hero plot, in the same colors as card three.
-function axisLabels(cx, cy, r) {
+function axisLabels(cx, cy, r, size = 20) {
   const c = (key) =>
     key === "sre"
       ? "#3d6bea"
@@ -279,23 +279,24 @@ function axisLabels(cx, cy, r) {
       heavy,
       x,
       y,
-      20,
+      size,
       c(key),
       align,
-      200,
+      220,
     );
   return (
-    t("slop", cx, cy - r - 10, "center") +
-    t("adult", cx, cy + r + 26, "center") +
-    t("hot", cx - r - 12, cy + 7, "right") +
-    t("sre", cx + r + 12, cy + 7, "left")
+    t("slop", cx, cy - r - size * 0.5, "center") +
+    t("adult", cx, cy + r + size * 1.25, "center") +
+    t("hot", cx - r - size * 0.6, cy + size * 0.35, "right") +
+    t("sre", cx + r + size * 0.6, cy + size * 0.35, "left")
   );
 }
-// Card four: your closest match, then everyone else who shares your type.
+// Card four: your closest match, then the three closest others in your type.
+// Everyone else in the type is listed under "Why this result?".
+const peers = (comp) => game.cluster(comp).slice(0, 3);
 function matchCard(comp) {
   const type = game.typeName(comp.type).toUpperCase();
-  const others = game.cluster(comp).slice(0, 6);
-  const color = lead(comp);
+  const others = peers(comp);
   // Portrait on the left, who they are on the right.
   const name = para(
     comp.name.toUpperCase(),
@@ -318,9 +319,13 @@ function matchCard(comp) {
     "left",
     496,
   );
-  const why = para(comp.why, heavy, 536, name.end + 106, 32, ink, 480, 3, 1.25);
+  // A two-line name leaves less room, so the tagline sets a little tighter.
+  const long = name.end > 300;
+  const why = long
+    ? para(comp.why, heavy, 536, name.end + 102, 30, ink, 480, 3, 1.2)
+    : para(comp.why, heavy, 536, name.end + 106, 32, ink, 480, 3, 1.25);
   // The plot sits in the same place on every card, under the words.
-  const plot = 716;
+  const plot = 714;
   let s =
     rect(0, 0, 1080, 1350, paper) +
     words("ONLY FOUR JOBS", heavy, 48, 80, 43, ink) +
@@ -331,30 +336,31 @@ function matchCard(comp) {
     name.svg +
     from +
     why.svg +
-    miniPlot(comp, 784, plot, 50, 12) +
-    axisLabels(784, plot, 50 + 12) +
+    miniPlot(comp, 784, plot, 56, 12) +
+    axisLabels(784, plot, 56 + 12, 26) +
     rect(48, 828, 984, 3, ink);
   if (others.length)
     s += words(
       comp.type === "smooth" ? "ALSO SMOOTH" : "ALSO " + type,
       heavy,
       48,
-      872 + (2 - Math.ceil(others.length / 3)) * 80,
-      26,
+      880,
+      30,
       gray,
     );
-  // Center the tiles in the space left, however many there are.
-  const rows = Math.ceil(others.length / 3);
-  const top = 900 + (2 - rows) * 80;
+  // Three big tiles, centered if there are fewer.
+  const w = 304,
+    gap = 36;
+  const left = 48 + (984 - others.length * w - (others.length - 1) * gap) / 2;
   others.forEach((o, i) => {
-    const x = 54 + (i % 3) * 332,
-      y = top + Math.floor(i / 3) * 176;
-    const label = para(o.name, heavy, x + 140, y + 26, 24, ink, 176, 2, 1.1);
+    const x = left + i * (w + gap),
+      y = 912;
+    const label = para(o.name, heavy, x, y + 238, 32, ink, w - 76, 2, 1.08);
     s +=
-      picture(o, x, y, 120, 140, "t" + i, 5, 0.42) +
+      picture(o, x + 5, y + 5, w - 10, 190, "t" + i, 5, 0.5) +
       label.svg +
-      words(o.from, heavy, x + 140, label.end + 26, 18, gray, "left", 176) +
-      miniPlot(o, x + 164, y + 116, 18, 6);
+      words(o.from, heavy, x, label.end + 34, 24, gray, "left", w - 76) +
+      miniPlot(o, x + w - 30, y + 236, 22, 8);
   });
   s +=
     rect(48, 1259, 984, 6, ink) +
@@ -378,12 +384,10 @@ function buildMatches() {
       " Also " +
       game.typeName(comp.type) +
       ": " +
-      game
-        .cluster(comp)
-        .slice(0, 6)
+      peers(comp)
         .map((o) => o.name)
         .join(", ") +
       ".",
   }));
 }
-module.exports = { buildMatches, matchCard, slug };
+module.exports = { buildMatches, matchCard, peers, slug };
