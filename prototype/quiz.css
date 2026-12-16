@@ -1706,26 +1706,32 @@ div.chat {
   gap: 10px;
   padding-top: 18px;
 }
+/* Optional, so it reads lighter than Start. */
 .intro-github {
-  border: 1.6px solid var(--ink);
-  background: #fffef9;
-  padding: 12px 13px 11px;
+  border-top: 1px solid var(--rule);
+  padding-top: 14px;
 }
 .intro-github label {
   display: block;
-  font-weight: 800;
-  font-size: 16px;
-  letter-spacing: -0.03em;
-  margin-bottom: 8px;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  margin-bottom: 7px;
+}
+.intro-github label span {
+  font: 500 11px var(--mono);
+  text-transform: uppercase;
+  color: var(--gray);
+  margin-left: 4px;
 }
 .intro-github input {
   width: 100%;
   font: 500 16px Inter, sans-serif;
   color: var(--ink);
   background: white;
-  border: 1.5px solid var(--ink);
+  border: 1px solid #b9b7ae;
   border-radius: 0;
-  padding: 11px 12px;
+  padding: 10px 12px;
 }
 .intro-github small {
   display: block;
@@ -1780,7 +1786,7 @@ div.chat {
     gap: 8px;
   }
   .intro-github {
-    padding: 9px 11px;
+    padding-top: 10px;
   }
   .intro-github label {
     font-size: 15px;
