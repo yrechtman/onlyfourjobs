@@ -518,7 +518,7 @@
         box,
         "small",
         "",
-        "No sign-in. We read your last 90 days of public activity for a secret bonus.",
+        "No sign-in. AI compares your public GitHub titles, timing and activity counts for a secret bonus.",
       );
     }
     const go = add(form, "button", "action dark", "Start →");
@@ -1118,7 +1118,13 @@
   }
   document.addEventListener("keydown", (e) => {
     if (document.querySelector("dialog[open]")) return;
-    if (e.target?.closest?.("input, textarea")) return;
+    // Fields take their own keys, and Enter on a focused link or button
+    // does what it natively does.
+    const target = e.target?.closest?.(
+      "a, button, input, select, textarea, [contenteditable]",
+    );
+    if (target && (e.key === "Enter" || e.key === " " || target.matches("input, select, textarea, [contenteditable]")))
+      return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || locked) return;
     if (e.key === "Backspace") {
       e.preventDefault();
@@ -1126,9 +1132,9 @@
       return;
     }
     if (opening && !answers.length) {
-      if (e.key === "Enter") {
+      if (e.key === "Enter" && !target) {
         e.preventDefault();
-        body.querySelector("form")?.requestSubmit();
+        body.querySelector("#scene.intro form")?.onsubmit(e);
       }
       return;
     }

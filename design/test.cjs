@@ -549,7 +549,7 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
     $("#scene.intro form").onsubmit({ preventDefault() {} });
   };
   if (!keepIntro) start();
-  return { $, $$, click, start, timers, tick, encodes: () => encodes };
+  return { $, $$, click, start, timers, tick, window, document, encodes: () => encodes };
 }
 test("The launch email edits in place, and Send or the timer ends it", () => {
   const { $, $$, click, tick } = quiz();
@@ -1088,6 +1088,38 @@ test("The intro explains the premise, credits the post and offers GitHub", async
   assert.equal($("#github-start").textContent, "Checking GitHub…");
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   assert.equal($("#github-start").textContent, "@octocat");
+});
+
+test("Enter on a focused link keeps its native action and starts nothing", () => {
+  let lookups = 0;
+  const fetch = () => {
+    lookups++;
+    return new Promise(() => {});
+  };
+  const { $, window, document } = quiz(true, "dist/web/index.html", {
+    fetch,
+    keepIntro: true,
+  });
+  $("#intro-github").value = "octocat";
+  const press = (el, key) => {
+    const e = new window.Event("keydown", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "key", { value: key });
+    el.dispatchEvent(e);
+    return e;
+  };
+  for (const link of document.querySelectorAll(".pitch a")) {
+    const e = press(link, "Enter");
+    assert.equal(e.defaultPrevented, false);
+    assert.ok($("#scene.intro"));
+  }
+  // Digits typed into the field are not answers either.
+  press($("#intro-github"), "1");
+  assert.ok($("#scene.intro"));
+  assert.equal(lookups, 0);
+  // Enter with nothing focused still starts, and takes the handle along.
+  press(document.body, "Enter");
+  assert.ok($("#scene.chat"));
+  assert.equal(lookups > 0, true);
 });
 
 test("Skipping GitHub on the intro starts Monday with the usual link", () => {
