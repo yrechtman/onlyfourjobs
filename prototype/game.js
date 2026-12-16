@@ -144,7 +144,7 @@ const game = (() => {
   };
   // The laptop pits your second and third strongest jobs, so it settles the blend.
   const laptops = {
-    sre: "Datadog’s been green for 11 days. You don’t trust it.",
+    sre: "A spreadsheet that runs half the company. Don’t touch column F.",
     hot: "Calendar, LinkedIn and a group chat called “launch party 🔥”",
     slop: "Cursor, three terminals and localhost:3000 saying “test test test”",
     adult: "A doc with 40 comments. 38 are yours.",

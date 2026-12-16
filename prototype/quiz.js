@@ -15,11 +15,12 @@
     page = 0,
     cards = null,
     undoSpeed = null;
-  let xReceipt = null, xPending = null, xProblem = "";
+  // xHandle is kept in memory only, to print on the player's own cards.
+  let xReceipt = null, xPending = null, xProblem = "", xHandle = "";
   function resetX() {
     xPending?.abort();
     xPending = xReceipt = null;
-    xProblem = "";
+    xProblem = xHandle = "";
   }
   async function startX(handle) {
     resetX();
@@ -29,8 +30,9 @@
     xPending = null;
     xReceipt = result.data || null;
     xProblem = result.error || "";
+    if (xReceipt) xHandle = handle;
     // Keep the current question, timers and result page intact.
-    if ($("github-results") || document.querySelector(".holding")) render();
+    if ($("github-results")) render();
   }
   const xEnabled =
     typeof xCompare !== "undefined" && !!window.crypto?.randomUUID;
@@ -40,61 +42,30 @@
       : github.create((jump) => {
           const trigger = $("github-start");
           if (trigger) trigger.textContent = profile.label;
-          if (!$("github-results") && !document.querySelector(".holding"))
-            return;
+          if (!$("github-results")) return;
           if (jump) page = githubPage;
           if (!profile.receipt && page === githubPage) page = 0;
           render();
         });
-  // One profile (PROFILE flag): GitHub and X shape the result instead of adding
-  // their own cards. Pending reads count as skipped until they land.
-  const unified = typeof receiptsProfile !== "undefined" && !!profile;
-  const optOut = { github: false, x: false };
-  let scored = null,
-    scoring = null,
-    held = false,
-    holdTimer = null,
-    shownType = null,
-    moved = null;
-  function sources() {
-    return {
-      github: receiptsProfile.github(
-        profile?.pending ? null : profile?.state,
-        profile?.receipt,
-        optOut.github,
-      ),
-      x: receiptsProfile.x(xReceipt, xProblem, optOut.x),
-    };
-  }
-  function resetProfile() {
-    scoring?.abort();
-    scoring = scored = moved = shownType = null;
-    window.clearTimeout(holdTimer);
-    holdTimer = null;
-    held = false;
-    optOut.github = optOut.x = false;
-  }
-  // Scores the current inputs once. A reply for older inputs is ignored.
-  function rescore(points, src) {
-    const key = receiptsProfile.key(points, src);
-    if (scored?.key === key || scoring?.key === key) return key;
-    scoring?.abort();
-    scoring = null;
-    if (!receiptsProfile.contributes(src.github) && !receiptsProfile.contributes(src.x)) {
-      scored = { key, data: null };
-      return key;
-    }
-    const request = new AbortController();
-    request.key = key;
-    scoring = request;
-    receiptsProfile.score(points, src, request.signal).then((data) => {
-      if (scoring !== request) return;
-      scoring = null;
-      scored = { key, data };
-      if (document.body.classList.contains("result")) render();
-    });
-    return key;
-  }
+  // One profile (PROFILE flag): GitHub and X shape the result. See profile.js.
+  const receipts =
+    typeof receiptsProfile !== "undefined" && profile
+      ? receiptsProfile.session({
+          github: profile,
+          x: () => ({ data: xReceipt, problem: xProblem, pending: !!xPending, enabled: xEnabled }),
+          editX: () =>
+            xCompare.edit(xReceipt, (result, handle) => {
+              resetX();
+              xReceipt = result;
+              if (result) xHandle = handle || "";
+              render();
+            }, xProblem),
+          clearX: resetX,
+          render: () => render(),
+          add,
+          button,
+        })
+      : null;
   // What you do at work. Hosted builds only, since the read comes from /api/work.
   // Only the AI's short label and lines are shown, never what was typed.
   const asks = !!profile;
@@ -409,18 +380,14 @@
       hot: "launch party 🔥",
       slop: "localhost:3000",
       adult: "Launch plan   ·   40",
-      sre: "Datadog",
+      sre: "ops_tracker_v7.xlsx",
     };
     const win = add(b, "span", "window " + id);
     win.setAttribute("aria-hidden", "true");
     add(win, "span", "titlebar", titles[id]);
     const preview = add(win, "span", "preview");
     if (id === "slop") add(preview, "span", "", "$ test test test ▋");
-    if (id === "sre")
-      for (const n of [
-        4, 5, 3, 5, 6, 4, 3, 4, 5, 4, 5, 4, 3, 5, 4, 4, 5, 6, 5, 4, 5,
-      ])
-        add(preview, "i").style.height = n * 4 + "%";
+    if (id === "sre") for (let k = 0; k < 18; k++) add(preview, "i");
     if (id === "adult") for (let k = 0; k < 5; k++) add(preview, "i");
     if (id === "hot") for (let k = 0; k < 3; k++) add(preview, "i");
   }
@@ -688,10 +655,8 @@
     if (profile) {
       const box = add(form, "div", "intro-github");
       const title = add(box, "div", "bonus-title",
-        unified
-          ? "Bring receipts "
-          : (xEnabled ? "Add your GitHub and X" : "Add your GitHub") +
-            " for best results on your truest self ");
+        (xEnabled ? "Add your GitHub and X" : "Add your GitHub") +
+          " for best results on your truest self ");
       add(title, "span", "", "optional");
       const fields = add(box, "div", xEnabled ? "profile-fields" : "");
       function account(id, name, placeholder) {
@@ -708,31 +673,9 @@
       }
       field = account("intro-github", "GitHub", "username");
       if (xEnabled) xField = account("intro-x", "X", "@handle");
-      if (unified) {
-        // "I don't have one" is evidence. A blank field is not.
-        const outs = add(box, "div", "profile-optouts");
-        for (const [k, input, name] of [
-          ["github", field, "GitHub"],
-          ["x", xField, "X"],
-        ]) {
-          if (!input) continue;
-          const toggle = button(outs, "optout", "", () => {
-            optOut[k] = !optOut[k];
-            show();
-          });
-          const show = () => {
-            input.disabled = optOut[k];
-            if (optOut[k]) input.value = "";
-            toggle.textContent = optOut[k]
-              ? "No " + name + " · undo"
-              : "I don't have " + name;
-            toggle.setAttribute("aria-pressed", String(optOut[k]));
-          };
-          show();
-        }
-      }
       error = add(box, "p", "gh-error");
       error.setAttribute("role", "alert");
+      receipts?.intro(box, title, { github: field, x: xField });
     }
     const go = add(form, "button", "action dark", "Start →");
     go.type = "submit";
@@ -884,7 +827,7 @@
       choices(scene, q);
     }
   }
-  function explain(report, view, src, data) {
+  function explain(report, view) {
     const dialog = add(document.body, "dialog", "breakdown");
     dialog.setAttribute("aria-labelledby", "review-title");
     const head = add(dialog, "div", "review-head");
@@ -1020,32 +963,14 @@
       dialog.showModal();
       return;
     }
-    const { id, runner } = report;
-    // Combined scores are 0 to 10. The breakdown keeps talking in quiz points.
-    const points = report.combined ? report.quiz.points : report.points;
+    const { id, runner, points } = report;
     const leader = report.order[0];
     const gap = points[leader] - points[runner];
     add(dialog, "h2", "", roles[id].title);
-    if (view) {
-      add(dialog, "p", "summary", view.verdict);
-      const notes = {
-        skipped: "Not added.",
-        opt_out: "You said you don't have one. That counts a little.",
-        quiet: "Account found with little public activity. That counts a little.",
-        read: "Read from public activity counts.",
-        failed: "Couldn't read it, so it didn't count.",
-      };
-      for (const [k, name] of [["github", "GitHub"], ["x", "X"]]) {
-        if (k === "x" && !xEnabled) continue;
-        add(dialog, "p", "summary", name + ": " + notes[src[k].state]);
-      }
-      for (const r of data?.reasons || [])
-        add(dialog, "p", "summary", "· " + r.text);
-      if (!data && (receiptsProfile.contributes(src.github) || receiptsProfile.contributes(src.x)))
-        add(dialog, "p", "summary", "The receipts scorer didn't answer, so this is your quiz result.");
-    }
-    const summary =
-      id === "smooth"
+    receipts?.explain(dialog, report, view);
+    const summary = report.combined
+      ? receipts.summary(report)
+      : id === "smooth"
         ? "You scored at least " +
           game.smoothFloor +
           " on every axis, with " +
@@ -1059,9 +984,7 @@
           " + " +
           roles[runner].title +
           ". " +
-          (report.combined
-            ? "Your receipts settled it."
-            : gap
+          (gap
             ? "You led by " + gap + " point" + (gap === 1 ? "" : "s") + "."
             : "Your last choice broke the tie.") +
           " " +
@@ -1218,148 +1141,31 @@
     credit(row, "Subscribe to 99% Derisible ↗", links.subscribe, "action dark");
     credit(row, "Follow @yrechtman ↗", links.x, "action");
   }
-  // One button for both sources on results.
-  function receiptsLabel(src) {
-    const part = (k, name) => {
-      if (optOut[k]) return "No " + name;
-      if (k === "github") {
-        if (profile.pending) return "GitHub…";
-        if (!profile.hasName) return null;
-        return src.github.state === "failed" ? "GitHub failed" : profile.label;
-      }
-      if (xPending) return "X…";
-      if (xProblem) return "X failed";
-      return xReceipt ? "X ✓" : null;
-    };
-    const parts = [part("github", "GitHub"), xEnabled && part("x", "X")].filter(Boolean);
-    return parts.length ? "Receipts: " + parts.join(" · ") : "＋ Add receipts";
-  }
-  function editReceipts(src) {
-    const dialog = add(document.body, "dialog", "github-dialog receipts-dialog");
-    dialog.setAttribute("aria-labelledby", "receipts-title");
-    const head = add(dialog, "div", "gh-top");
-    add(head, "span", "", "Your receipts");
-    button(head, "gh-close", "×", () => dialog.close()).setAttribute("aria-label", "Close");
-    add(dialog, "h2", "big", "Bring receipts").id = "receipts-title";
-    add(dialog, "p", "", "GitHub and X can settle a close quiz. A clear quiz lead stays.");
-    const states = {
-      skipped: "Not added",
-      opt_out: "You don't have one",
-      quiet: "Found, but little public activity",
-      read: "Read",
-      failed: "Couldn't read it. It doesn't count.",
-    };
-    const row = (k, name, has, edit, remove) => {
-      const box = add(dialog, "div", "receipt-row");
-      add(box, "strong", "", name);
-      add(
-        box,
-        "span",
-        "",
-        (k === "github" ? profile.pending : xPending) ? "Checking…" : states[src[k].state],
-      );
-      if (!optOut[k])
-        button(box, "github-link", has ? "Edit" : "Add", () => {
-          dialog.close();
-          edit();
-        });
-      if (has && !optOut[k])
-        button(box, "github-edit", "Remove", () => {
-          dialog.close();
-          remove();
-          render();
-        });
-      button(box, "github-edit optout", optOut[k] ? "Undo" : "I don't have one", () => {
-        optOut[k] = !optOut[k];
-        if (optOut[k]) remove();
-        dialog.close();
-        render();
-      });
-    };
-    row("github", "GitHub", profile.hasName, () => profile.edit(true), () => profile.reset());
-    if (xEnabled)
-      row(
-        "x",
-        "X",
-        !!(xReceipt || xProblem || xPending),
-        () =>
-          xCompare.edit(
-            xReceipt,
-            (result) => {
-              resetX();
-              xReceipt = result;
-              render();
-            },
-            xProblem,
-          ),
-        () => resetX(),
-      );
-    dialog.onclose = () => dialog.remove();
-    dialog.showModal();
-  }
   function showResult(scene) {
-    let src = null,
-      view = null,
-      data = null;
-    if (unified) {
-      src = sources();
-      const key = rescore(game.standings(answers, signals).points, src);
-      const busy = profile.pending || !!xPending || scoring?.key === key;
-      // Give pending receipts up to four seconds before the first reveal.
-      if (busy && !held && !shownType) {
-        add(scene, "p", "holding", "Checking your receipts…");
-        // One timer for the whole wait, so arrivals can't stretch it.
-        holdTimer ??= window.setTimeout(() => {
-          holdTimer = null;
-          held = true;
-          if (document.body.classList.contains("result")) render();
-        }, 4000);
-        return;
-      }
-      data = scored?.data || null;
-    }
+    const combined = receipts?.prepare(scene, game.standings(answers, signals).points);
+    if (combined === false) return;
     stats?.reveal();
-    const report = game.result(answers, signals, data?.combined);
+    const report = game.result(answers, signals, combined?.combined);
     report.work = work?.read || null;
-    if (unified) {
-      view = receiptsView(report, src, data);
-      if (shownType && report.id !== shownType)
-        moved = { from: shownType, to: report.id };
-      shownType = report.id;
-    }
+    const view = receipts?.reveal(scene, report);
     const role = roles[report.id];
     add(scene, "h2", posters ? "sr" : "", role.title);
-    if (moved)
-      add(
-        scene,
-        "p",
-        "moved",
-        "Your result changed. " +
-          roles[moved.from].title +
-          " → " +
-          roles[moved.to].title,
-      ).setAttribute("role", "status");
     if (posters) {
       // Keep canvas encoding off the first result paint. Cache each page on use.
-      const bonus = unified ? null : profile?.receipt;
+      const bonus = receipts ? null : profile?.receipt;
       // Logical card IDs stay stable when either optional result arrives or is removed.
       const pages = Array.from({ length: githubPage }, (_, i) => i);
       report.pressure = pressureRead(answers[13]);
-      report.references = referenceCheck(report, bonus, xReceipt);
+      report.references = receipts ? null : referenceCheck(report, bonus, xReceipt);
       pages.push(pressurePage, cofounderPage);
-      // One profile weaves the sources into cards 2, 3 and 5 instead.
-      if (report.references && !unified) pages.push(referencePage);
+      if (report.references) pages.push(referencePage);
       if (bonus) pages.push(githubPage);
-      if (xReceipt && !unified) pages.push(xPage);
+      if (xReceipt && !receipts) pages.push(xPage);
       if (!pages.includes(page)) page = 0;
       const deck = (cards = []);
       let compare, xLink;
-      if (unified) {
-        const bar = add(scene, "div", "github-bar");
-        bar.id = "github-results";
-        const label = receiptsLabel(src);
-        button(bar, "github-link", label, () => editReceipts(src));
-      } else if (profile) {
+      if (receipts) receipts.bar(scene);
+      else if (profile) {
         const bar = add(scene, "div", "github-bar");
         bar.id = "github-results";
         compare = button(
@@ -1387,9 +1193,10 @@
               return;
             }
             if (xReceipt && page !== xPage) return go(0, xPage);
-            xCompare.edit(xReceipt, (result) => {
+            xCompare.edit(xReceipt, (result, handle) => {
               resetX();
               xReceipt = result;
+              if (result) xHandle = handle || "";
               page = result ? xPage : 0;
               render();
             }, xProblem);
@@ -1399,12 +1206,29 @@
         xLink.setAttribute("aria-live", "polite");
         if (xPending) xLink.setAttribute("aria-label", "Reading X posts. Cancel lookup");
       }
+      // Put the player's handle on their cards: X first, else GitHub.
+      // Only after a read worked, so a typo or someone else's 404 never prints.
+      const player = xReceipt && xHandle
+        ? "@" + xHandle
+        : profile?.receipt && profile.name
+          ? "@" + profile.name
+          : "";
       const getCard = (i) =>
         (deck[i] ??= renderCard(
           report,
           posters,
           i,
-          unified ? view : i === xPage ? xReceipt : bonus,
+          view || (i === xPage ? xReceipt : bonus),
+          undefined,
+          {
+            player,
+            onImage: () => {
+              // A pre-rendered card finished loading: draw it again with the handle.
+              if (cards !== deck) return;
+              delete deck[i];
+              if (page === i) go(0);
+            },
+          },
         ));
       const img = add(scene, "img", "card");
       img.width = 1080;
@@ -1526,7 +1350,8 @@
         const card = getCard(page);
         img.onerror = null;
         img.style.backgroundImage = "";
-        if (page === 0 && cover.preview) {
+        // A personalized cover is its own image, not the shared preview.
+        if (page === 0 && cover.preview && card.url === cover.url) {
           img.style.backgroundImage = "url(" + cover.thumb + ")";
           img.style.backgroundSize = "cover";
           img.onerror = () => {
@@ -1606,7 +1431,7 @@
       page === xPage || (page === githubPage && profile?.receipt?.citations)
         ? "See evidence"
         : "Why this result?",
-      () => explain(report, view, src, data),
+      () => explain(report, view),
     );
     why.id = "why";
     back.after(why);
@@ -1615,7 +1440,7 @@
       profile?.reset();
       answers.length = 0;
       resetX();
-      if (unified) resetProfile();
+      receipts?.reset();
       fetched.clear();
       signals.ms.length = 0;
       signals.undos = signals.nudged = 0;

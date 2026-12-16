@@ -535,6 +535,10 @@ const github = (() => {
       get pending() {
         return !!controller;
       },
+      // The handle behind a finished read, for the player's own cards.
+      get name() {
+        return receipt ? name : "";
+      },
       get label() {
         if (controller) return "Checking GitHub…";
         if (problem) return "GitHub failed · Retry";

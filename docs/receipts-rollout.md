@@ -7,7 +7,9 @@ What's built, behind `PROFILE=1` in a production build (the flag also needs the 
 - `prototype/profile.js` maps GitHub and X onto the source contract in `docs/x-integration.md` and calls `/api/profile`.
 - `api/profile.js` and `stats/profile-model.cjs`: one DeepSeek V4 Flash call, temperature 0, numbers and states only, strict validation, quiz fallback. Prompt version `profile-v1`.
 - `game.result(answers, signals, combined)` recomputes type, runner-up, blend, receipts and match from the combined scores, and keeps the quiz-only result. Without scores it returns exactly today's result.
-- Results show five cards. One receipts button and dialog replace the GitHub and X links. The intro adds "I don't have one" for each field.
+- All of it lives in `prototype/profile.js`. `quiz.js` and `results.js` only call it through a few one-line hooks, so the flag adds almost nothing to the files other work touches.
+- No GitHub, X or Reference check card. The sources are woven into cards 2, 3 and 5. One receipts button and dialog replace the GitHub and X links. The intro adds "I don't have one" for each field.
+- Saved X reads use a separate key (`x2p`) with the flag on, since reads saved before it lack numeric features.
 
 To turn it on:
 

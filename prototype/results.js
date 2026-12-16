@@ -39,59 +39,6 @@ function xExplanation(receipt) {
     return "We couldn’t verify the wording, so we left it off the card.";
   return "No clear pattern across these posts.";
 }
-// One profile: the copy cards 2, 3 and 5 need when receipts shaped the result.
-// sources: live states per source. scored: validated /api/profile output.
-const sourceName = { github: "GitHub", x: "X" };
-function topOf(v) {
-  return ["slop", "sre", "adult", "hot"].reduce((a, k) => (v[k] > v[a] ? k : a), "slop");
-}
-function receiptsView(report, sources, scored) {
-  const read = ["github", "x"].filter(
-    (k) => sources[k]?.state === "read" && scored?.bySource?.[k],
-  );
-  const used = ["github", "x"].filter((k) =>
-    ["read", "quiet"].includes(sources[k]?.state),
-  );
-  const optOut = ["github", "x"].filter((k) => sources[k]?.state === "opt_out");
-  const final = report.id;
-  const quizTop = report.quiz.id === "smooth" ? report.quiz.order[0] : report.quiz.id;
-  const tops = Object.fromEntries(read.map((k) => [k, topOf(scored.bySource[k])]));
-  const title = (k) => game.roles[k].title;
-  const moved = report.combined && final !== report.quiz.id;
-  let verdict;
-  if (moved && !read.length && optOut.length)
-    verdict = "No " + sourceName[optOut[0]] + ". Checks out.";
-  else if (moved) verdict = "Your receipts moved you.";
-  else if (!read.length) verdict = "Your quiz says it all.";
-  else {
-    const off = read.filter((k) => tops[k] !== quizTop);
-    if (!off.length)
-      verdict =
-        (read.length === 2 ? "GitHub and X agree." : "Your " + sourceName[read[0]] + " agrees.") +
-        " No notes.";
-    else if (off.length === 1)
-      verdict = "You say " + title(quizTop) + ". " + sourceName[off[0]] + " says " + title(tops[off[0]]) + ".";
-    else if (tops.github === tops.x)
-      verdict = "You say " + title(quizTop) + ". The internet disagrees.";
-    else verdict = "Quiz, GitHub and X all disagree. Classic.";
-  }
-  const reason = (k) => scored?.reasons?.find((r) => r.source === k)?.text || null;
-  const backer = read.find((k) => tops[k] === final && reason(k));
-  const dissent = read.find((k) => tops[k] !== final);
-  return {
-    unified: true,
-    verdict,
-    stamp: ["QUIZ", ...used.map((k) => sourceName[k].toUpperCase())].join(" + "),
-    bySource: scored?.bySource || null,
-    outlines: read,
-    receipt: backer ? { label: sourceName[backer].toUpperCase(), text: reason(backer) } : null,
-    dissent: dissent
-      ? sourceName[dissent] + " says " + title(tops[dissent]) + "." +
-        (reason(dissent) ? " " + reason(dissent) : "")
-      : null,
-  };
-}
-
 // These are stories about a run. They never feed back into scoring.
 function cofounderAd({ id, runner }) {
   // Each combination gets a promise and the missing half of it.
@@ -220,21 +167,80 @@ function referenceCheck(report, gh, x) {
   return { rows, headline: lines[styles.join("/")] || "The quiz couldn’t pin you down. Your references tried." };
 }
 
+// Pre-rendered cards (1 and 4) are images. A handle can only go on them once
+// they've loaded, so the first paint shows the plain card and notify redraws it.
+const loadedCards = new Map();
+function loadedCard(url, notify) {
+  let entry = loadedCards.get(url);
+  if (!entry) {
+    if (typeof Image === "undefined") return null;
+    const image = new Image();
+    entry = { image, waiting: new Set() };
+    image.onload = () => {
+      const waiting = [...entry.waiting];
+      entry.waiting.clear();
+      waiting.forEach((f) => f());
+    };
+    image.src = url;
+    loadedCards.set(url, entry);
+  }
+  if (entry.image.complete && entry.image.naturalWidth) return entry.image;
+  if (notify) entry.waiting.add(notify);
+  return null;
+}
+// The player's handle replaces the page counter, top right, in the header's type.
+function stampHandle(c, player, color) {
+  c.fillStyle = color;
+  c.font = "800 41px Inter";
+  c.textAlign = "right";
+  c.letterSpacing = -41 * 0.045 + "px";
+  c.fillText(player, 1032, 80, 420);
+}
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
-function renderCard(report, posters, index, bonus, targetCanvas) {
+// player: "@handle" from a GitHub or X read that worked, or "". onImage: called
+// when a pre-rendered card has loaded and can be drawn again with the handle.
+function renderCard(report, posters, index, bonus, targetCanvas, { player = "", onImage } = {}) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment, work } =
     report;
   const role = game.roles[id];
   // Your job, plus what you do at work when the AI read it.
   const who = (title) => (work?.label ? title + "  ·  " + work.label : title);
   const roast = work?.roasts?.[id] || null;
-  if (index === 0) {
+  if (index === 0 || (index === 3 && matchCards?.[report.comp.name])) {
     const poster = posters[role.title];
-    return { url: poster.url, alt: role.title + ". " + poster.caption };
-  }
-  if (index === 3 && matchCards?.[report.comp.name]) {
-    const { url, alt } = matchCards[report.comp.name];
-    return { url, alt };
+    const plain =
+      index === 0
+        ? { url: poster.url, alt: role.title + ". " + poster.caption }
+        : {
+            url: matchCards[report.comp.name].url,
+            alt: matchCards[report.comp.name].alt,
+          };
+    const image = player && !targetCanvas && loadedCard(plain.url, onImage);
+    if (!image) return plain;
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1080;
+      canvas.height = 1350;
+      const c = canvas.getContext("2d");
+      c.drawImage(image, 0, 0, 1080, 1350);
+      // Cover the printed page counter with the card's own background, and
+      // write the handle in the color of the header rule.
+      const pixel = (x, y) => {
+        const [r, g, b] = c.getImageData(x, y, 1, 1).data;
+        return "rgb(" + r + "," + g + "," + b + ")";
+      };
+      const fg = pixel(540, 111);
+      c.fillStyle = pixel(1070, 20);
+      c.fillRect(600, 36, 480, 60);
+      stampHandle(c, player, fg);
+      return {
+        url: canvas.toDataURL("image/png"),
+        alt: player + ". " + plain.alt,
+      };
+    } catch {
+      // A cross-origin copy (a local file, say) can't be read back. Keep the plain card.
+      return plain;
+    }
   }
   const canvas = targetCanvas || document.createElement("canvas");
   canvas.width = 1080;
@@ -265,7 +271,8 @@ function renderCard(report, posters, index, bonus, targetCanvas) {
     ink = fg;
     rect(0, 0, 1080, 1350, bg);
     text("ONLY FOUR JOBS", 48, 80, 43);
-    text(
+    if (player) stampHandle(c, player, ink);
+    else text(
       i >= githubPage
         ? "BONUS"
         : "0" + (i + 1) + " / " + String(githubPage).padStart(2, "0"),
@@ -322,7 +329,10 @@ function renderCard(report, posters, index, bonus, targetCanvas) {
     lines.forEach((s, i) => text(s, x, top + step * i, size, family));
   }
   function capture(alt) {
-    return { url: targetCanvas ? null : canvas.toDataURL("image/png"), alt };
+    return {
+      url: targetCanvas ? null : canvas.toDataURL("image/png"),
+      alt: (player ? player + ". " : "") + alt,
+    };
   }
   if (index === pressurePage) {
     const { headline, fixes, cuts, adds, first, last, sent, elapsed } = report.pressure;
@@ -373,7 +383,7 @@ function renderCard(report, posters, index, bonus, targetCanvas) {
     }
     rect(48, 987, 984, 4);
     text(role.title.toUpperCase() + (id === "smooth" ? "" : "   /   " + subtype.toUpperCase()), 48, 1054, 36, "800 Inter", dark, 645);
-    text("DM ME ↓", 1032, 1054, 39, "800 Inter", dark, 258, "right");
+    text(player ? "DM " + player : "DM ME ↓", 1032, 1054, 39, "800 Inter", dark, player ? 330 : 258, "right");
     rect(0, 1095, 1080, 255, role.color);
     for (let x = 0; x < 1080; x += 24) rect(x, 1095, 12, 3, dark);
     for (let k = 0; k < 9; k++) {
@@ -556,17 +566,14 @@ function renderCard(report, posters, index, bonus, targetCanvas) {
     block(core.toUpperCase(), 262, 432, 132, true, 88, 904);
     ink = "#131311";
     text("FROM YOUR WEEK", 48, 800, 32, "800 Inter", "#77756f");
-    const extra = bonus?.unified ? bonus.receipt : null;
-    const shown = receipts.slice(0, extra ? 2 : 3);
-    if (extra) shown.push(extra.label + ": " + extra.text);
-    shown.forEach((line, i) => {
+    receipts.forEach((line, i) => {
       rect(48, 850 + i * 108, 24, 24, game.roles[report.order[0]].color);
       block(line, 822 + i * 108, 104, 50, false, 96, 936);
     });
     rect(48, 1170, 984, 3);
     block(pairing, 1180, 70, 40);
     return capture(
-      role.title + ". " + core + " " + shown.join(". ") + ". " + pairing,
+      role.title + ". " + core + " " + receipts.join(". ") + ". " + pairing,
     );
   }
   if (index === 2 || comparison) {
@@ -611,16 +618,7 @@ function renderCard(report, posters, index, bonus, targetCanvas) {
             ? "All four"
             : role.title + " × " + game.roles[report.runner].title,
       );
-      text(
-        bonus?.unified ? bonus.stamp : "YOUR MIX",
-        1032,
-        182,
-        30,
-        "800 Inter",
-        "#bdbdb8",
-        bonus?.unified ? 640 : 240,
-        "right",
-      );
+      text(bonus?.unified ? bonus.stamp : "YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", bonus?.unified ? 640 : 240, "right");
     }
     // These positions never rotate, so two people's shapes can be compared.
     const axes = [
@@ -665,29 +663,7 @@ function renderCard(report, posters, index, bonus, targetCanvas) {
     );
     c.lineJoin = "round";
     poly(shape, comparison ? "#f8f7ef33" : role.color + "65", "#f8f7ef", 7);
-    // One profile: the quiz alone solid, GitHub dashed, X dotted, all from the same call.
-    if (bonus?.unified && bonus.bySource) {
-      const outline = (v, dash, color, width) => {
-        const top = Math.max(...Object.values(v), 1);
-        c.setLineDash(dash);
-        poly(
-          axes.map((axis) => point(axis, v[axis[0]] / top)),
-          null,
-          color,
-          width,
-        );
-        c.setLineDash([]);
-      };
-      outline(bonus.bySource.quiz, [], "#ffd9a0", 4);
-      if (bonus.outlines.includes("github"))
-        outline(bonus.bySource.github, [17, 9], "#52e3ff", 5);
-      if (bonus.outlines.includes("x"))
-        outline(bonus.bySource.x, [3, 9], "#f8f7ef", 6);
-      const legend = [["QUIZ", "#ffd9a0"], ...bonus.outlines.map((k) =>
-        k === "github" ? ["GITHUB DASHED", "#52e3ff"] : ["X DOTTED", "#f8f7ef"])];
-      legend.forEach(([label, color], i) =>
-        text(label, 1032, 1000 - (legend.length - 1 - i) * 34, 26, "800 Inter", color, 300, "right"));
-    }
+    if (bonus?.unified) bonus.draw({ poly, point, axes, text, c });
     if (comparison) {
       const strongest = Math.max(...Object.values(bonus.points));
       const other = axes.map((axis) =>
@@ -811,7 +787,7 @@ function renderCard(report, posters, index, bonus, targetCanvas) {
         subtype +
         ". Relative to your strongest score. " +
         axes
-          .map(([key]) => game.roles[key].title + " " + points[key] + " points")
+          .map(([key]) => game.roles[key].title + " " + points[key] + (report.combined ? " of 10" : " points"))
           .join(", ") +
         ". " +
         mix,
@@ -850,9 +826,7 @@ function renderCard(report, posters, index, bonus, targetCanvas) {
   const dissent = bonus?.unified ? bonus.dissent : null;
   if (last) block(last, 1001, dissent ? 160 : 235, 56);
   if (dissent) block(dissent, 1180, 70, 40);
-  return capture(
-    who(role.title) + ". " + blind + " " + last + (dissent ? " " + dissent : ""),
-  );
+  return capture(who(role.title) + ". " + blind + " " + last + (dissent ? " " + dissent : ""));
 }
 // Agent mode: one card for a quiz someone's agent took for them. Drawn on the
 // server (agent/card.cjs) onto a canvas it passes in, so the browser never runs

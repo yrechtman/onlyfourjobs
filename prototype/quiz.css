@@ -1163,15 +1163,20 @@ div.chat {
   letter-spacing: -0.05em;
   padding: 6px;
 }
+/* A spreadsheet: six columns, and column F is the one holding it all up. */
 .sre .preview {
-  background: #232332;
-  flex-direction: row;
-  align-items: center;
-  gap: 1px;
+  background: #fff;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  align-content: center;
+  gap: 2px;
 }
 .sre i {
+  background: #e4ece6;
+  height: 9px;
+}
+.sre i:nth-child(6n) {
   background: #76ec9b;
-  flex: 1;
 }
 .hot .preview {
   background: white;

@@ -1662,6 +1662,7 @@ test("Adding, editing and removing GitHub always targets the last card", async (
       /Back to my result/,
     );
   }
+  assert.doesNotMatch($(".card").alt, /@octocat/);
   $("#github-results .github-link").click();
   await submit();
   $("#why").click();
@@ -1670,7 +1671,9 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   $('[aria-label="Previous card"]').click();
   assert.match($(".actions a").download, /-references\.png$/);
   assert.match($(".card").alt, /GitHub says SRE.+You put out the fire/);
-  assert.doesNotMatch($(".card").alt, /octocat|Fix regression/);
+  // The handle heads the player's cards once the read works. Titles never do.
+  assert.match($(".card").alt, /^8 of 9\. @octocat\. /);
+  assert.doesNotMatch($(".card").alt, /Fix regression/);
   assert.equal($("#why").textContent, "Why this result?");
   $("#github-results .github-link").click();
   assert.equal($("#why").textContent, "See evidence");
@@ -1679,6 +1682,7 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   $(".github-edit").click();
   $(".gh-clear").click();
   assert.match($(".card").alt, /1 of 7/);
+  assert.doesNotMatch($(".card").alt, /@octocat/);
   assert.equal($$(".dots button").length, 7);
   $('[aria-label="Previous card"]').click();
   assert.match($(".card").alt, /7 of 7/);
@@ -1794,7 +1798,8 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   reply(Response.json(result));
   await second;
   assert.match($(".card").alt, /9 of 9.+X says Slop Cannon/);
-  assert.doesNotMatch($(".card").alt, /example/);
+  // The handle goes on the player's cards once a read works, never before.
+  assert.match($(".card").alt, /^9 of 9\. @example\. /);
   assert.match($(".actions a").download, /-x\.png$/);
   $("#why").click();
   assert.match($(".breakdown").textContent, /The X read/);
@@ -1812,7 +1817,9 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   assert.match($(".card").alt, /9 of 10/);
   $('[aria-label="Reference check"]').click();
   assert.match($(".card").alt, /Quiz says .+GitHub says SRE.+X says Slop Cannon/);
-  assert.doesNotMatch($(".card").alt, /octocat|example|Fix regression/);
+  // With both reads, the X handle heads the card. GitHub titles never appear.
+  assert.match($(".card").alt, /^8 of 10\. @example\. /);
+  assert.doesNotMatch($(".card").alt, /octocat|Fix regression/);
   $('[aria-label="GitHub comparison"]').click();
   $('[aria-label="Next card"]').click();
   assert.match($(".card").alt, /10 of 10.+X says/);
@@ -2206,4 +2213,46 @@ test("Reference checks use supported sources only and omit account metadata", ()
   assert.equal(agent.rows[0].source, "Codex");
   assert.equal(agent.rows[0].line, "You brought a demo.");
   assert.notEqual(agent.headline, check.headline);
+});
+
+test("Review fixes: combined scale in the breakdown and alt text, no idle redraw", async () => {
+  const before = await quizTitle();
+  const flip = game.ids.find((k) => game.roles[k].title !== before);
+  const q = playProfile({ login: "octocat", scorer: () => Response.json(profileReply(flip)) });
+  await toResults(q);
+  // Every read landed, so the four-second deadline is gone and can't redraw for nothing.
+  assert.ok([...q.timers.values()].every(([ms]) => ms !== 4000));
+  q.$('[aria-label="Next card"]').click();
+  q.$('[aria-label="Next card"]').click();
+  assert.match(q.$(".card").alt, /9 of 10/);
+  assert.doesNotMatch(q.$(".card").alt, /\d points/);
+  // A combined Smooth result explains itself on the combined scale.
+  const smooth = playProfile({
+    login: "octocat",
+    scorer: () => Response.json({ ...profileReply(flip), combined: { slop: 6, sre: 6, adult: 6, hot: 6 } }),
+  });
+  await toResults(smooth);
+  assert.equal(smooth.$("#scene h2").textContent, "Smooth");
+  smooth.$("#why").click();
+  assert.match(smooth.$(".breakdown").textContent, /within a point of each other, out of 10/);
+  assert.doesNotMatch(smooth.$(".breakdown").textContent, /You scored at least/);
+});
+
+test("X reads saved before the combined profile are not reused by it", async () => {
+  const localStorage = new FakeStorage();
+  let calls = 0;
+  const good = {
+    mode: "ai", version: 2, total: 25, replies: 20, threads: 2, quotes: 1, id: "adult", line: "You check the cost.",
+    examples: [{ post: 1, observation: "You ask who pays." }, { post: 4, observation: "You check whether the dates work." }],
+  };
+  const load = (extra) =>
+    vm.runInNewContext(
+      fs.readFileSync("prototype/stash.js", "utf8") + "\n" + fs.readFileSync("prototype/x.js", "utf8") + "\nxCompare",
+      { localStorage, window: { crypto }, setTimeout, clearTimeout, fetch: async () => (calls++, Response.json(good)), ...extra },
+    );
+  await load({}).read("test", new AbortController());
+  await load({}).read("test", new AbortController());
+  assert.equal(calls, 1);
+  await load({ receiptsProfile: {} }).read("test", new AbortController());
+  assert.equal(calls, 2);
 });

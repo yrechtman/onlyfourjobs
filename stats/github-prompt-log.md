@@ -38,10 +38,10 @@ Cases pair each account with three simulated quiz runs for its label (bias 0.3 t
 | Checklist | 3 | 0 | 68.2% | 70.0% | 63.3% | 65.0% |
 | Raw titles | 4 | 1 | 69.7% | 70.0% | 71.7% | 70.0% |
 
-The one kept change: "If the quiz lead is 4 or more, the quiz leader stays on top." Every other proposal tried to read routine engineering more carefully and made things worse or no better. `prompts/raw-v1.txt` is the kept version. The production prompt in `stats/profile-model.cjs` (`profile-v1`) adapts it to the live source contract.
+The one kept change: "If the quiz lead is 4 or more, the quiz leader stays on top." Every other proposal tried to read routine engineering more carefully and made things worse or no better. `prompts/raw-v1.txt` is the kept version. A production version (`profile-v1`, adapted to the live source contract) is parked with the rest of the combined-result build in #29.
 
 **Spend.** $1.65 across 2,275 gateway calls: $0.71 Opus reviewing, $0.40 Opus signal check, $0.27 DeepSeek scoring, $0.19 Haiku comparison, the rest under $0.02 each.
 
-**Decision.** Ship the combined scorer behind `PROFILE=1`, off by default, with the protective prompt. With these labels GitHub can't improve on the quiz. It can only avoid hurting it.
+**Decision.** Don't ship the combined scorer yet. With these labels GitHub can't improve on the quiz. It can only avoid hurting it. The live integration (endpoint, X extractor wiring, cards) is parked in #29 until a scorer beats the quiz alone on hand-labeled profiles, per `docs/receipts-profile.md`.
 
 **What would change this.** Bio keywords measure job titles, which the post says are the wrong question. Better ground truth is the next step, in this order: hand labels from people who know the account, then "felt right / felt wrong" from opted-in players. Then retest raw titles against the checklist, and try GitHub features the scorer doesn't see yet, such as review comments' content or which repos people comment in.
