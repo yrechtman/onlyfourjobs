@@ -1475,10 +1475,11 @@ test("The intro explains the premise, credits the post and offers GitHub", async
     $("#scene.intro h2").textContent,
     "There will only be four jobs.",
   );
-  assert.match(
-    $(".intro-github small").textContent,
-    /AI reads .*public (GitHub )?commit, PR and issue titles/,
+  assert.equal(
+    $(".intro-github .bonus-title").textContent,
+    "Add your GitHub for best results on your truest self optional",
   );
+  assert.equal($(".intro-github small"), null);
   assert.deepEqual(
     $$(".jobs b").map((b) => b.textContent),
     ["Slop Cannon", "SRE", "Adult", "Hot Person"],
@@ -1857,7 +1858,7 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
       return new Promise((resolve) => { reply = resolve; });
     },
   });
-  assert.match($("#profile-note").textContent, /25 public X posts including replies/);
+  assert.match($(".bonus-title").textContent, /^Add your GitHub and X for best results on your truest self/);
   $("#intro-x").value = "x.com/example/status/12";
   start("octocat");
   assert.match($(".gh-error").textContent, /X handle/);
