@@ -23,8 +23,9 @@ const x = { state: "read", features: { counts, axes } };
 const skip = { state: "skipped" }, failed = { state: "failed" };
 const optOut = { state: "opt_out" }, quiet = { state: "quiet" };
 
-// Stand in for the HTTP boundary and the gateway, using the same numeric
-// request, strict output checks and quiz replay as a player would get.
+const reasons = [{ source: "quiz", text: "You led with the demo." }];
+
+// Script the final API scores to exercise the browser and quiz replay.
 async function play(seed, sources, contributing, combined, expected) {
   const quiz = quizRun("hot", 0.3, seed);
   const before = game.result(quiz.answers, quiz.signals);
@@ -34,14 +35,10 @@ async function play(seed, sources, contributing, combined, expected) {
   const fetch = async (url, options) => {
     calls.push(url);
     const input = model.input(JSON.parse(options.body));
-    const result = await model.analyze(input, "offline", async (_, opts) => {
-      inputs.push(JSON.parse(JSON.parse(opts.body).messages[1].content));
-      if (!combined) return new Response(null, { status: 503 });
-      const bySource = { quiz: hot, ...contributing };
-      const reasons = [{ source: "quiz", text: "You led with the demo." }];
-      const content = JSON.stringify({ combined, bySource, reasons });
-      return Response.json({ choices: [{ message: { content } }] });
-    });
+    inputs.push(input);
+    if (!combined) return new Response(null, { status: 503 });
+    const bySource = { quiz: hot, ...contributing };
+    const result = model.check({ combined, bySource, reasons }, input);
     return result ? Response.json(result) : new Response(null, { status: 204 });
   };
   const browser = vm.runInNewContext(client + "\nreceiptsProfile", { game, fetch });
@@ -90,4 +87,57 @@ test("An outage or malformed score preserves Smooth, but valid receipts can move
   await play(29, sources, outlines);
   await play(29, sources, outlines, { ...slop, hot: 99 });
   await play(29, sources, outlines, slop, "slop");
+});
+
+// Here only the gateway is scripted. The server computes every combined score.
+const closeQuiz = { slop: 10, sre: 1, adult: 2, hot: 7 };
+const measured = {
+  github: { state: "read", features: {
+    ...github.features, points: { slop: 0.6, sre: 2, adult: 9.8, hot: 1 },
+  } },
+  x: { state: "read", features: { counts, axes: { slop: 1, sre: 4, adult: 10, hot: 2 } } },
+};
+const bothWeights = { quiz: 6, github: 7, x: 7 };
+
+function blend(sources, weights, estimates = {}, quiz = closeQuiz) {
+  const sent = model.input({ version: model.version, quiz, github: skip, x: skip, ...sources });
+  assert.ok(sent);
+  return model.analyze(sent, "offline", async () => {
+    if (!weights) return new Response(null, { status: 503 });
+    const content = JSON.stringify({ weights, estimates, reasons });
+    return Response.json({ choices: [{ message: { content } }] });
+  });
+}
+
+test("Either account can change a close quiz using its measured scores", async () => {
+  const gh = await blend({ github: measured.github }, { quiz: 6, github: 7 });
+  const xOnly = await blend({ x: measured.x }, { quiz: 6, x: 7 });
+  assert.deepEqual(gh.combined, { slop: 5, sre: 2, adult: 6, hot: 4 });
+  assert.deepEqual(xOnly.combined, { slop: 5, sre: 3, adult: 6, hot: 4 });
+});
+
+test("Both measured accounts contribute to the same weighted average", async () => {
+  const read = await blend(measured, bothWeights);
+  assert.deepEqual(read.weights, bothWeights);
+  assert.deepEqual(read.combined, { slop: 4, sre: 2, adult: 8, hot: 3 });
+});
+
+test("A four-point lead gains enough quiz weight to win outright while retaining both accounts", async () => {
+  const quiz = { ...closeQuiz, hot: 6 };
+  const read = await blend(measured, bothWeights, {}, quiz);
+  assert.ok(read.weights.quiz > bothWeights.quiz);
+  assert.equal(read.weights.github, 7);
+  assert.equal(read.weights.x, 7);
+  assert.ok(game.acceptsProfile(quiz, read.combined));
+  assert.ok(read.combined.adult > quiz.adult);
+});
+
+test("Only unmeasured sources can receive estimates", async () => {
+  const read = await blend({ x: optOut }, { quiz: 6, x: 2 }, { x: adult });
+  assert.deepEqual(read.combined, { slop: 9, sre: 2, adult: 4, hot: 7 });
+  assert.equal(await blend(measured, bothWeights, { x: slop }), null);
+});
+
+test("A gateway outage propagates to the API for quiz-only fallback", async () => {
+  await assert.rejects(blend(measured, null), /gateway_503/);
 });

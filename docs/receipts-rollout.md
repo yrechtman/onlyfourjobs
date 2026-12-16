@@ -14,7 +14,11 @@ What's built, behind `PROFILE=1` in a production build (the flag also needs the 
 
 ## Reading the scores
 
-The scorer sees all four raw quiz scores with play adjustments already applied, each available GitHub score (including tenths) and X axis, plus counts and source states. It uses the counts as context when a score is present. A missing score can still leave usable counts. A standalone X verdict is never converted into invented points.
+The scorer sees all four raw quiz scores with play adjustments already applied, each available GitHub score (including tenths) and X axis, plus counts and source states. It uses the counts as context when a score is present. The model picks a positive integer weight for each available source. Only accounts with missing vectors get estimated scores. The model cannot replace a measured vector or supply the final score.
+
+The quiz weight starts at 5–10. Measured accounts get 1–10, counts alone 1–3, an explicit opt-out 1–2 and quiet accounts 1. For each job, multiply each source score by its weight, sum and divide by the sum of weights. Round once to the nearest whole score. If a protected leader would be lost, raise the quiz weight until the existing four-point rule passes. Impossible or malformed inputs revert to the quiz. The browser checks the same arithmetic. Percentages are rounded for display and are shown when every weighted input has a column.
+
+A missing score can still leave usable counts. A standalone X verdict is never converted into invented points.
 
 “Why this result?” shows a column for the quiz, each successful read and the final result. The chart uses the same values. The quiz scales down proportionally if the top score exceeds ten and stops at zero. The original quiz ledger appears below. A quiet account or explicit opt-out can supply context without getting a made-up score column. Skips and failures add no evidence. A failed blend can be retried from this dialog without another account lookup.
 

@@ -1280,38 +1280,111 @@ test("A four-point raw lead survives every accepted profile, including the Smoot
     assert.equal(game.acceptsProfile(smooth, scores(3, 9, 2, 3)), true);
   }
 });
-test("The profile scorer sends numbers only and falls back on bad output", async (t) => {
-  let sent;
-  let reply = JSON.stringify(profileOutput);
-  t.mock.method(globalThis, "fetch", async (url, options) => {
-    sent = JSON.parse(options.body);
-    return Response.json({ choices: [{ message: { content: reply } }] });
+// The gateway chooses weights and estimates only missing scores. The public
+// API still returns the combined vector, individual outlines and reasons.
+const profileAdvice = {
+  weights: { quiz: 6, github: 3, x: 1 },
+  estimates: { github: profileOutput.bySource.github, x: profileOutput.bySource.x },
+  reasons: [
+    { source: "quiz", text: "You checked the deadline before starting the demo." },
+    { source: "github", text: "You keep old projects working." },
+    { source: "x", text: "You said you don't have an account." },
+  ],
+};
+const expectedBlend = { slop: 3, sre: 8, adult: 1, hot: 7 };
+function analyzeProfile(input, advice, inspect = () => {}) {
+  return profileModel.analyze(input, "test", async (_, options) => {
+    inspect(JSON.parse(options.body));
+    const content = typeof advice === "string" ? advice : JSON.stringify(advice);
+    return Response.json({ choices: [{ message: { content } }] });
   });
+}
+test("The profile gateway requests weights and only estimates missing scores", async () => {
   const input = profileModel.input(profileBody);
-  const read = await profileModel.analyze(input, "test");
-  assert.equal(read.combined.sre, 9);
+  let sent;
+  const read = await analyzeProfile(input, profileAdvice, (body) => { sent = body; });
+  assert.deepEqual(read.combined, expectedBlend);
+  assert.deepEqual(read.weights, profileAdvice.weights);
+  assert.deepEqual(read.bySource.quiz, { hot: 10, slop: 4, sre: 9, adult: 0 });
+  assert.deepEqual(read.bySource.github, profileAdvice.estimates.github);
+  assert.deepEqual(read.bySource.x, profileAdvice.estimates.x);
   assert.equal(sent.store, false);
   assert.equal(sent.temperature, 0);
   assert.equal(sent.model, profileModel.model);
   assert.equal(sent.providerOptions.gateway.zeroDataRetention, true);
   assert.equal(sent.response_format.json_schema.strict, true);
   const schema = sent.response_format.json_schema.schema;
-  assert.deepEqual(schema.properties.bySource.required, ["quiz", "github", "x"]);
-  assert.equal(schema.properties.bySource.properties.github.properties.hot.type, "integer");
+  assert.deepEqual(Object.keys(schema.properties).sort(), ["estimates", "reasons", "weights"]);
+  assert.deepEqual(schema.properties.weights.required, ["quiz", "github", "x"]);
+  assert.deepEqual(schema.properties.estimates.required, ["github", "x"]);
+  assert.equal(schema.properties.estimates.properties.github.properties.hot.type, "integer");
   assert.deepEqual(schema.properties.reasons.items.properties.source.enum, ["quiz", "github", "x"]);
-  await profileModel.analyze(profileModel.input({ ...profileBody, x: { state: "failed" } }), "test");
-  assert.deepEqual(sent.response_format.json_schema.schema.properties.bySource.required, ["quiz", "github"]);
-  await profileModel.analyze(input, "test");
-  assert.match(sent.messages[0].content, /quiz is Smooth. There is no single winner to protect/);
-  assert.match(sent.messages[0].content, /non-Smooth quiz with a lead of 4 or more/);
   assert.deepEqual(JSON.parse(sent.messages[1].content), input);
   assert.doesNotMatch(sent.messages[1].content, /octocat|title|http/);
-  reply = JSON.stringify([profileOutput]);
-  assert.equal(await profileModel.analyze(input, "test"), null);
-  reply = "not json";
-  assert.equal(await profileModel.analyze(input, "test"), null);
-  reply = '{"combined":{"slop":1}';
-  assert.equal(await profileModel.analyze(input, "test"), null);
+
+  const single = profileModel.input({ ...profileBody, x: { state: "failed" } });
+  const one = await analyzeProfile(single, {
+    weights: { quiz: 6, github: 3 },
+    estimates: { github: profileAdvice.estimates.github },
+    reasons: profileAdvice.reasons.slice(0, 2),
+  }, (body) => { sent = body; });
+  const props = sent.response_format.json_schema.schema.properties;
+  assert.deepEqual(props.weights.required, ["quiz", "github"]);
+  assert.deepEqual(props.estimates.required, ["github"]);
+  assert.deepEqual(props.reasons.items.properties.source.enum, ["quiz", "github"]);
+  assert.ok(!Object.hasOwn(one.bySource, "x"));
+});
+test("Measured GitHub tenths and X axes count once and cannot be replaced", async () => {
+  const quiz = { hot: 7, slop: 6, sre: 3, adult: 1 };
+  const points = { hot: 3.6, slop: 2.4, sre: 6.9, adult: 8.6 };
+  const axes = { hot: 6, slop: 1, sre: 9, adult: 3 };
+  const input = profileModel.input({
+    ...profileBody, quiz,
+    github: { state: "read", features: { ...profileBody.github.features, points } },
+    x: { state: "read", features: {
+      counts: { total: 15, originals: 10, replies: 3, threads: 1, quotes: 1 }, axes,
+    } },
+  });
+  const advice = {
+    weights: { quiz: 6, github: 5, x: 1 }, estimates: {},
+    reasons: [...profileAdvice.reasons.slice(0, 2), { source: "x", text: "You explain how to fix things." }],
+  };
+  let schema;
+  const read = await analyzeProfile(input, advice, (body) => {
+    schema = body.response_format.json_schema.schema;
+    assert.deepEqual(JSON.parse(body.messages[1].content), input);
+  });
+  assert.deepEqual(Object.keys(schema.properties.estimates.properties), []);
+  assert.deepEqual(read.bySource.quiz, quiz);
+  assert.deepEqual(read.bySource.github, { hot: 4, slop: 2, sre: 7, adult: 9 });
+  assert.deepEqual(read.bySource.x, axes);
+  // Adult is (6 × 1 + 5 × 8.6 + 1 × 3) / 12. Rounding GitHub first gives 5.
+  assert.deepEqual(read.combined, { hot: 6, slop: 4, sre: 5, adult: 4 });
+  for (const k of ["quiz", "github", "x"]) {
+    assert.equal(await analyzeProfile(input, { ...advice, estimates: { [k]: axes } }), null);
+    for (const n of [0, 11])
+      assert.equal(await analyzeProfile(input, { ...advice, weights: { ...advice.weights, [k]: n } }), null);
+  }
+});
+test("Scoring rejects malformed advice, missing contributors and excessive weak evidence", async () => {
+  const input = profileModel.input(profileBody);
+  const { weights, estimates } = profileAdvice;
+  for (const bad of [
+    "not json", '{"weights":', [profileAdvice], profileOutput,
+    { ...profileAdvice, combined: expectedBlend },
+    { ...profileAdvice, weights: { quiz: 6, x: 1 } },
+    { ...profileAdvice, weights: { ...weights, quiz: 4 } },
+    { ...profileAdvice, weights: { ...weights, github: 4 } },
+    { ...profileAdvice, weights: { ...weights, github: 1.5 } },
+    { ...profileAdvice, weights: { ...weights, x: 3 } },
+    { ...profileAdvice, estimates: { x: estimates.x } },
+    { ...profileAdvice, estimates: { ...estimates, github: { ...estimates.github, hot: 11 } } },
+  ]) assert.equal(await analyzeProfile(input, bad), null, JSON.stringify(bad));
+  const quiet = profileModel.input({ ...profileBody, x: { state: "quiet" } });
+  assert.ok(await analyzeProfile(quiet, profileAdvice));
+  const stronger = { ...profileAdvice, weights: { ...weights, x: 2 } };
+  assert.equal(await analyzeProfile(quiet, stronger), null);
+  assert.ok(await analyzeProfile(input, stronger));
 });
 test("The profile endpoint refuses foreign, malformed and empty requests", async () => {
   const headers = {
@@ -1336,7 +1409,7 @@ test("The profile endpoint refuses foreign, malformed and empty requests", async
 test("Profile rollout gates identity, quota and inference, and invalid scores return no receipts", async () => {
   const env = { VERCEL_ENV: "production", DATABASE_URL: "local" };
   const calls = [];
-  let allowed = false, output = profileOutput;
+  let allowed = false, output = profileAdvice;
   const endpoint = { exports: {} };
   vm.runInNewContext(fs.readFileSync("api/profile.js", "utf8"), {
     module: endpoint, process: { env }, Headers, Buffer,
@@ -1384,7 +1457,7 @@ test("Profile rollout gates identity, quota and inference, and invalid scores re
   allowed = true;
   const ok = await post();
   assert.equal(ok.statusCode, 200);
-  assert.deepEqual(JSON.parse(ok.body).combined, profileOutput.combined);
+  assert.deepEqual(JSON.parse(ok.body).combined, expectedBlend);
   assert.deepEqual(calls, ["identity", "reserve", "model"]);
 
   // An actual completed run supplies the raw points, not the model's quiz outline.
@@ -1392,6 +1465,25 @@ test("Profile rollout gates identity, quota and inference, and invalid scores re
   run.path[13] = { count: 12, taps: ["hot", "hot", "hot"], edits: ["thanks", "priya", "reply"], sent: false };
   const quiz = JSON.parse(snapshot(run)[10]);
   assert.deepEqual(quiz, { hot: 15, slop: 11, sre: 6, adult: 5 });
+  // At the requested weight the normalized quiz would lose to Slop. The
+  // server must increase its influence while retaining both source scores.
+  output = {
+    ...profileAdvice,
+    weights: { quiz: 5, github: 3, x: 1 },
+    estimates: {
+      github: { hot: 2, slop: 8, sre: 2, adult: 1 },
+      x: { hot: 1, slop: 4, sre: 6, adult: 6 },
+    },
+  };
+  const protectedResult = await post({ ...profileBody, quiz });
+  assert.equal(protectedResult.statusCode, 200);
+  const protectedRead = JSON.parse(protectedResult.body);
+  assert.ok(game.acceptsProfile(quiz, protectedRead.combined));
+  assert.deepEqual(protectedRead.weights, { quiz: 10, github: 3, x: 1 });
+  assert.deepEqual(protectedRead.bySource.github, output.estimates.github);
+  assert.deepEqual(protectedRead.bySource.x, output.estimates.x);
+  assert.deepEqual(calls, ["identity", "reserve", "model"]);
+  // Legacy model-provided vectors are not weighting advice.
   for (const combined of [
     { hot: 4, slop: 8, sre: 3, adult: 2 },
     { hot: 8, slop: 8, sre: 3, adult: 2 },

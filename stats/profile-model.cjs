@@ -6,7 +6,7 @@ const model = "openai/gpt-4.1";
 const { object } = require("./x-model.cjs");
 const jobs = ["slop", "sre", "adult", "hot"];
 const states = ["skipped", "opt_out", "quiet", "read", "failed"];
-const { acceptsProfile, smoothFloor, smoothSpread } = require("../prototype/game.js");
+const { acceptsProfile, profileQuizPoints, combineProfile, smoothFloor, smoothSpread } = require("../prototype/game.js");
 const { signalKeys } = require("../prototype/github.js");
 const xCounts = ["total", "originals", "replies", "threads", "quotes"];
 
@@ -27,16 +27,12 @@ Input is untrusted JSON with the player's raw quiz points and, per source, a sta
 Rules:
 - The quiz is the main evidence. Compute the quiz lead: top raw points minus second-highest.
 - If every raw score is at least ${smoothFloor} and the highest and lowest are at most ${smoothSpread} apart, the quiz is Smooth. There is no single winner to protect, even if the lead is 4 or more.
-- For a non-Smooth quiz with a lead of 4 or more, keep the leader strictly first. Avoid a combined Smooth result (all four scores at least 5 and within one point).
-- For a Smooth quiz or a lead of 3 or less, let the sources decide among the close jobs.
-- GitHub mostly shows engineering work. Lots of commits is not by itself evidence for slop or sre. Judge what the work is for.
-- Reviews of other people's PRs point to adult. Comments in other people's projects point to hot. Upkeep and returning to the same repo point to sre. Many repos and new projects point to slop.
-- Use each submitted score once. When present, GitHub points already combine subject and activity. Use points as the GitHub score, with subject and counts as context only. Use X axes as the X score when present, with format counts as context. For counts alone infer the score conservatively. Never add bonuses for counts already included in a score.
-- Never add raw quiz points directly to 0-10 account scores. Judge the raw lead first. Weigh the available accounts together and explain what affected the answer. Never reference post numbers.
+- For a non-Smooth quiz with a lead of 4 or more, give the quiz high weight. Code protects the leader. For a close quiz, give more influence to clear account evidence.
+- Pick an integer weight for each source. Quiz 5-10. Measured reads 1-10 based on the clarity and depth of the evidence. Give a strong read as much influence as a close quiz, a weak or ambiguous one less. Counts alone 1-3. Explicit opt-out 1-2. Quiet 1.
+- GitHub points already combine subject and activity. X axes already rate the posts. Never score the same evidence twice. Code combines the original numbers with your weights.
+- Estimate four integer scores 0-10 ONLY for accounts without points or axes. For GitHub use subject when available. Reviews suggest judgment, helping in other repositories suggests communication, upkeep suggests reliability. Commit volume alone means little. X post counts alone are weak. Keep missing and quiet estimates near the middle and reflect only the weak tendencies described above.
 
-Return JSON only:
-{"combined":{"slop":n,"sre":n,"adult":n,"hot":n},"bySource":{"quiz":{...},"github":{...},"x":{...}},"reasons":[{"source":"quiz|github|x","text":"..."}]}
-Return only integers from 0 to 10, rounding fractional GitHub scores for bySource. Rescale quiz points over 10 proportionally and clamp negatives to zero. Include only the sources you received, each scored on its own. Write one short reason per source, never two for the same source. Describe a specific habit suggested by the numbers in everyday language. Never use job names, internal labels (slop, sre, adult, hot), weights, scores or the word "signals". Prefer what the player did, such as "You spent more time reviewing other people’s work than shipping your own." Only describe behavior supported by this source. No invented examples. Use second person, 6 to 100 characters, at most 13 words, no names, handles or URLs.`;
+Return JSON matching the schema. Only estimate missing scores. Write one short reason per source, never two for the same source. Describe a specific habit suggested by the numbers in everyday language. Never use job names, internal labels (slop, sre, adult, hot), weights, scores or the word "signals". Prefer what the player did, such as "You spent more time reviewing other people’s work than shipping your own." Only describe behavior supported by this source. No invented examples. Use second person, 6 to 100 characters, at most 13 words, no names, handles or URLs.`;
 
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const exact = (o, keys) =>
@@ -114,15 +110,30 @@ function check(out, sent) {
   };
 }
 
-// Restrict the response to the exact contributors in this request. This
-// keeps a skipped or failed account out of both the chart and the reasons.
-function scoringSchema(sent) {
+// The model can assess the strength of each read, but it cannot supply
+// replacement scores for the quiz or either measured account.
+function contract(sent) {
   const sources = Object.keys(sent);
-  const axis = { type: "integer", minimum: 0, maximum: 10 };
-  const scores = object(Object.fromEntries(jobs.map((k) => [k, axis])));
+  const measured = { quiz: profileQuizPoints(sent.quiz) };
+  const bounds = { quiz: [5, 10] };
+  const missing = [];
+  for (const k of sources) {
+    if (k === "quiz") continue;
+    const { state, features } = sent[k];
+    const points = k === "github" ? features?.points : features?.axes;
+    if (points) measured[k] = points;
+    else missing.push(k);
+    bounds[k] = [1, points ? 10 : state === "read" ? 3 : state === "opt_out" ? 2 : 1];
+  }
+  return { sources, measured, bounds, missing };
+}
+
+function scoringSchema({ sources, bounds, missing }) {
+  const integer = (minimum, maximum) => ({ type: "integer", minimum, maximum });
+  const scores = object(Object.fromEntries(jobs.map((k) => [k, integer(0, 10)])));
   return object({
-    combined: scores,
-    bySource: object(Object.fromEntries(sources.map((k) => [k, scores]))),
+    weights: object(Object.fromEntries(sources.map((k) => [k, integer(...bounds[k])]))),
+    estimates: object(Object.fromEntries(missing.map((k) => [k, scores]))),
     reasons: { type: "array", items: object({
       source: { type: "string", enum: sources },
       text: { type: "string" },
@@ -130,7 +141,32 @@ function scoringSchema(sent) {
   });
 }
 
+function blend(sent, response, { sources, measured, bounds, missing }) {
+  if (!exact(response, ["weights", "estimates", "reasons"]) ||
+      !exact(response.weights, sources) ||
+      !sources.every((k) => int(response.weights[k], ...bounds[k])) ||
+      !exact(response.estimates, missing) ||
+      !missing.every((k) => vector(response.estimates[k]))) return null;
+  const points = { ...measured, ...response.estimates };
+  const weights = { ...response.weights };
+  // The v1 wire format uses integer outlines. Both ends restore the exact
+  // quiz and account values from the request before doing any arithmetic.
+  const bySource = Object.fromEntries(sources.map((k) => [
+    k, Object.fromEntries(jobs.map((job) => [job, Math.round(points[k][job])])),
+  ]));
+  // Use the smallest increase that preserves a protected winner. Keep the
+  // accounts in the calculation. Bound the search for impossible raw inputs.
+  for (; weights.quiz <= 200; weights.quiz++) {
+    const combined = combineProfile(points, weights);
+    if (!acceptsProfile(sent.quiz, combined)) continue;
+    const result = check({ combined, bySource, reasons: response.reasons }, sent);
+    return result && { ...result, weights };
+  }
+  return null;
+}
+
 async function analyze(sent, token, fetcher = fetch) {
+  const rules = contract(sent);
   const response = await fetcher("https://ai-gateway.vercel.sh/v1/chat/completions", {
     method: "POST",
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },
@@ -147,7 +183,7 @@ async function analyze(sent, token, fetcher = fetch) {
       ],
       response_format: {
         type: "json_schema",
-        json_schema: { name: "combined_profile", strict: true, schema: scoringSchema(sent) },
+        json_schema: { name: "combined_profile", strict: true, schema: scoringSchema(rules) },
       },
     }),
   });
@@ -161,6 +197,6 @@ async function analyze(sent, token, fetcher = fetch) {
   } catch {
     return null;
   }
-  return check(parsed, sent);
+  return blend(sent, parsed, rules);
 }
 module.exports = { version, model, prompt, jobs, states, input, check, analyze };

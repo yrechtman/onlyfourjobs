@@ -2725,3 +2725,25 @@ test("Both account scores and the adjusted quiz reach one result, including afte
   }
   assert.doesNotMatch(q.$(".breakdown").textContent, /post\s*#?\d+/i);
 });
+
+test("The source table shows the actual split and the browser rejects inconsistent weighted scores", async () => {
+  let corrupt = false;
+  const scorer = (body) => {
+    const out = profileReply("adult");
+    out.weights = { quiz: 6, github: 3 };
+    const scores = { quiz: game.profileQuizPoints(body.quiz), github: body.github.features.points || out.bySource.github };
+    out.combined = game.combineProfile(scores, out.weights);
+    if (corrupt) out.combined.hot = out.combined.hot ? 0 : 10;
+    return Response.json(out);
+  };
+  const q = playProfile({ login: "octocat", scorer });
+  await toResults(q);
+  q.$("#why").click();
+  assert.deepEqual(q.$$(".source-scores .score-share").map((el) => el.textContent), ["67%", "33%"]);
+  corrupt = true;
+  const bad = playProfile({ login: "octocat", scorer });
+  await toResults(bad);
+  bad.$("#why").click();
+  assert.equal(bad.$(".source-scores"), null);
+  assert.ok(bad.$(".retry-score"));
+});

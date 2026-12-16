@@ -253,3 +253,10 @@ footer .github-link {
     font-size: 14px;
   }
 }
+.source-scores .score-share {
+  display: block;
+  margin-top: 3px;
+  color: var(--gray);
+  font-size: 13px;
+  font-weight: 500;
+}

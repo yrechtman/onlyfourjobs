@@ -123,15 +123,19 @@ const receiptsProfile = (() => {
         !out.reasons.every((r) => expected.includes(r?.source) &&
           typeof r.text === "string" && r.text.trim() && r.text.length <= 100)
       ) return null;
-      // The model decides the blend. Preserve measured source scores on the
-      // chart and in the breakdown, even if the model restates them differently.
-      const scale = Math.max(10, ...jobs.map((k) => quiz[k]));
-      out.bySource.quiz = Object.fromEntries(jobs.map((k) => [
-        k, Math.max(0, Math.round(100 * quiz[k] / scale) / 10),
-      ]));
+      // Use the same tenths for the table, outlines and arithmetic.
+      out.bySource.quiz = game.profileQuizPoints(quiz);
       if (sources.github.features?.points)
         out.bySource.github = sources.github.features.points;
       if (sources.x.features?.axes) out.bySource.x = sources.x.features.axes;
+      // Older tabs and replies use the original v1 shape without weights.
+      if (out.weights) {
+        if (Object.keys(out.weights).length !== expected.length ||
+            !expected.every((k) => Number.isInteger(out.weights[k]) &&
+              out.weights[k] > 0 && out.weights[k] <= (k === "quiz" ? 200 : 10))) return null;
+        const combined = game.combineProfile(out.bySource, out.weights);
+        if (jobs.some((job) => combined[job] !== out.combined[job])) return null;
+      }
       return out;
     } catch {
       return null;
@@ -193,6 +197,7 @@ const receiptsProfile = (() => {
       )].join(" + "),
       bySource,
       outlines: read,
+      weights: scored.weights,
       dissent: dissent
         ? sourceName[dissent] + " says " + title(tops[dissent]) + "." +
           (reason(dissent) ? " " + reason(dissent) : "")
@@ -433,6 +438,18 @@ const receiptsProfile = (() => {
       const header = ctx.add(ctx.add(table, "thead"), "tr");
       for (const name of ["Job", ...columns.map((k) => sourceName[k] || "Quiz"), "Final"])
         ctx.add(header, "th", "", name).setAttribute("scope", "col");
+      // Round cumulative percentages so all columns add to 100. If a weak
+      // presence signal has no score column, explain it in the notes instead.
+      if (v.weights && Object.keys(v.weights).length === columns.length) {
+        const total = columns.reduce((sum, k) => sum + v.weights[k], 0);
+        let cumulative = 0;
+        columns.forEach((k, i) => {
+          const previous = Math.round(cumulative * 100 / total);
+          cumulative += v.weights[k];
+          const percent = Math.round(cumulative * 100 / total) - previous;
+          ctx.add(header.children[i + 1], "span", "score-share", percent + "%");
+        });
+      }
       const body = ctx.add(table, "tbody");
       for (const id of report.order) {
         const row = ctx.add(body, "tr");

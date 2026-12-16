@@ -1099,6 +1099,23 @@ function createGame(legacy = false) {
       ? "smooth"
       : order[0];
   }
+  // Keep the quiz, chart and score table on one scale. Preserve tenths
+  // until the final average so a fractional GitHub score still counts.
+  function profileQuizPoints(quiz) {
+    const scale = Math.max(10, ...ids.map((k) => quiz[k]));
+    return Object.fromEntries(ids.map((k) => [
+      k, Math.max(0, Math.round(100 * quiz[k] / scale) / 10),
+    ]));
+  }
+  function combineProfile(bySource, weights) {
+    const keys = Object.keys(bySource);
+    const total = keys.reduce((sum, k) => sum + weights[k], 0);
+    return Object.fromEntries(ids.map((job) => {
+      const tenths = keys.reduce((sum, k) =>
+        sum + Math.round(10 * bySource[k][job]) * weights[k], 0);
+      return [job, Math.round(tenths / (10 * total))];
+    }));
+  }
   // Check the raw lead before applying a model response. Reject the entire
   // response on a reversal so its reasons and outlines cannot outlive its scores.
   function acceptsProfile(quiz, combined) {
@@ -1196,6 +1213,8 @@ function createGame(legacy = false) {
     headline,
     verdict,
     acceptsProfile,
+    profileQuizPoints,
+    combineProfile,
     result,
     comps,
     comp,
