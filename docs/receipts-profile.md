@@ -1,6 +1,6 @@
 # Brief: one profile, not three verdicts
 
-**Status: draft. Don't implement until the GitHub and X reads are stable in production. The prompt-tuning loop below can start now.**
+**Status: built behind `PROFILE=1` and off in production (#29, #37). Don't turn it on until the combined score beats the quiz alone on a held-out, hand-labeled set. The first tuning run tied at 70%: see `stats/github-prompt-log.md` and `docs/receipts-rollout.md`.**
 
 Follows `docs/quiz-redesign.md`, `docs/launch-friday.md` and `docs/x-comparison.md`. Where they conflict, this one wins. It overrides two things on purpose: the receipts now change the result, and they are no longer separate cards.
 

@@ -1112,6 +1112,8 @@ function createGame(legacy = false) {
     const byScore = (v) => ids.slice().sort((a, b) => v[b] - v[a]);
     const [leader, runner] = byScore(quiz);
     if (quiz[leader] - quiz[runner] < 4) return true;
+    // A Smooth quiz has no single clear job to protect, so receipts may move it.
+    if (verdict({ order: byScore(quiz), points: quiz }) === "smooth") return true;
     const order = byScore(combined);
     // A tie or a flat 6/5/5/5 would still lose the clear quiz result.
     return combined[order[0]] > combined[order[1]] &&
