@@ -116,6 +116,18 @@ test("Real Postgres reports stay accurate after duplicate or reordered writes", 
   assert.equal((await report("results")).length, 1);
   assert.equal(+(await report("cards")).find((c) => c.card === 2).shares, 1);
   assert.equal((await report("progress")).length, 2);
+  // Match was inserted in v3. The original deck ended at card four.
+  const current = snapshot({ ...complete(), saved: 16, shared: 8 });
+  await db.query(insert, current);
+  const legacy = snapshot({ ...complete(), saved: 8, shared: 0 });
+  legacy[2] = 2;
+  await db.query(insert, legacy);
+  const cards = await report("cards");
+  assert.equal(cards.filter((c) => c.version === 2).length, 4);
+  assert.equal(cards.filter((c) => c.version === 3).length, 5);
+  assert.equal(+cards.find((c) => c.version === 3 && c.card === 5).saves, 1);
+  assert.equal(+cards.find((c) => c.version === 3 && c.card === 4).shares, 1);
+  assert.equal(+cards.find((c) => c.version === 2 && c.card === 4).saves, 1);
 });
 test("Telemetry emits valid anonymous snapshots, survives network failure, resets at replay", () => {
   const events = {},
