@@ -1236,6 +1236,89 @@ test("A missing handle, a failed lookup and a quiet profile stay distinct", asyn
   assert.equal(profile.state, null);
 });
 
+class FakeStorage {
+  constructor() {
+    this.map = new Map();
+  }
+  get length() {
+    return this.map.size;
+  }
+  key(i) {
+    return [...this.map.keys()][i] ?? null;
+  }
+  getItem(k) {
+    return this.map.has(k) ? this.map.get(k) : null;
+  }
+  setItem(k, v) {
+    this.map.set(k, String(v));
+  }
+  removeItem(k) {
+    this.map.delete(k);
+  }
+}
+const stash = require("../prototype/stash.js");
+function withStorage(t, store = new FakeStorage()) {
+  globalThis.localStorage = store;
+  t.after(() => delete globalThis.localStorage);
+  return store;
+}
+
+test("Saved reads stay on the device under a hashed key and expire", (t) => {
+  assert.equal(stash.get("gh1", "octo"), null);
+  stash.set("gh1", "octo", { id: "sre" }, 1000);
+  const store = withStorage(t);
+  stash.set("gh1", "Octo", { id: "sre" }, 1000, 0);
+  assert.deepEqual(stash.get("gh1", "octo", 999), { id: "sre" });
+  assert.equal(stash.get("x1", "octo", 999), null);
+  assert.doesNotMatch([...store.map.keys()].join(), /octo/i);
+  assert.equal(stash.get("gh1", "octo", 1000), null);
+  assert.equal(store.length, 0);
+  // Writing prunes expired entries and leaves other sites' keys alone.
+  store.setItem("other", "keep");
+  stash.set("gh1", "old", { id: "hot" }, 10, 0);
+  store.setItem("ofj:gh1:broken", "{");
+  stash.set("x1", "new", { id: "slop" }, 1000, 50);
+  assert.deepEqual([...store.map.keys()].length, 2);
+  assert.equal(store.getItem("other"), "keep");
+  store.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  stash.set("gh1", "full", { id: "sre" }, 1000);
+});
+
+test("A replayed GitHub lookup reuses a saved read but never a failure", async (t) => {
+  const localStorage = withStorage(t);
+  let calls = 0,
+    answer = { id: "sre", state: "read" };
+  const load = async () => {
+    calls++;
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+  const profile = github.create(() => {}, load, stash);
+  await profile.start("octo");
+  profile.reset();
+  await profile.start("OCTO");
+  assert.equal(calls, 1);
+  assert.equal(profile.receipt.id, "sre");
+  assert.equal(profile.state, "read");
+  answer = Object.assign(new Error("GitHub is unavailable."), {
+    state: "failed",
+  });
+  await profile.start("ghost");
+  await profile.start("ghost");
+  assert.equal(calls, 3);
+  assert.equal(profile.state, "failed");
+  // Counts-only results keep for an hour, in case the model was only briefly down.
+  answer = { id: "smooth", state: "counts" };
+  await profile.start("quiet");
+  const [key] = [...localStorage.map.keys()].filter((k) =>
+    JSON.parse(localStorage.getItem(k)).value.state === "counts",
+  );
+  const { until } = JSON.parse(localStorage.getItem(key));
+  assert.ok(until - Date.now() <= 36e5 && until - Date.now() > 35e5);
+});
+
 test("Edits and replay discard late GitHub replies even if the fetch ignores abort", async (t) => {
   const pending = [];
   t.mock.method(
@@ -1576,6 +1659,56 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   assert.equal($$(".dots button").length, 5);
   $('[aria-label="Previous card"]').click();
   assert.match($(".card").alt, /5 of 5/);
+});
+
+test("A repeated X lookup on the same device reuses the saved read", async () => {
+  const requests = [];
+  const result = {
+    mode: "ai",
+    line: "You make the demo before lunch.",
+    evidence: "Quick prototypes",
+    examples: [
+      { post: 1, observation: "You tested a new checkout with buyers." },
+      { post: 3, observation: "You made a mockup to settle a debate." },
+    ],
+    total: 8,
+    replies: 1,
+    threads: 1,
+    quotes: 0,
+    points: { slop: 5, sre: 1, hot: 1, adult: 0 },
+    id: "slop",
+  };
+  const localStorage = new FakeStorage();
+  const fetch = async (url, opts) => {
+    if (url !== "/api/x") return githubFetch(url);
+    requests.push(JSON.parse(opts.body));
+    return Response.json(result);
+  };
+  const { $, click, tick } = quiz(true, "dist/web/index.html", {
+    xPilot: true,
+    fetch,
+    localStorage,
+  });
+  for (let i = 0; i < 20; i++) click(0);
+  tick(25000);
+  click(0);
+  click(0);
+  const lookup = async (handle) => {
+    $(".x-link").click();
+    $("#x-user").value = handle;
+    await $(".x-dialog form").onsubmit({ preventDefault() {} });
+  };
+  await lookup("@example");
+  assert.match($(".card").alt, /X says Slop Cannon/);
+  assert.doesNotMatch([...localStorage.map.keys()].join(), /example/i);
+  $(".x-link").click();
+  $(".x-dialog .gh-clear").click();
+  assert.doesNotMatch($(".card").alt, /X says/);
+  await lookup("https://x.com/Example");
+  assert.equal(requests.length, 1);
+  assert.match($(".card").alt, /X says Slop Cannon/);
+  await lookup("@someoneelse");
+  assert.equal(requests.length, 2);
 });
 
 test("X requires a deliberate lookup, keeps both optional cards and clears on replay", async () => {

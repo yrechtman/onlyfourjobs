@@ -1,6 +1,11 @@
-// The visit nonce is unrelated to the quiz run. No handle survives the dialog.
+// The visit nonce is unrelated to the quiz run. No handle survives the dialog:
+// a finished read stays on this device for a week under a hashed key, so a
+// replay doesn't spend another of the pilot's lookups.
 const xCompare = (() => {
   let visit;
+  const week = 7 * 864e5;
+  // Resolved at use, so script order doesn't matter.
+  const local = () => (typeof stash !== "undefined" ? stash : null);
   function username(input) {
     const user = input
       .trim()
@@ -8,7 +13,7 @@ const xCompare = (() => {
       .replace(/\/$/, "");
     return /^[a-z0-9_]{1,15}$/i.test(user) ? user : "";
   }
-  function edit(existing, onChange) {
+  function edit(existing, onChange, cache) {
     const dialog = document.createElement("dialog");
     dialog.className = "github-dialog x-dialog";
     dialog.setAttribute("aria-labelledby", "x-heading");
@@ -18,7 +23,7 @@ const xCompare = (() => {
       <p>See which job you do on the timeline.</p>
       <label for="x-user">Your X handle</label>
       <input id="x-user" placeholder="@username" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" required>
-      <small id="x-note">AI reads up to 10 of your public posts, including replies. We strip handles and links first. We don’t save your posts. Your quiz answers stay separate.</small>
+      <small id="x-note">AI reads up to 10 of your public posts, including replies. We strip handles and links first. We don’t save your posts. Your result stays on this device for a week. Your quiz answers stay separate.</small>
       <p class="gh-error" role="alert"></p>
       <button type="submit" aria-describedby="x-note" class="action dark">Compare my posts →</button>
       <button type="button" class="gh-clear">Remove X card</button>
@@ -56,6 +61,14 @@ const xCompare = (() => {
         return;
       }
       pending = new AbortController();
+      const store = cache === undefined ? local() : cache;
+      const saved = store?.get("x1", handle);
+      if (saved) {
+        pending = null;
+        close();
+        onChange(saved);
+        return;
+      }
       const timer = setTimeout(() => pending?.abort(), 24500);
       submit.disabled = field.disabled = true;
       submit.textContent = "Reading your posts…";
@@ -82,6 +95,7 @@ const xCompare = (() => {
           return;
         }
         const data = await res.json();
+        store?.set("x1", handle, data, week);
         if (closed) return;
         close();
         onChange(data);
