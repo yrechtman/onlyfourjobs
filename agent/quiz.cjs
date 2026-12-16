@@ -58,7 +58,7 @@ How to answer:
 - Every round needs an answer. If you know little about them, make your best read from this conversation and say so afterwards.
 - Don't ask your user questions first. That's the point: you answer for them.`;
 
-function questionnaire() {
+function questionnaire(ending = "When you're done, call submit_answers.") {
   const parts = [rules, "", "LAUNCH WEEK. Max is the CEO, Jo the cofounder, Priya the new hire.", ""];
   parts.push(
     "monday (Monday 9:01 AM, group chat):",
@@ -137,9 +137,64 @@ function questionnaire() {
       .filter(Boolean)
       .join("\n"),
     "",
-    "When you're done, call submit_answers.",
+    ending,
   );
   return parts.join("\n");
+}
+
+// The no-setup version: the whole week in one paste. Any chatbot can answer it
+// and hand back a link; /a/new scores the link with the same rules.
+const linkTemplate =
+  "https://onlyfourjobs.com/a/new?agent=AGENT&monday=X&confessions=XXXX&hn_react=X&tuesday=X&calendar_drop=X&deal=X&speed=XXXXXX&laptop=XXXX&review=X&finals=XXXXXX&email_edits=N,N,N&hit_send=yes";
+function pastePrompt() {
+  return questionnaire(
+    [
+      "When you've answered every round, put all your answers in one link, built exactly like this (lowercase, no spaces):",
+      "",
+      linkTemplate,
+      "",
+      "- agent: which AI you are: " + agents.map(([k]) => k).join(", "),
+      "- confessions: four letters in order, g for guilty, n for not_me",
+      "- speed and finals: six letters in order",
+      "- laptop: all four letters, closest first",
+      "- email_edits: the line numbers in the order they'd tap them, comma-separated, or leave it empty",
+      "- hit_send: yes or no",
+      "",
+      "Then reply with just the link and one line on what about me gave it away. Don't explain the rest.",
+    ].join("\n"),
+  );
+}
+
+// Agents hand-build these links, so accept the usual slips: capitals, commas
+// or spaces between letters, whole words, true/false. Values must still be valid.
+function fromQuery(params) {
+  const get = (k) => String(params.get(k) ?? "").trim().toLowerCase();
+  const tokens = (k) => {
+    const words = get(k).split(/[^a-z_]+/).filter(Boolean);
+    return words.length > 1 ? words : [...(words[0] || "")];
+  };
+  const firstLetters = (k) => tokens(k).map((t) => t[0]);
+  const agentKey = get("agent").replace(/[\s_]+/g, "-");
+  return {
+    agent: agents.some(([k]) => k === agentKey) ? agentKey : "other",
+    monday: get("monday"),
+    confessions: tokens("confessions").map((t) =>
+      t[0] === "g" || t === "yes" || t === "y" ? "guilty" : t[0] === "n" ? "not_me" : t,
+    ),
+    hn_react: get("hn_react"),
+    tuesday: get("tuesday"),
+    calendar_drop: get("calendar_drop"),
+    deal: get("deal"),
+    speed: firstLetters("speed"),
+    laptop: firstLetters("laptop"),
+    review: get("review"),
+    finals: firstLetters("finals"),
+    email_edits: get("email_edits")
+      .split(/[^0-9]+/)
+      .filter(Boolean)
+      .map(Number),
+    hit_send: /^(y|yes|true|1|sent|send)$/.test(get("hit_send")),
+  };
 }
 
 const ab = { type: "string", enum: ["a", "b"] };
@@ -339,6 +394,8 @@ function report(input) {
 }
 
 module.exports = {
+  pastePrompt,
+  fromQuery,
   shareNotice,
   agents,
   agentName,

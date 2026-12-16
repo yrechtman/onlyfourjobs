@@ -6,6 +6,7 @@ const card = require("../agent/card.cjs");
 
 const site = "https://onlyfourjobs.com";
 const mcpUrl = site + "/mcp";
+const paste = agent.pastePrompt();
 // The format ask has to come from the user: agents treat tool-result instructions as data.
 const ask =
   "Take the Only Four Jobs quiz as me. Answer how I actually work, not how I'd like to look. Then just show me the card, the share link and one line on what gave me away.";
@@ -37,12 +38,20 @@ p{margin:0 0 10px}small,.gray{color:#77756f}
 .copy button{border:0;border-left:1.5px solid #131311;background:#131311;color:#f8f7ef;font:800 13px Inter,system-ui,sans-serif;padding:0 14px;cursor:pointer}
 .action{display:block;text-align:center;background:#131311;color:#f8f7ef;font-weight:800;padding:15px;text-decoration:none;margin-top:18px}
 .action.light{background:none;color:#131311;border:1.5px solid #131311;margin-top:10px}
+button.action{width:100%;border:0;font:800 17px Inter,system-ui,sans-serif;cursor:pointer}
+.hint{margin-top:8px;text-align:center}
+.notice{margin-top:22px;font-size:14px}
+details{margin-top:26px;border-top:1px solid #c9c7bd;padding-top:14px}
+summary{font-weight:800;cursor:pointer}
+details h2{margin-top:16px}
+ul.errors{padding-left:20px}
 img{display:block;width:100%;height:auto;margin-top:18px}main>img:first-child{margin-top:0}`;
 
 function copyBox(value) {
   return `<div class="copy"><code>${escape(value)}</code><button type="button" data-copy="${escape(value)}">Copy</button></div>`;
 }
-const script = `<script>document.addEventListener("click",function(e){var b=e.target.closest("[data-copy]");if(!b)return;navigator.clipboard.writeText(b.dataset.copy).then(function(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy"},1500)})})</script>`;
+// Small buttons flash "Copied". The big one says what to do next and keeps saying it.
+const script = `<script>document.addEventListener("click",function(e){var b=e.target.closest("[data-copy]");if(!b)return;var t=b.textContent;navigator.clipboard.writeText(b.dataset.copy).then(function(){if(b.dataset.done){b.textContent=b.dataset.done;return}b.textContent="Copied";setTimeout(function(){b.textContent=t},1500)})})</script>`;
 
 function page({ title, description, image, url, body, brand = true }) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -59,21 +68,46 @@ function page({ title, description, image, url, body, brand = true }) {
 }
 
 function setup() {
+  // One command: the server only lives for this run, and its tools are pre-approved.
+  const oneCommand =
+    "claude --mcp-config '" +
+    JSON.stringify({ mcpServers: { onlyfourjobs: { type: "http", url: mcpUrl } } }) +
+    "' --allowedTools mcp__onlyfourjobs " +
+    JSON.stringify(ask);
   return page({
     title: "Only Four Jobs: let your agent take it",
     description: "Skip the quiz. Your agent has seen how you work. Let it answer for you.",
     image: site + "/og.png",
     url: site + "/agent",
     body: `<h1>Skip the quiz. Your agent takes it.</h1>
-<p>It's seen your 2am prompts. It answers launch week as you, the quiz scores it, and you get a card to post.</p>
-<h2>1. Add the server</h2>
-<p class="gray">Claude Code</p>${copyBox("claude mcp add --transport http onlyfourjobs " + mcpUrl)}
-<p class="gray">Claude, ChatGPT, Cursor or anything else: add a custom connector or MCP server with this URL</p>${copyBox(mcpUrl)}
-<h2>2. Ask it</h2>
-<p><strong>Before you share</strong> · ${escape(agent.shareNotice)}</p>
-${copyBox(ask)}
-<p><small>No sign-in. We log the job and agent type for usage counts.</small></p>
+<p>It's seen your 2am prompts. Paste one prompt into ChatGPT, Claude, Gemini or any agent. It answers launch week as you and hands back a link to your card.</p>
+<button type="button" class="action" data-copy="${escape(paste)}" data-done="Copied. Now paste it into your agent.">Copy the prompt</button>
+<p class="hint"><small>Then open the link it gives you. The quiz scores it, not the AI.</small></p>
+<p class="notice"><strong>Before you share</strong> · ${escape(agent.shareNotice)}</p>
+<h2>Use Claude Code? One command.</h2>
+${copyBox(oneCommand)}
+<p><small>Nothing gets installed. Run it in a repo and it reads your git history too.</small></p>
+<details><summary>Add it as an MCP server instead</summary>
+<h2>Claude Code</h2>${copyBox("claude mcp add --transport http onlyfourjobs " + mcpUrl)}
+<h2>Claude, ChatGPT, Cursor or anything else</h2><p class="gray">Add a custom connector or MCP server with this URL.</p>${copyBox(mcpUrl)}
+<h2>Then ask it</h2>${copyBox(ask)}
+</details>
+<p class="notice"><small>No sign-in. We log the job and agent type for usage counts.</small></p>
 <a class="action" href="/">Or take it yourself →</a>`,
+  });
+}
+
+// A pasted-prompt link the quiz can't score. Say what's off, in plain words.
+function mistake(errors) {
+  return page({
+    title: "Only Four Jobs: that link didn't work",
+    description: "Your agent's link had a mistake.",
+    image: site + "/og.png",
+    url: site + "/agent",
+    body: `<h1>Your agent fumbled the link.</h1>
+<p>Paste this back to it and ask for a fixed link:</p>
+<ul class="errors">${errors.map((e) => "<li>" + escape(e) + "</li>").join("")}</ul>
+<a class="action" href="/agent">Start over</a>`,
   });
 }
 
@@ -112,6 +146,17 @@ module.exports = async function agentPage(req, res) {
   // The output depends only on the code, so the CDN can keep it.
   const forever = "public, max-age=3600, s-maxage=31536000";
   if (!code) return send(200, "text/html; charset=utf-8", setup(), "public, max-age=300, s-maxage=86400");
+  // A link from the pasted prompt: /a/new?monday=b&... Agents sometimes rename
+  // "new", so any answers in the query count. Score it, then send it to its code.
+  if (searchParams.has("monday") && !format) {
+    const answers = agent.fromQuery(searchParams);
+    const errors = agent.check(answers);
+    if (errors.length) return send(400, "text/html; charset=utf-8", mistake(errors), "no-store");
+    const r = agent.report(answers);
+    console.log("agent_result", r.id, answers.agent, "paste");
+    res.setHeader("Location", "/a/" + r.code);
+    return send(302, "text/plain; charset=utf-8", "", "no-store");
+  }
   const input = agent.decode(code);
   if (!input) return send(404, "text/plain; charset=utf-8", "No such result.", "public, max-age=300");
   const r = agent.report(input);
