@@ -518,6 +518,9 @@ const github = (() => {
       get receipt() {
         return receipt;
       },
+      get pending() {
+        return !!controller;
+      },
       get label() {
         if (controller) return "Checking GitHub…";
         if (problem) return "GitHub failed · Retry";

@@ -33,6 +33,58 @@ function xExplanation(receipt) {
     return "We couldn’t verify the wording, so we left it off the card.";
   return "No clear pattern across these posts.";
 }
+// One profile: the copy cards 2, 3 and 5 need when receipts shaped the result.
+// sources: live states per source. scored: validated /api/profile output.
+const sourceName = { github: "GitHub", x: "X" };
+function topOf(v) {
+  return ["slop", "sre", "adult", "hot"].reduce((a, k) => (v[k] > v[a] ? k : a), "slop");
+}
+function receiptsView(report, sources, scored) {
+  const read = ["github", "x"].filter(
+    (k) => sources[k]?.state === "read" && scored?.bySource?.[k],
+  );
+  const used = ["github", "x"].filter((k) =>
+    ["read", "quiet"].includes(sources[k]?.state),
+  );
+  const optOut = ["github", "x"].filter((k) => sources[k]?.state === "opt_out");
+  const final = report.id;
+  const quizTop = report.quiz.id === "smooth" ? report.quiz.order[0] : report.quiz.id;
+  const tops = Object.fromEntries(read.map((k) => [k, topOf(scored.bySource[k])]));
+  const title = (k) => game.roles[k].title;
+  const moved = report.combined && final !== report.quiz.id;
+  let verdict;
+  if (moved && !read.length && optOut.length)
+    verdict = "No " + sourceName[optOut[0]] + ". Checks out.";
+  else if (moved) verdict = "Your receipts moved you.";
+  else if (!read.length) verdict = "Your quiz says it all.";
+  else {
+    const off = read.filter((k) => tops[k] !== quizTop);
+    if (!off.length)
+      verdict =
+        (read.length === 2 ? "GitHub and X agree." : "Your " + sourceName[read[0]] + " agrees.") +
+        " No notes.";
+    else if (off.length === 1)
+      verdict = "You say " + title(quizTop) + ". " + sourceName[off[0]] + " says " + title(tops[off[0]]) + ".";
+    else if (tops.github === tops.x)
+      verdict = "You say " + title(quizTop) + ". The internet disagrees.";
+    else verdict = "Quiz, GitHub and X all disagree. Classic.";
+  }
+  const reason = (k) => scored?.reasons?.find((r) => r.source === k)?.text || null;
+  const backer = read.find((k) => tops[k] === final && reason(k));
+  const dissent = read.find((k) => tops[k] !== final);
+  return {
+    unified: true,
+    verdict,
+    stamp: ["QUIZ", ...used.map((k) => sourceName[k].toUpperCase())].join(" + "),
+    bySource: scored?.bySource || null,
+    outlines: read,
+    receipt: backer ? { label: sourceName[backer].toUpperCase(), text: reason(backer) } : null,
+    dissent: dissent
+      ? sourceName[dissent] + " says " + title(tops[dissent]) + "." +
+        (reason(dissent) ? " " + reason(dissent) : "")
+      : null,
+  };
+}
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 function renderCard(report, posters, index, bonus) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment, work } =
@@ -287,14 +339,17 @@ function renderCard(report, posters, index, bonus) {
     block(core.toUpperCase(), 262, 432, 132, true, 88, 904);
     ink = "#131311";
     text("FROM YOUR WEEK", 48, 800, 32, "800 Inter", "#77756f");
-    receipts.forEach((line, i) => {
+    const extra = bonus?.unified ? bonus.receipt : null;
+    const shown = receipts.slice(0, extra ? 2 : 3);
+    if (extra) shown.push(extra.label + ": " + extra.text);
+    shown.forEach((line, i) => {
       rect(48, 850 + i * 108, 24, 24, game.roles[report.order[0]].color);
       block(line, 822 + i * 108, 104, 50, false, 96, 936);
     });
     rect(48, 1170, 984, 3);
     block(pairing, 1180, 70, 40);
     return capture(
-      role.title + ". " + core + " " + receipts.join(". ") + ". " + pairing,
+      role.title + ". " + core + " " + shown.join(". ") + ". " + pairing,
     );
   }
   if (index === 2 || comparison) {
@@ -333,11 +388,22 @@ function renderCard(report, posters, index, bonus) {
         "#141412",
         "#f8f7ef",
         2,
-        id === "smooth"
-          ? "All four"
-          : role.title + " × " + game.roles[report.runner].title,
+        bonus?.unified
+          ? bonus.verdict
+          : id === "smooth"
+            ? "All four"
+            : role.title + " × " + game.roles[report.runner].title,
       );
-      text("YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", 240, "right");
+      text(
+        bonus?.unified ? bonus.stamp : "YOUR MIX",
+        1032,
+        182,
+        30,
+        "800 Inter",
+        "#bdbdb8",
+        bonus?.unified ? 640 : 240,
+        "right",
+      );
     }
     // These positions never rotate, so two people's shapes can be compared.
     const axes = [
@@ -382,6 +448,29 @@ function renderCard(report, posters, index, bonus) {
     );
     c.lineJoin = "round";
     poly(shape, comparison ? "#f8f7ef33" : role.color + "65", "#f8f7ef", 7);
+    // One profile: the quiz alone solid, GitHub dashed, X dotted, all from the same call.
+    if (bonus?.unified && bonus.bySource) {
+      const outline = (v, dash, color, width) => {
+        const top = Math.max(...Object.values(v), 1);
+        c.setLineDash(dash);
+        poly(
+          axes.map((axis) => point(axis, v[axis[0]] / top)),
+          null,
+          color,
+          width,
+        );
+        c.setLineDash([]);
+      };
+      outline(bonus.bySource.quiz, [], "#ffd9a0", 4);
+      if (bonus.outlines.includes("github"))
+        outline(bonus.bySource.github, [17, 9], "#52e3ff", 5);
+      if (bonus.outlines.includes("x"))
+        outline(bonus.bySource.x, [3, 9], "#f8f7ef", 6);
+      const legend = [["QUIZ", "#ffd9a0"], ...bonus.outlines.map((k) =>
+        k === "github" ? ["GITHUB DASHED", "#52e3ff"] : ["X DOTTED", "#f8f7ef"])];
+      legend.forEach(([label, color], i) =>
+        text(label, 1032, 1000 - (legend.length - 1 - i) * 34, 26, "800 Inter", color, 300, "right"));
+    }
     if (comparison) {
       const strongest = Math.max(...Object.values(bonus.points));
       const other = axes.map((axis) =>
@@ -501,7 +590,8 @@ function renderCard(report, posters, index, bonus) {
     text(subtype.toUpperCase(), 48, 1062, 96, "400 Anton");
     block(mix, 1100, 140, 46);
     return capture(
-      subtype +
+      (bonus?.unified ? bonus.verdict + " " + bonus.stamp + ". " : "") +
+        subtype +
         ". Relative to your strongest score. " +
         axes
           .map(([key]) => game.roles[key].title + " " + points[key] + " points")
@@ -540,6 +630,10 @@ function renderCard(report, posters, index, bonus) {
   circle(568, 830, 18, role.color);
   // The AI roast for your job and work, when there is one. Otherwise the experiment.
   const last = roast || experiment;
-  if (last) block(last, 1001, 235, 56);
-  return capture(who(role.title) + ". " + blind + " " + last);
+  const dissent = bonus?.unified ? bonus.dissent : null;
+  if (last) block(last, 1001, dissent ? 160 : 235, 56);
+  if (dissent) block(dissent, 1180, 70, 40);
+  return capture(
+    who(role.title) + ". " + blind + " " + last + (dissent ? " " + dissent : ""),
+  );
 }

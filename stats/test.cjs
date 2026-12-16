@@ -1138,3 +1138,131 @@ test("Separate taste requires audited, independent examples across both orders",
   );
   assert.match(calls.at(-1)[0].content, /flagged posts 1, 2/);
 });
+
+// One profile: the combined scorer sees numbers and states only, and validates strictly.
+const profileModel = require("./profile-model.cjs");
+const profileHandler = require("../api/profile.js");
+const { signalKeys } = require("../prototype/github.js");
+const ghSignals = Object.fromEntries(signalKeys.map((k) => [k, 2]));
+const profileBody = {
+  version: "profile-v1",
+  quiz: { hot: 11, slop: 4, sre: 10, adult: -2 },
+  github: { state: "read", features: { signals: ghSignals, subject: { slop: 2, sre: 7, adult: 1, hot: 3 } } },
+  x: { state: "opt_out" },
+};
+const profileOutput = {
+  combined: { slop: 3, sre: 9, adult: 2, hot: 8 },
+  bySource: {
+    quiz: { slop: 3, sre: 9, adult: 1, hot: 10 },
+    github: { slop: 2, sre: 8, adult: 2, hot: 3 },
+    x: { slop: 3, sre: 5, adult: 5, hot: 2 },
+  },
+  reasons: [{ source: "github", text: "Your upkeep tipped a close quiz toward SRE." }],
+};
+test("Profile input carries only contributing sources and refuses anything malformed", () => {
+  const sent = profileModel.input(profileBody);
+  assert.deepEqual(Object.keys(sent), ["quiz", "github", "x"]);
+  assert.deepEqual(sent.x, { state: "opt_out" });
+  // Skipped and failed sources never reach the model.
+  const one = profileModel.input({ ...profileBody, x: { state: "failed" } });
+  assert.deepEqual(Object.keys(one), ["quiz", "github"]);
+  // Nothing to add: the client keeps the quiz result without a call.
+  assert.equal(profileModel.input({ ...profileBody, github: { state: "skipped" }, x: { state: "failed" } }), null);
+  const xRead = { state: "read", features: { counts: { total: 9, originals: 3, replies: 4, threads: 1, quotes: 1 }, axes: null } };
+  assert.ok(profileModel.input({ ...profileBody, x: xRead }));
+  for (const patch of [
+    { version: "profile-v0" },
+    { quiz: { ...profileBody.quiz, hot: 1.5 } },
+    { quiz: { hot: 1, slop: 1, sre: 1 } },
+    { github: { state: "read" } },
+    { github: { state: "maybe" } },
+    { github: { state: "opt_out", handle: "octocat" } },
+    { github: { ...profileBody.github, features: { ...profileBody.github.features, subject: { slop: 11, sre: 0, adult: 0, hot: 0 } } } },
+    { github: { ...profileBody.github, features: { signals: { ...ghSignals, extra: 1 }, subject: null } } },
+    // Format counts must add up.
+    { x: { ...xRead, features: { ...xRead.features, counts: { ...xRead.features.counts, originals: 4 } } } },
+    { x: { ...xRead, features: { ...xRead.features, axes: { hot: 10, slop: 0, sre: 0 } } } },
+    { extra: true },
+  ])
+    assert.equal(profileModel.input({ ...profileBody, ...patch }), null, JSON.stringify(patch));
+});
+test("Profile output needs exactly the sources sent, scores 0 to 10 and plain reasons", () => {
+  const sent = profileModel.input(profileBody);
+  const out = profileModel.check(profileOutput, sent);
+  assert.equal(out.version, "profile-v1");
+  assert.deepEqual(out.combined, profileOutput.combined);
+  const only = profileModel.input({ ...profileBody, x: { state: "skipped" } });
+  // An outline for a source that wasn't sent is refused.
+  assert.equal(profileModel.check(profileOutput, only), null);
+  for (const patch of [
+    { combined: { ...profileOutput.combined, hot: 11 } },
+    // Copying raw quiz points instead of rescaling.
+    { bySource: { ...profileOutput.bySource, quiz: { slop: 4, sre: 10, adult: 0, hot: 11 } } },
+    { bySource: { quiz: profileOutput.bySource.quiz, github: profileOutput.bySource.github } },
+    { reasons: [] },
+    { reasons: [{ source: "github", text: "See https://example.com" }] },
+    { reasons: [{ source: "github", text: "Ask @someone about it" }] },
+    { reasons: [{ source: "linkedin", text: "Your network is large." }] },
+    { reasons: Array(4).fill(profileOutput.reasons[0]) },
+  ])
+    assert.equal(profileModel.check({ ...profileOutput, ...patch }, sent), null, JSON.stringify(patch));
+});
+test("The profile scorer sends numbers only and falls back on bad output", async (t) => {
+  let sent;
+  let reply = JSON.stringify(profileOutput);
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    sent = JSON.parse(options.body);
+    return Response.json({ choices: [{ message: { content: reply } }] });
+  });
+  const input = profileModel.input(profileBody);
+  const read = await profileModel.analyze(input, "test");
+  assert.equal(read.combined.sre, 9);
+  assert.equal(sent.store, false);
+  assert.equal(sent.temperature, 0);
+  assert.equal(sent.model, profileModel.model);
+  assert.deepEqual(JSON.parse(sent.messages[1].content), input);
+  assert.doesNotMatch(sent.messages[1].content, /octocat|title|http/);
+  reply = "not json";
+  assert.equal(await profileModel.analyze(input, "test"), null);
+  reply = '{"combined":{"slop":1}';
+  assert.equal(await profileModel.analyze(input, "test"), null);
+});
+test("The profile endpoint refuses foreign, malformed and empty requests", async () => {
+  const headers = {
+    "sec-fetch-site": "same-origin",
+    origin: "https://onlyfourjobs.com",
+    "content-type": "application/json",
+  };
+  for (const [options, expected] of [
+    [{ method: "GET" }, 405],
+    [{ headers: { ...headers, origin: "https://elsewhere.example" } }, 403],
+    [{ headers: { ...headers, "content-type": "text/plain" } }, 415],
+    [{ body: { ...profileBody, version: "old" } }, 400],
+    [{ body: { ...profileBody, github: { state: "skipped" }, x: { state: "skipped" } } }, 400],
+    [{ body: "{" }, 400],
+    [{ body: { ...profileBody, pad: "x".repeat(2100) } }, 413],
+    // Outside production nothing reaches the model.
+    [{}, 503],
+  ]) {
+    const res = { setHeader() {}, end() {} };
+    await profileHandler({ method: "POST", headers, body: profileBody, ...options }, res);
+    assert.equal(res.statusCode, expected, JSON.stringify(options).slice(0, 80));
+  }
+});
+test("Profile limits reserve before use and stop at the network and monthly caps", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("CREATE SCHEMA quiz");
+  const sql = fs.readFileSync(__dirname + "/profile-limit.sql", "utf8");
+  await db.exec(sql);
+  await db.exec(sql);
+  const allowed = async (bucket) =>
+    (await db.query("SELECT quiz.reserve_profile_read($1) AS ok", [bucket])).rows[0].ok;
+  const key = "c".repeat(32);
+  assert.equal(await allowed("invalid"), false);
+  for (let i = 0; i < 12; i++) assert.equal(await allowed(key), true);
+  assert.equal(await allowed(key), false);
+  await db.exec("UPDATE quiz.profile_budget SET attempts=29999 WHERE bucket='month'");
+  assert.equal(await allowed("d".repeat(32)), true);
+  assert.equal(await allowed("e".repeat(32)), false);
+});
