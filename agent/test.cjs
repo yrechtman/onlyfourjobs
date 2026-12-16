@@ -200,6 +200,7 @@ test("MCP: initialize, list, take the quiz, submit, and get a card", () => {
   const code = agent.encode(sample);
   assert.match(summary.text, new RegExp("Share link: " + root + "/a/" + code));
   assert.match(summary.text, /Result: Slop Cannon/);
+  assert.doesNotMatch(summary.text, /^> |quote the line/m);
   assert.ok(summary.text.includes(agent.shareNotice));
   assert.ok(list.result.tools[1].description.includes(agent.shareNotice));
   assert.equal(image.mimeType, "image/png");
@@ -317,7 +318,13 @@ test("A real tell replaces the picks on the MCP card, public page and social ima
   }, "https://onlyfourjobs.com").result;
   assert.equal(result.structuredContent.tell, tell);
   assert.equal(result.structuredContent.share, "https://onlyfourjobs.com/a/" + r.code);
-  assert.doesNotMatch(result.content[0].text, /one line: the specific habit/);
+  // Text-only clients receive neither the image nor the structured result.
+  const text = result.content.filter((c) => c.type === "text").map((c) => c.text).join("\n");
+  const [reply] = text.split("For you, not to repeat:");
+  assert.deepEqual(reply.split("\n").filter((line) => line.startsWith("> ")), ["> " + tell]);
+  assert.ok(reply.includes("](" + result.structuredContent.card + ")"));
+  assert.ok(reply.split("\n").some((line) => line.startsWith(result.structuredContent.share + " ")));
+  assert.doesNotMatch(text, /one line: the specific habit/);
   const get = (code, format = "") => call(page, { method: "GET", url: "/api/agent?c=" + code + "&f=" + format });
   const share = await get(r.code);
   assert.equal(share.status, 200);
@@ -349,6 +356,13 @@ test("Personal cards validate tell on submission and when rebuilding from an unt
     assert.equal(agent.decode(bad), null);
     assert.equal((await call(page, { method: "GET", url: "/api/agent?c=" + bad })).status, 404);
   }
+  const rejected = "You shared a@b.com";
+  const badReply = mcp.handle({
+    jsonrpc: "2.0", id: 11, method: "tools/call",
+    params: { name: "submit_answers", arguments: { ...sample, tell: rejected } },
+  }, "https://onlyfourjobs.com").result;
+  assert.equal(badReply.isError, true);
+  assert.ok(!JSON.stringify(badReply).includes(rejected));
   const good = agent.encode({ ...sample, tell: "You fixed the typo in the typo report." });
   assert.equal(agent.decode(good + "="), null);
   assert.equal(agent.decode(good + "!"), null);

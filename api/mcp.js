@@ -50,7 +50,12 @@ function summary(r, root) {
     share + " (take it yourself at " + root + " and see if I'm wrong)",
     agent.shareNotice,
     "",
-    "If images don't render, link to the PNG and include the card's tell if provided. Otherwise let the card deliver the joke. If you can write files, also save the card as onlyfourjobs.png.",
+    // Some clients keep only the text block, dropping both the PNG and structuredContent.
+    r.tell
+      ? "If images don't render, link to the PNG and quote the line below. Otherwise let the card deliver the joke.\n> " + r.tell
+      : "If images don't render, link to the PNG.",
+    "",
+    "If you can write files, also save the card as onlyfourjobs.png.",
     "",
     "For you, not to repeat:",
     "Result: " + r.title + (r.id === "smooth" ? "" : " (" + r.subtype + ")"),
