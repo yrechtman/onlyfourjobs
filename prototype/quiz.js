@@ -606,7 +606,7 @@
     }
     const pitch = add(scene, "p", "pitch");
     pitch.append(
-      "Working styles, not titles. Play through launch week to find yours. From ",
+      "Play through launch week to find yours. From ",
     );
     credit(pitch, "the post", links.post);
     pitch.append(" by ");
@@ -616,7 +616,7 @@
     let field, error;
     if (profile) {
       const box = add(form, "div", "intro-github");
-      const label = add(box, "label", "", "Add your GitHub for a bonus card ");
+      const label = add(box, "label", "", "Add your GitHub for a secret bonus ");
       add(label, "span", "", "optional");
       label.htmlFor = "intro-github";
       field = add(box, "input");
