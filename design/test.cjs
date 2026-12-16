@@ -319,8 +319,9 @@ test("Every match type has a cluster, and every photo has a placed face", () => 
   assert.equal(types.size, 13);
   for (const type of types) assert.ok(game.typeName(type), type);
   for (const c of game.comps) {
+    // Everyone shown needs a real photo with a placed face.
     const file = "design/art/comps/" + slug(c.name) + ".jpg";
-    if (!fs.existsSync(file)) continue;
+    assert.ok(fs.existsSync(file), c.name + " has no photo");
     const [x, y, size] = focus[slug(c.name)];
     for (const v of [x, y, size]) assert.ok(v > 0 && v < 1, c.name);
   }
@@ -474,7 +475,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
   assert.equal(game.result(balanced).blind, "Pick one.");
 });
 
-function quiz(reduce = true, file = "dist/quiz.html", fetch) {
+function quiz(reduce = true, file = "dist/quiz.html", globals = {}) {
   const { document, window } = parseHTML(fs.readFileSync(file, "utf8"));
   window.matchMedia = () => ({ matches: reduce });
   const timers = new Map();
@@ -531,12 +532,12 @@ function quiz(reduce = true, file = "dist/quiz.html", fetch) {
     document,
     navigator: {},
     Date: FakeDate,
-    fetch,
     setTimeout,
     clearTimeout,
     AbortController,
     AbortSignal,
     Image: window.Image,
+    ...globals,
   });
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -773,6 +774,76 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
   assert.equal($("#count").textContent, "01 / 14");
 });
 
+test("iPhone export recovers after a failed or stalled card download", async () => {
+  // The cover PNG fails once, then stalls, then loads.
+  const plan = ["503", "stall", "ok"];
+  const asked = [];
+  const fetch = (url, { signal } = {}) => {
+    if (!/\.png$/.test(url)) return Promise.resolve({ ok: false });
+    asked.push(url);
+    const how = plan.shift() ?? "ok";
+    if (how === "503") return Promise.resolve({ ok: false, status: 503 });
+    if (how === "stall")
+      return new Promise((_, reject) =>
+        signal.addEventListener("abort", () => reject(new Error("abort"))),
+      );
+    return Promise.resolve({
+      ok: true,
+      blob: () => Promise.resolve(new Blob(["png:" + url])),
+    });
+  };
+  const shared = [];
+  const navigator = {
+    userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+    canShare: () => true,
+    share: (data) => (shared.push(data), Promise.resolve()),
+  };
+  const { $, click, tick } = quiz(true, "dist/web/index.html", {
+    navigator,
+    fetch,
+    AbortController,
+    Blob,
+    File,
+    atob,
+  });
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  };
+  for (let i = 0; i < 20; i++) click(0);
+  tick(game.current(balanced.slice(0, 13)).seconds * 1000);
+  click(0);
+  click(0);
+  const [save, share] = [$(".actions a"), $(".actions button")];
+  const state = () => [share.textContent, share.disabled, save.getAttribute("aria-disabled")];
+  await settle();
+  // A failure is not "Preparing…": both buttons work and fall back to a download.
+  assert.deepEqual(state(), ["Share ↗", false, "false"]);
+  // Showing the card again retries. A stalled request gives up after 15 seconds.
+  $('[aria-label="Next card"]').click();
+  $('[aria-label="Previous card"]').click();
+  assert.deepEqual(state(), ["Preparing…", true, "true"]);
+  tick(15000);
+  await settle();
+  assert.deepEqual(state(), ["Share ↗", false, "false"]);
+  // A tap on a failed card downloads and fetches again for the next tap.
+  share.click();
+  await settle();
+  assert.equal(shared.length, 0);
+  assert.equal(asked.length, 3);
+  assert.equal(new Set(asked).size, 1);
+  save.click();
+  share.click();
+  await settle();
+  assert.equal(shared.length, 2);
+  assert.equal(shared[0].text, undefined);
+  assert.match(shared[1].text, /onlyfourjobs\.com/);
+  for (const { files } of shared) {
+    assert.equal(files[0].name, save.download);
+    assert.doesNotMatch(files[0].name, /-(read|split|match|blind-spot)\.png$/);
+    assert.equal(await files[0].text(), "png:" + asked[0]);
+  }
+});
+
 const github = require("../prototype/github.js");
 
 test("GitHub input accepts handles and profile links only", () => {
@@ -987,7 +1058,7 @@ test("Adding, editing and removing GitHub always targets the last card", async (
       });
     throw Error("Unexpected request");
   };
-  const { $, $$, click, tick } = quiz(true, "dist/web/index.html", mockFetch);
+  const { $, $$, click, tick } = quiz(true, "dist/web/index.html", { fetch: mockFetch });
   for (let i = 0; i < 20; i++) click(0);
   tick(25000);
   click(0);

@@ -52,6 +52,7 @@ a:focus-visible {
   outline: 3px solid #f44930;
   outline-offset: 3px;
 }
+a[aria-disabled="true"],
 button:disabled {
   cursor: default;
 }
