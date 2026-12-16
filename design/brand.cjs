@@ -125,13 +125,43 @@ function preview() {
   );
 }
 
+// Compact link previews can use this without cropping the wide headline.
+function squarePreview() {
+  return svg(
+    600,
+    600,
+    `<rect width="600" height="600" fill="${night}"/>` +
+      star(300, 223, 172, 82) +
+      words("ONLY FOUR JOBS", anton, 300, 532, 86, paper, "center"),
+  );
+}
+
 const png = (markup) => new Resvg(markup).render().asPng();
+
+// Some clients fetch /favicon.ico directly, ignoring the HTML icon links.
+// One 32-bit PNG entry in an ICO directory.
+function ico(image) {
+  const header = Buffer.alloc(22);
+  header.writeUInt16LE(1, 2); // icon
+  header.writeUInt16LE(1, 4); // one image
+  header[6] = header[7] = 32;
+  header.writeUInt16LE(1, 10); // planes
+  header.writeUInt16LE(32, 12); // bits per pixel
+  header.writeUInt32LE(image.length, 14);
+  header.writeUInt32LE(header.length, 18);
+  return Buffer.concat([header, image]);
+}
 
 // Fixed names at the site root: unfurlers and browsers look for these.
 function buildBrand(dir) {
+  const small = png(icon(32, 7));
+  const wide = png(preview());
   fs.writeFileSync(path.join(dir, "favicon.svg"), icon(64, 14));
-  fs.writeFileSync(path.join(dir, "favicon-32.png"), png(icon(32, 7)));
+  fs.writeFileSync(path.join(dir, "favicon-32.png"), small);
+  fs.writeFileSync(path.join(dir, "favicon.ico"), ico(small));
   fs.writeFileSync(path.join(dir, "apple-touch-icon.png"), png(icon(180)));
-  fs.writeFileSync(path.join(dir, "og.png"), png(preview()));
+  fs.writeFileSync(path.join(dir, "og.png"), wide);
+  fs.writeFileSync(path.join(dir, "og-square.png"), png(squarePreview()));
+  return wide;
 }
 module.exports = buildBrand;

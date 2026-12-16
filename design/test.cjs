@@ -819,13 +819,50 @@ test("All five results play through speed, launch, coverage, seven PNGs, back an
   }
 });
 
-test("The site ships icons and a 1200 × 630 link preview", () => {
+test("The homepage offers large and square link previews before JavaScript runs", () => {
+  const { document } = parseHTML(fs.readFileSync("dist/web/index.html", "utf8"));
+  const { head } = document;
+  const home = "https://onlyfourjobs.com/";
+  const wide = fs.readFileSync("dist/web/og.png");
+  const hash = require("node:crypto").createHash("sha256").update(wide).digest("hex").slice(0, 12);
+  const primary = home + "assets/only-four-jobs-" + hash + ".png";
+  assert.equal(head.querySelector('link[rel="canonical"]').getAttribute("href"), home);
+  const meta = (key) =>
+    head.querySelector(`meta[${key.startsWith("og:") ? "property" : "name"}="${key}"]`).getAttribute("content");
+  assert.equal(meta("og:url"), home);
+  assert.equal(meta("og:title"), "Only Four Jobs");
+  assert.equal(meta("twitter:title"), meta("og:title"));
+  assert.ok(meta("og:description") && meta("twitter:description"));
+  assert.equal(meta("twitter:card"), "summary_large_image");
+  assert.equal(meta("twitter:image"), primary);
+  assert.equal(meta("twitter:image:alt"), meta("og:image:alt"));
+  assert.equal(meta("og:image:secure_url"), primary);
+
+  // Each og:image starts a new group. The wide version must come first.
+  const images = [];
+  for (const tag of head.querySelectorAll('meta[property^="og:image"]')) {
+    const key = tag.getAttribute("property");
+    if (key === "og:image") images.push({});
+    images.at(-1)[key] = tag.getAttribute("content");
+  }
+  assert.deepEqual(images.map((i) => i["og:image"]), [primary, home + "og-square.png"]);
+  for (const [i, image] of images.entries()) {
+    const data = fs.readFileSync("dist/web" + new URL(image["og:image"]).pathname);
+    assert.equal(image["og:image:type"], "image/png");
+    assert.ok(image["og:image:alt"]);
+    assert.equal(data.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    const size = [data.readUInt32BE(16), data.readUInt32BE(20)];
+    assert.deepEqual(size, i ? [600, 600] : [1200, 630]);
+    assert.deepEqual(size, [+image["og:image:width"], +image["og:image:height"]]);
+    if (!i) assert.ok(wide.equals(data));
+  }
+});
+
+test("The site ships icons, a root favicon and a public crawler policy", () => {
   const html = fs.readFileSync("dist/web/index.html", "utf8");
   for (const tag of [
     'rel="icon" href="/favicon.svg"',
     'rel="apple-touch-icon" href="/apple-touch-icon.png"',
-    'property="og:image" content="https://onlyfourjobs.com/og.png"',
-    'name="twitter:card" content="summary_large_image"',
     'name="twitter:creator" content="@yrechtman"',
     "https://99d.substack.com/p/there-will-only-be-four-jobs",
     "https://99d.substack.com/subscribe",
@@ -836,7 +873,10 @@ test("The site ships icons and a 1200 × 630 link preview", () => {
     const raw = fs.readFileSync("dist/web/" + file);
     return [raw.readUInt32BE(16), raw.readUInt32BE(20)];
   };
-  assert.deepEqual(size("og.png"), [1200, 630]);
+  const ico = fs.readFileSync("dist/web/favicon.ico");
+  assert.equal(ico.subarray(0, 8).toString("hex"), "0000010001002020");
+  assert.ok(ico.subarray(ico.readUInt32LE(18)).equals(fs.readFileSync("dist/web/favicon-32.png")));
+  assert.equal(fs.readFileSync("dist/web/robots.txt", "utf8").trim(), "User-agent: *\nAllow: /");
   assert.deepEqual(size("apple-touch-icon.png"), [180, 180]);
   assert.deepEqual(size("favicon-32.png"), [32, 32]);
   assert.match(fs.readFileSync("dist/web/favicon.svg", "utf8"), /^<svg /);
@@ -878,18 +918,16 @@ test("Hosted mobile quiz starts within 250 KiB of HTML and fonts, with no portra
   // Five job posters plus one pre-rendered match card per character.
   const matches = assets.filter((f) => f.startsWith("assets/match-"));
   assert.equal(matches.length, game.comps.length);
-  assert.equal(
-    assets.filter((f) => f.endsWith(".png") && !f.startsWith("assets/match-"))
-      .length,
-    5,
-  );
+  const posters = assets.filter((f) => f.endsWith(".png") &&
+    !matches.includes(f) && !f.startsWith("assets/only-four-jobs-"));
+  assert.equal(posters.length, 5);
   assert.equal(assets.filter((f) => f.endsWith(".webp")).length, 10);
   let bytes = require("node:zlib").gzipSync(html).length;
   for (const url of assets) {
     const data = fs.readFileSync("dist/web/" + url);
     assert.match(url, /-[a-f0-9]{12}\./);
     if (url.endsWith(".woff2")) bytes += data.length;
-    if (url.endsWith(".png") && !url.startsWith("assets/match-")) {
+    if (posters.includes(url)) {
       const original = url
         .slice("assets/".length)
         .replace(/-[a-f0-9]{12}\.png$/, ".png");
