@@ -580,7 +580,7 @@
     add(head, "strong", "", "Your answers").id = "review-title";
     button(head, "", "Done", () => dialog.close());
     const bonus = profile?.receipt;
-    if (page === 4 && bonus?.citations) {
+    if (page === 5 && bonus?.citations) {
       head.firstChild.textContent = "The GitHub read";
       add(dialog, "h2", "", roles[bonus.id].title);
       for (const [label, key, explanation, proof] of [
@@ -794,7 +794,7 @@
     if (posters) {
       // Keep canvas encoding off the first result paint. Cache each page on use.
       const bonus = profile?.receipt;
-      const deck = (cards = Array(bonus ? 5 : 4).fill(null));
+      const deck = (cards = Array(bonus ? 6 : 5).fill(null));
       let compare;
       if (profile) {
         const bar = add(scene, "div", "github-bar");
@@ -808,7 +808,7 @@
               ? "＋ Compare with GitHub"
               : profile.label,
           () => {
-            if (bonus) go((page === 4 ? 0 : 4) - page);
+            if (bonus) go((page === 5 ? 0 : 5) - page);
             else profile.edit(true);
           },
         );
@@ -926,7 +926,9 @@
         save.download = posters[role.title].filename.replace(
           ".png",
           page
-            ? "-" + ["", "read", "split", "blind-spot", "github"][page] + ".png"
+            ? "-" +
+                ["", "read", "split", "match", "blind-spot", "github"][page] +
+                ".png"
             : ".png",
         );
         Array.from(dots.children).forEach((b, i) =>
@@ -942,6 +944,7 @@
             "Your type",
             "Your read",
             "Your working style",
+            "Your match",
             "Your blind spot",
             "GitHub comparison",
           ][i],

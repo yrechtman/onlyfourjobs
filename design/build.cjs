@@ -109,7 +109,7 @@ fs.writeFileSync(
 );
 
 const covers = Object.keys(jobs).map((key) => {
-  const svg = press(0, key);
+  const svg = press(0, key, null, 5);
   fs.mkdirSync(path.join(dest, "jobs"), { recursive: true });
   fs.writeFileSync(path.join(dest, "jobs", key + ".png"), render(svg));
   return svg;
@@ -122,7 +122,7 @@ fs.writeFileSync(
 // Keep the fifth cover off the public comparison sheet and quiz masthead.
 fs.writeFileSync(
   path.join(dest, "jobs/smooth.png"),
-  render(press(0, "smooth")),
+  render(press(0, "smooth", null, 5)),
 );
 const verdicts = {
   ...jobs,
@@ -165,7 +165,7 @@ const faces = fontFiles
     return `@font-face{font-family:"${family}";font-weight:${weight};src:url(data:font/woff2;base64,${fs.readFileSync(file, "base64")}) format("woff2")}`;
   })
   .join("\n");
-function quizPage(posters, faces, track = false, web = false) {
+function quizPage(posters, faces, track = false, web = false, matches = null) {
   const css =
     readQuiz("quiz.css").replace("/*FONTS*/", () => faces) +
     (web ? readQuiz("github.css") : "");
@@ -178,7 +178,8 @@ function quizPage(posters, faces, track = false, web = false) {
   ]
     .map(readQuiz)
     .join("\n")
-    .replace(/\/\*POSTERS\*\/\s*null/, () => JSON.stringify(posters));
+    .replace(/\/\*POSTERS\*\/\s*null/, () => JSON.stringify(posters))
+    .replace(/\/\*MATCHES\*\/\s*null/, () => JSON.stringify(matches));
   return readQuiz("quiz.html")
     .replace(
       /<link rel="stylesheet" href="quiz.css"\s*\/?>/,
