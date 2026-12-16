@@ -1,6 +1,6 @@
 # Integrating X into the five result cards
 
-**Handoff for the integration agent · 16 December 2026.** This is a map of the live interfaces and a proposed adapter for the [draft profile plan at 4e573a6](https://github.com/yrechtman/onlyfourjobs/blob/4e573a6f3b441c75f9c2335c6c1603609121edc3/docs/receipts-profile.md). Follow the [owner update on #23](https://github.com/yrechtman/onlyfourjobs/issues/23#issuecomment-7779077196) over the original classifier proposal. The draft defers the combined rollout until both reads are stable. Today players still get the quiz result and independent bonus cards. See [live X operations](x-comparison.md) and the [prompt log](../stats/x-prompt-log.md).
+**Handoff for the integration agent · 16 December 2026.** This is a map of the live interfaces and a proposed adapter for the [profile plan](receipts-profile.md). Follow the [owner update on #23](https://github.com/yrechtman/onlyfourjobs/issues/23#issuecomment-7779077196) over the original classifier proposal. The draft defers the combined rollout until both reads are stable. Today players still get the quiz result and independent bonus cards. See [live X operations](x-comparison.md) and the [prompt log](../stats/x-prompt-log.md).
 
 **Start here.** Preserve an immutable quiz-only result. Extract features independently of generated copy. Version the consent and response before changing when paid reads start. Only then wire one validated score into all five cards. Keep the experimental whole-timeline verdict out of the blend.
 
@@ -10,70 +10,70 @@
 | --- | --- | --- |
 | [Quiz](../prototype/game.js) | `standings(answers, signals)` returns raw points and order. `result()` builds the entire quiz result. `replay()` tracks the latest deliberate picks for ties. | Keep the original answers and resolve the final result separately. Changing just `id` leaves the runner, subtype, proof and match stale. |
 | [GitHub](../prototype/github.js) and [model](../stats/github-model.cjs) | `features.signals` contains habit counts. `features.subject` contains four validated 0–10 ratings or null. | `points` is already blended. Keep it out of the new inputs. Preserve the difference between `read`, `counts`, `stealth` and errors. Counts can be a fallback after a failed analysis. |
-| [X client](../prototype/x.js) and [API](../api/x.js) | Explicit results action. Same-origin POST with `handle`, `visit` and `consent: "x-ai-v1"`. The server reserves one player attempt before contacting X. | No common feature object yet. A 404 can mean no usable posts, missing or protected. Fix that distinction server-side before scoring absence. |
-| [X sampler](../stats/x-read.cjs) and [model](../stats/x-model.cjs) | Up to ten recent posts including replies, excluding reposts. Scrubbed text goes to the model. Counts, validated observations and sometimes points come back. | The verdict and copy gates can discard ratings. Separate usable feature validation from presentation. |
+| [X client](../prototype/x.js) and [API](../api/x.js) | Start or results, same-origin POST with `handle`, `visit` and `consent: "x-ai-v2"`. The server reserves one player attempt before contacting X. | Keep the v1 fallback for older tabs separate. Neither consent flow currently blends X with the quiz. |
+| [X sampler](../stats/x-read.cjs), [model](../stats/x-timeline.cjs) and [features](../stats/x-signals.cjs) | Up to 25 recent posts including replies, excluding reposts. The live model produces the X card. The independent extractor is ready for the combined flow. | Add explicit skip and opt-out states in the combined flow. Never infer either from a missing feature object. |
 | [Quiz flow](../prototype/quiz.js), [cards](../prototype/results.js), [analytics](../prototype/telemetry.js) | Independent bonus pages and quiz-only tracking. | Replace bonus paging and separate dialogs together when the draft ships. Preserve existing behavior until then. |
 
 The live X response has top-level `total`, `threads` (self-replies), `replies` (to others) and `quotes`. Derive originals as `total - threads - replies - quotes`. Each item counts once, with reply status taking precedence over quotes. These are usable items before text deduplication. References are one-based positions in that sample, never X IDs. A quoted post's underlying text is unavailable.
 
-A supported `mode: "ai"` read returns `id`, `points`, `line`, `evidence` and `examples[{post, observation}]`. Each axis takes the strongest two moves at 4 points for clear evidence or 2 for suggestive, plus half of the third. A sole leader needs two examples including one clear move, then independent evidence verification. Scores saturate at 10. They measure support within a sample, not percentages. A tie can lose all axis values in `selectEvidence()`. The experimental [whole read](../stats/x-thinking.cjs) produces **no vector**. Never turn its winner into 10/0/0/0.
+## Numeric X contract for the integration agent
 
-## Proposed source contract
+The current public endpoint still returns the independent card. It does **not** return the numeric features or incur the extra model cost. To build the combined profile, call the server-only [extractor](../stats/x-signals.cjs) on the same scrubbed `items` inside the existing `readX` callback. Preserve the consent, request limit and reservation. Do not fetch X twice. This is a separate prompt because adding the fields to the card request changed four of 15 verdicts in testing.
 
-Use one allowlisted scoring object per source. Keep temporary UI state, failure explanations, generated copy and citations outside the scoring payload. This example is synthetic and describes a future adapter, not today's response.
+```js
+const { extractSignals } = require("../stats/x-signals.cjs");
+// Inside the combined reader, after consent and the existing X reservation.
+const signals = await extractSignals(items, token).catch(() => null);
+const source = signals
+  ? { state: "read", features: signals }
+  : { state: "failed", features: null };
+```
+
+Use the AI Gateway OIDC token here. The X bearer token stays in the sampler. The extractor expects 5–25 scrubbed items from `samplePosts`, including each item's format. Handle sparse accounts upstream. The independent request has a 15-second deadline. A failed extraction must never erase a valid display card. When converting the endpoint to features only, replace the old `read.id` success check in `readX` with a validated feature check. The extractor deliberately returns no verdict or copy.
+
+Start offline with [15 shuffled numeric samples](../stats/x-signals.fixture.json). These are unlabelled integration fixtures from the forward, commentary-only pass. Pair them with simulated quiz data to exercise the interface. They are ineligible for the blind test. The following example is synthetic. The card still uses `id`, `line`, `examples` and `ambiguity`. It can abstain even when an individual feature has evidence. The four independent ratings measure support. Their sum is arbitrary. The separate card read can differ from the largest rating. Never convert a winner to 10/0/0/0 or break a tie with taste points.
 
 ```json
 {
-  "state": "read",
-  "features": {
-    "version": "x-axes-v1",
-    "counts": { "total": 9, "originals": 3, "replies": 4, "threads": 1, "quotes": 1 },
-    "axes": { "hot": 4, "slop": 8, "sre": 2, "adult": 0 },
-    "rubric": null
-  }
+  "version": "x-signals-v1",
+  "counts": { "total": 9, "originals": 3, "replies": 4, "threads": 1, "quotes": 1 },
+  "axes": { "hot": 4, "slop": 8, "sre": 2, "adult": 0 },
+  "rubric": { "shipping": 8, "explaining": 4, "community": 2, "judgment": 0, "tooling": 3 },
+  "taste": 2
 }
 ```
 
-Require nonnegative integer counts that sum to total across formats. Validate exactly four finite 0–10 keys for any present axis vector. Missing measurements are null. Never synthesize zeros for missing data. Keep an internal reason alongside state for the breakdown. Pending is transient. Never give a failure the meaning of an opt-out.
+- Counts come from the sampler. The four formats total `total`. The model receives numbered, scrubbed text only.
+- `axes` and `rubric` use exactly the keys shown, with integer values from 0 to 10. An invalid vector makes `features` null without discarding a good card. Servers receiving browser data must validate it again. Prefer comparing axes and rubric as alternatives on the same examples. They describe overlapping evidence.
+- `taste` is ordinal. **0** means no supported selection in this sample. **1** means one hint. **2** means a clear choice with a reason, or multiple hints. **3** means multiple choices including a clear one. Invalid or duplicate references yield **null** for taste. No reference positions enter the scoring object. Zero and null should never count against the player.
+- For the combined scorer, treat selection as context for interpreting a close result. A product demo can reveal both building and taste. A recommendation can reveal both judgment and taste. Do not stack a second Hot Person bonus on top of the same observations. Keep the underlying evidence and the uncertainty visible in the breakdown. The [calibration log](../stats/x-prompt-log.md#graded-taste) explains the limits.
 
-| Input or current X response | Future state and handling |
+| Input or current X response | Suggested combined state |
 | --- | --- |
 | Blank, removed, hidden or disabled | `skipped`, no evidence |
 | Explicit “I don't have one” | `opt_out`, presence only. Never infer from a blank field. |
-| Confirmed public account with insufficient activity | `quiet`, weak presence only. Today `sparse` covers 1–4 usable posts. Distinguish a successful empty timeline from a failed request before including zero. |
-| Supported `ai` | `read`, validated features. Allow supported copy on a card. |
-| `unclear` with `mixed`, `single` or `thin` | Preserve the reason. Use only separately validated features if available. No winning claim. An active split is different from a quiet account. |
-| `unclear` with `copy` or no reason | No verified vector today. Fall back unless the new extractor independently validates features. Do not show rejected copy. |
-| `unavailable`, ambiguous 404, invalid response, 410, 429, 503, timeout | `failed`, skipped for scoring. Keep distinct reasons for model unavailable, missing/protected, invalid, pilot full, throttled and service error. A failed read never implies anything about the player. |
+| `sparse` (0–4 usable public posts in v2) | `quiet`, weak presence only. A missing or protected account returns 404. |
+| `ai` with valid features | `read`. Consider the features and allow validated copy on a card. |
+| `unclear` with `thin` or `copy` and valid features | Keep the numeric evidence and the reason separate. Do not claim a winner or reuse rejected copy. A single clue can be informative. |
+| Missing features, `unavailable`, 404, invalid response, 410, 429, 503 or timeout | Skip unavailable evidence. Preserve the reason for the breakdown. A service error never implies anything about the player. A valid standalone card can still display. On the current standalone API, lack of features is expected. |
+| v1 response | Old ten-post contract. Do not use its capped `points` or its `mixed` and `single` clues as v2 features. |
 
 For GitHub, preserve valid habit counts independently of subject coverage. Check actual activity before interpreting `stealth` as quiet. Keep missing handles and failed searches separate. The draft rubric adds infra/reliability, prototypes/demos, docs/onboarding, community/integrations and reviews/policy. For X, compare direct axes against shipping/demos, explaining/teaching, hiring/community, warnings/judgment and incidents/tooling. Version the alternatives and compare them on the same inputs. Do not count the same evidence twice.
 
-### Taste is a candidate feature
+### Historical double-read experiment
 
-**Latest decision** — Leave taste out of the combined score. In the [15-account follow-up](../stats/x-prompt-log.md#separate-taste), a separate assessment preserved the original four-way result on every account. Only four had even one selection supported in both reading orders. The reader cannot observe the material behind a quote. An empty result must never count against a player.
-
-The offline [taste extractor](../stats/x-taste.cjs) is deliberately blind to jobs. It nominates at most four examples and independently checks the selected texts for existing finds, concrete reasons and retellings. Run `taste(items, handle, token)` and `taste(items.slice().reverse(), handle, token)` on the same scrubbed sample, then pass both results to `agreement(forward, reverse, items.length)`. It converts reverse positions back to forward positions. The handle is only for local copy rejection. Never pass the evidence strings or source positions to the combined scorer.
-
-| Diagnostic | Meaning | Integration decision |
-| --- | --- | --- |
-| `null` or thrown error | A pass failed or could not be verified | Unknown. Preserve the base read. |
-| `none` | Neither order surfaced an example | No evidence in this sample. |
-| `unstable` | Some examples, no common post | Suppress. |
-| `single` | Exactly one common post | A possible detail for a future card after copy checks. Never claim a habit. |
-| `repeated` | At least two common posts | Offline only. Reassess with `withSelection` before considering a change. No real profile in the follow-up exercised this path. |
-
-Keep the experimental double read out of the paid live path. A future test should compare commentary alone with the same commentary plus quoted context, separately attributed. Use only the writer's selection and framing as potential evidence. Do not credit the quoted author's words to the player. Budget extra reads separately and preserve the existing privacy boundary.
+The [original test](../stats/x-prompt-log.md#separate-taste) required two identical selections under reversed reading order. No real sample qualified. [That extractor](../stats/x-taste.cjs) remains an offline control. The new isolated feature lets a single supported choice register without prompting the card writer to consider taste. Do not run the reverse read, quote expansion or verifier for players.
 
 #### Why the distinction matters
 
-The [paired run](../stats/x-prompt-log.md) moved Hot Person from 1/13 to 7/13 and Slop Cannon from 3/13 to zero. An interesting analogy alone was enough to flip some results. Keep taste separate in the next evaluation. Look for **two independent selections**, each showing what the writer singled out and why it matters to a particular audience. Keep the supporting sample positions for validation only.
+The [paired run](../stats/x-prompt-log.md) moved Hot Person from 1/13 to 7/13 and Slop Cannon from 3/13 to zero. An interesting analogy alone was enough to flip some results. Look at what the writer singled out and why it matters. Keep the supporting sample positions for validation only.
 
 - “Of the six demos, show your support team the one that lets a customer undo a refund.” The selection, audience and reason are visible.
 - “What if the refund came with an undo button?” A proposal can show invention without curation.
 - “Refunds doubled because the retry ran twice.” A causal explanation can show diagnosis.
 - “Hold refunds over $500 until a second person checks.” A boundary can show judgment.
 
-No automatic credit for links, favorites, jokes, quote frequency, titles, popularity or the subject of a post. Ask what the author contributed. The 25-post run is an experiment. Keep the ten-post pilot limit and separate evaluation budget.
+No automatic credit for links, favorites, jokes, quote frequency, titles, popularity or the subject of a post. Ask what the author contributed. Keep the 25-post v2 limit and separate evaluation budget.
 
 ## From inputs to one result
 
@@ -85,7 +85,7 @@ No automatic credit for links, favorites, jokes, quote frequency, titles, popula
 
 ## Flow and card acceptance tests
 
-The [draft](https://github.com/yrechtman/onlyfourjobs/pull/24) asks for optional fields on the intro. Start GitHub on Start, X at Friday's final dilemma with fresh `x-ai-v2` disclosure. Hide X when disabled or full. Never treat v1 consent as v2. Allow add, remove and explicit opt-out at results. Replay clears both. Give pending reads up to four seconds before revealing available results. On a late arrival, re-reveal once if the type changes. Otherwise refresh the affected content in place and acknowledge the new source. Test replacing a handle while the first request is pending.
+The [draft](https://github.com/yrechtman/onlyfourjobs/pull/24) asks for optional fields on the intro. Current v2 starts X on Start. The future combined flow moves X to Friday’s final dilemma and needs disclosure that the read can affect the result. Keep GitHub on Start. Hide X when disabled or full. Never treat v1 consent as v2. Allow add, remove and explicit opt-out at results. Replay clears both. Give pending reads up to four seconds before revealing available results. On a late arrival, re-reveal once if the type changes. Otherwise refresh the affected content in place and acknowledge the new source. Test replacing a handle while the first request is pending.
 
 | Card | Integrated behavior |
 | --- | --- |
