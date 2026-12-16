@@ -17,7 +17,7 @@ We want both: options that are funny and specific, with the scoring hidden enoug
 - Write like a startup group chat. Lowercase in chat messages. Specific nouns: localhost, Datadog, the board deck, the Notion doc nobody read, the 2am page.
 - Each option should be something a real person is a little proud and a little embarrassed to pick.
 - Ask what people **do** and what **others say about them**, not what they aspire to. Admitting a flaw is more honest than picking a compliment.
-- Banned: "rush", "skeptic", "buy-in", "building trust", "making the call", "align", and anything that sounds like a values statement.
+- Banned: "rush", "skeptic", "buy-in", "building trust", "making the call", "align", "load-bearing", and anything that sounds like a values statement.
 - Result cards: one punchy line per card, 15 words or fewer for the headline. Screenshot-able. No paragraphs of explanation on the card itself (the "Why this result?" breakdown can stay longer).
 
 ## The four jobs (source: the 99D post)
