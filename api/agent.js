@@ -179,14 +179,14 @@ module.exports = async function agentPage(req, res) {
     const answers = agent.fromQuery(searchParams);
     const errors = agent.check(answers);
     if (errors.length) return send(400, "text/html; charset=utf-8", mistake(errors), "no-store");
-    const r = agent.report(answers);
+    // Pre-v4 pasted links did not include a quiz version.
+    const r = agent.fromPaste(answers, searchParams.get("v"));
     if (req.method === "GET") console.log("agent_result", r.id, answers.agent, "paste");
     res.setHeader("Location", "/a/" + r.code);
     return send(302, "text/plain; charset=utf-8", "", "no-store");
   }
-  const input = agent.decode(code);
-  if (!input) return send(404, "text/plain; charset=utf-8", "No such result.", "public, max-age=300");
-  const r = agent.report(input);
+  const r = agent.fromCode(code);
+  if (!r) return send(404, "text/plain; charset=utf-8", "No such result.", "public, max-age=300");
   if (r.tell) {
     res.setHeader("X-Robots-Tag", "noindex");
     res.setHeader("Referrer-Policy", "no-referrer");

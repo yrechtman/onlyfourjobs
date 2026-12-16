@@ -913,6 +913,8 @@ div.chat {
   line-height: 1.38;
   letter-spacing: -0.025em;
 }
+.breakdown h3 { margin: 20px 0 8px; }
+.breakdown .summary + .summary { margin-top: 6px; }
 .scores {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1716,6 +1718,7 @@ div.chat {
   padding-top: 18px;
 }
 /* Optional, so it reads lighter than Start. */
+#stage:has(#scene.intro) footer { display: none; }
 .intro-github {
   border-top: 1px solid var(--rule);
   padding-top: 14px;
@@ -1849,6 +1852,17 @@ div.chat {
 @media (max-height: 660px) and (max-width: 760px) {
   #stage:has(.intro) #track:empty {
     display: none;
+  }
+  #scene.intro {
+    padding: 7px 0 5px;
+  }
+  #scene.intro .pitch {
+    font-size: 13px;
+    line-height: 1.2;
+    margin-top: 7px;
+  }
+  #scene.intro .intro-github {
+    padding-top: 7px;
   }
   #scene.intro h2.big {
     font-size: 30px;

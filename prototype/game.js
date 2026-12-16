@@ -1,5 +1,8 @@
 // Choice keys name the main instinct. Weights hide it: most replies count toward two jobs.
-const game = (() => {
+// Recreate the original paths only for old share codes and in-progress runs.
+function createGame(legacy = false) {
+  const guilty = legacy ? 2 : 3;
+  const speedPoints = (n) => legacy ? n : Math.min(n, 2);
   const roles = {
     hot: {
       title: "Hot Person",
@@ -146,7 +149,9 @@ const game = (() => {
   const laptops = {
     sre: "A spreadsheet that runs half the company. Don’t touch column F.",
     hot: "Calendar, LinkedIn and a group chat called “launch party 🔥”",
-    slop: "Cursor, three terminals and localhost:3000 saying “test test test”",
+    slop: legacy
+      ? "Cursor, three terminals and localhost:3000 saying “test test test”"
+      : "A working demo you started during the meeting about the demo.",
     adult: "A doc with 40 comments. 38 are yours.",
   };
   const questions = [
@@ -160,17 +165,25 @@ const game = (() => {
       {
         slop: ["great. guess we ship wednesday"],
         hot: ["i’ll get ahead of the replies"],
-        sre: ["what breaks if we go wednesday?", { sre: 2, adult: 1 }],
+        sre: ["what breaks if we go wednesday?", legacy ? { sre: 2, adult: 1 } : { sre: 3 }],
         adult: ["nobody posts anything else until we talk"],
       },
     ),
-    confess("hot", "I’ve picked my outfit based on who’s in the meeting."),
+    confess("hot", legacy
+      ? "I’ve picked my outfit based on who’s in the meeting."
+      : "I’ve sent the same link to three people with three different pitches."),
     {
-      ...options("react", "React to Max", {
+      // One point for each reading of a reaction. Every role appears twice.
+      ...options("react", "React to Max", legacy ? {
         hot: ["🔥", { hot: 2, slop: 1 }],
         slop: ["🫡", { slop: 2, sre: 1 }],
         sre: ["👀", { sre: 2, hot: 1 }],
         adult: ["🤔", { adult: 2, sre: 1 }],
+      } : {
+        hot: ["🔥", { hot: 1, slop: 1 }],
+        slop: ["🫡", { slop: 1, adult: 1 }],
+        sre: ["👀", { sre: 1, hot: 1 }],
+        adult: ["🤔", { adult: 1, sre: 1 }],
       }),
       time: "4:20 PM",
       messages: [
@@ -196,8 +209,8 @@ const game = (() => {
     { kind: "screen" },
     options("review", "Your manager’s one note this quarter?", {
       hot: ["Everyone loves you. Where’s the doc?"],
-      adult: ["You’re allowed to say yes."],
-      sre: ["Not everything has to last forever."],
+      adult: [legacy ? "You’re allowed to say yes." : "Let Priya make the call this time."],
+      sre: [legacy ? "Not everything has to last forever." : "You built a system for something we did once."],
       slop: ["Finish things before starting new things."],
     }),
     confess("adult", "I’ve killed a project I fought to start."),
@@ -295,8 +308,8 @@ const game = (() => {
     if (q.kind === "screen") {
       const [, second, third] = order;
       return options("screen", "Your laptop right now. Closest match?", {
-        [second]: [laptops[second]],
-        [third]: [laptops[third]],
+        [second]: [laptops[second], { [second]: legacy ? 3 : 1 }],
+        [third]: [laptops[third], { [third]: legacy ? 3 : 1 }],
       });
     }
     if (q.kind === "final")
@@ -310,10 +323,11 @@ const game = (() => {
     return Object.entries(sum).filter(([, n]) => n);
   }
   function score(q, answer) {
-    if (q.kind === "confess") return [[q.role, answer ? 2 : -1]];
+    if (q.kind === "confess") return [[q.role, answer ? guilty : -1]];
     if (q.kind === "final") return [[answer, 3]];
     if (q.kind === "speed")
-      return tally(answer.filter(Boolean).map((id) => [id, 1]));
+      return tally(answer.filter(Boolean).map((id) => [id, 1]))
+        .map(([id, n]) => [id, speedPoints(n)]);
     if (q.kind === "chaos")
       return tally(
         ids.map((id) => [
@@ -356,6 +370,23 @@ const game = (() => {
   }
   function credits(answers, i) {
     return score(replay(answers.slice(0, i + 1)).rounds[i], answers[i]);
+  }
+  // The same resolved branches and weights as the score. Only the fictional
+  // choices belong here, never the free-text work answer or profile fields.
+  function trace(answers) {
+    return replay(answers).rounds.map((q, i) => {
+      const a = answers[i];
+      const entry = {
+        round: i + 1, day: day(i), kind: q.kind,
+        prompt: q.prompt, points: Object.fromEntries(score(q, a)),
+      };
+      if (q.kind === "chaos")
+        return { ...entry, edits: a.edits?.slice() || [], sent: a.sent === true };
+      if (q.kind === "speed")
+        return { ...entry, picks: a.map((id, k) => id ? q.pairs[k][id] : null) };
+      if (q.kind === "confess") return { ...entry, guilty: a, role: q.role };
+      return { ...entry, choice: a, text: q.choices[a].text };
+    });
   }
   // How you play counts a little. Nothing on screen says it is being measured.
   function habits(answers, signals = {}) {
@@ -577,7 +608,7 @@ const game = (() => {
       const q = rounds[i];
       if (q.kind === "confess") {
         if (answer && q.role === id)
-          found.push([2, i, "Guilty: “" + q.prompt + "”"]);
+          found.push([guilty, i, "Guilty: “" + q.prompt + "”"]);
       } else if (q.kind === "speed") {
         const won = answer
           .map((x, k) => [x, q.pairs[k]])
@@ -588,7 +619,7 @@ const game = (() => {
           });
         if (won.length)
           found.push([
-            won.length,
+            speedPoints(won.length),
             i,
             "Speed round: " + won.slice(0, 2).join(", "),
           ]);
@@ -1138,6 +1169,7 @@ const game = (() => {
     day,
     current,
     credits,
+    trace,
     habits,
     standings,
     epilogue,
@@ -1151,5 +1183,14 @@ const game = (() => {
     smoothSpread,
     smoothFloor,
   };
-})();
+}
+// Only server-side consumers need the earlier rules. Avoid creating a second
+// question bank on the browser path and on requests for new links.
+const game = createGame();
+if (typeof module !== "undefined") {
+  let previous;
+  Object.defineProperty(game, "legacy", {
+    get: () => previous ??= createGame(true),
+  });
+}
 if (typeof module !== "undefined") module.exports = game;

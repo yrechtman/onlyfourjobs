@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const { PGlite } = require("@electric-sql/pglite");
 const { snapshot, insert } = require("./record.cjs");
+const { launchEdits } = require("./report.cjs");
 const handler = require("../api/runs.js");
 const game = require("../prototype/game.js");
 const payload = () => ({
@@ -21,19 +22,24 @@ const payload = () => ({
   shared: 0,
   path: [],
 });
-function complete() {
+function complete(v = 3) {
   const run = [];
+  const engine = v === 3 ? game.legacy : game;
   while (run.length < game.total) {
-    const q = game.current(run);
+    const q = engine.current(run);
     if (q.kind === "confess") run.push(true);
     else if (q.kind === "speed")
       run.push(q.pairs.map((pair, i) => (i ? Object.keys(pair)[0] : null)));
     else if (q.kind === "chaos")
-      run.push({ count: q.feed.length, taps: ["sre", "hot", "sre"] });
+      run.push({
+        count: q.feed.length, taps: ["sre", "hot", "sre"],
+        ...(v === 4 ? { edits: ["name", "priya", "link"], sent: false } : {}),
+      });
     else run.push(Object.keys(q.choices)[0]);
   }
   return {
     ...payload(),
+    v,
     seq: 4,
     seconds: 75,
     path: run,
@@ -61,6 +67,35 @@ test("Only possible choices, durations and launch counts reach SQL", () => {
     { path: [...s.path.slice(0, -1), { count: 1, taps: ["sre"] }] },
   ])
     assert.equal(snapshot({ ...s, ...patch }), null);
+});
+test("v4 preserves ordered edits and validates terminal Send", () => {
+  const legacy = snapshot(complete());
+  assert.deepEqual(JSON.parse(legacy[10]), { hot: 15, slop: 10, sre: 7, adult: 4 });
+  assert.equal(JSON.parse(legacy[5]).at(-1).edits, undefined);
+  const s = complete(4);
+  const mail = s.path.at(-1);
+  const write = (patch, attrs) => snapshot({
+    ...s, ...attrs, path: [...s.path.slice(0, -1), { ...mail, ...patch }],
+  });
+  const baseline = write({});
+  assert.ok(baseline);
+  const recorded = JSON.parse(baseline[5]);
+  assert.deepEqual(recorded.at(-1).edits, mail.edits);
+  assert.deepEqual(JSON.parse(baseline[10]), game.result(recorded, { ms: [s.median] }).points);
+  for (const patch of [
+    { edits: undefined }, { edits: ["link", "priya", "link"] },
+    { edits: ["name", "link", "priya"] }, { edits: ["name", "typo", "link"] },
+    { edits: ["name", "priya", "arbitrary text"] }, { edits: ["name", "priya", ["link"]] },
+    { sent: true }, { sent: 1 }, { sent: true, taps: [...mail.taps, "adult"] },
+    { taps: [...mail.taps, "slop"] }, { handle: "nope" },
+    { feedback: "sre" },
+  ]) assert.equal(write(patch), null);
+  const unseen = { seen: false, saved: 0, shared: 0 };
+  assert.ok(write({}, unseen));
+  for (const sent of [true, false]) {
+    const row = write({ sent, taps: sent ? ["slop"] : [], edits: [] });
+    assert.equal(JSON.parse(row[5]).at(-1).sent, sent);
+  }
 });
 test("POST-only endpoint rejects untrusted and malformed traffic before connecting", async () => {
   for (const [patch, code] of [
@@ -144,6 +179,12 @@ test("Real Postgres reports stay accurate after duplicate or reordered writes", 
   assert.equal(+cards.find((c) => c.version === 3 && c.card === 5).saves, 1);
   assert.equal(+cards.find((c) => c.version === 3 && c.card === 4).shares, 1);
   assert.equal(+cards.find((c) => c.version === 2 && c.card === 4).saves, 1);
+  const v4 = snapshot(complete(4));
+  await db.query(insert, v4);
+  const edits = (await db.query(launchEdits)).rows;
+  assert.deepEqual(edits.map(r => r.edit), ["link", "name", "priya"]);
+  assert.deepEqual(edits.map(r => +r.first_pick), [0, 1, 0]);
+  assert.ok(edits.every(r => r.version === 4 && r.verdict === v4[8] && +r.player_sent === 0));
 });
 test("Telemetry emits valid anonymous snapshots, survives network failure, resets at replay", () => {
   const events = {},
@@ -169,11 +210,12 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
     context,
   );
   const stats = context.startQuizStats(answers, signals);
-  for (const a of complete().path) {
-    answers.push(a.taps ? { ...a, shown: { all: a.count } } : a);
+  for (const a of complete(4).path) {
+    answers.push(a.taps ? { ...a, shown: { all: a.count }, elapsed: 23.5 } : a);
     stats.progress();
   }
   stats.reveal();
+  assert.equal(sent.at(-1).path.at(-1).elapsed, undefined);
   stats.card("saved", 1);
   stats.card("saved", 5);
   stats.card("shared", 5);
@@ -186,7 +228,7 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
   assert.equal(sent.at(-2).shared, 0);
   assert.ok(sent.at(-2).replay);
   assert.notEqual(sent.at(-1).id, sent[0].id);
-  assert.ok(sent.every(snapshot));
+  assert.ok(sent.every((s) => s.v === 4 && snapshot(s)));
 });
 
 const githubModel = require("./github-model.cjs");

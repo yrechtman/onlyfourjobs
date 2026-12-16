@@ -22,7 +22,26 @@ FROM quiz.launch WHERE version = 2 ORDER BY handled_pct DESC;
 
 A visit is a fresh page load or replay. A start is the first committed choice. A finish is the last answer, even when the player leaves before the reveal. Duration ends at that answer and includes time in background tabs. A save counts a download click. A share counts a resolved native share request. Neither proves another person saw the card. Each card counts once per play per action.
 
-In versions 1 and 2, card 4 is the blind spot. In version 3, card 4 is the match and card 5 is the blind spot. The GitHub comparison is excluded in every version. Run `npm run db:init` with the owner connection to update the view after upgrading. The view reads existing snapshots, so previously recorded fifth-card actions appear without a backfill.
+In versions 1 and 2, card 4 is the blind spot. From version 3 onward, card 4 is the match and card 5 is the blind spot. The GitHub comparison is excluded in every version. Run `npm run db:init` with the owner connection to update the view after upgrading from version 2. The view reads existing snapshots, so previously recorded fifth-card actions appear without a backfill.
+
+## Launch email choices
+
+Version 4 records the ordered choice keys for the fictional launch email and whether the player tapped Send. The server checks each key against the available lines and role taps, including Send as the last tap. It stores only the fixed choices. Neither email text nor per-edit timing enters the database. Version 3 tabs still replay under their original weights and adaptive choices. The existing JSON answer column and writer support both versions without a schema migration.
+
+The launch edits report groups choices by verdict. It counts how often each edit came first and how often the player sent the message after making that edit.
+
+```sql
+SELECT version, verdict, edit, count(*) AS picks,
+  count(*) FILTER (WHERE pos = 1) AS first_pick,
+  count(*) FILTER (WHERE answers->13->>'sent' = 'true') AS player_sent
+FROM quiz.runs
+CROSS JOIN LATERAL jsonb_array_elements_text(answers->13->'edits') WITH ORDINALITY AS e(edit, pos)
+WHERE version = 4 AND verdict IS NOT NULL
+GROUP BY version, verdict, edit
+ORDER BY version, verdict, edit;
+```
+
+Run this query with a reporting connection that can read `quiz.runs`. The production writer needs no new permissions.
 
 ## How it works
 

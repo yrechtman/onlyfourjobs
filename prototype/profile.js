@@ -136,7 +136,6 @@ const receiptsProfile = (() => {
       else verdict = "Quiz, GitHub and X all disagree. Classic.";
     }
     const reason = (k) => scored?.reasons?.find((r) => r.source === k)?.text || null;
-    const backer = read.find((k) => tops[k] === final && reason(k));
     const dissent = read.find((k) => tops[k] !== final);
     const bySource = scored?.bySource || null;
     return {
@@ -145,7 +144,6 @@ const receiptsProfile = (() => {
       stamp: ["QUIZ", ...used.map((k) => sourceName[k].toUpperCase())].join(" + "),
       bySource,
       outlines: read,
-      receipt: backer ? sourceName[backer].toUpperCase() + ": " + reason(backer) : null,
       dissent: dissent
         ? sourceName[dissent] + " says " + title(tops[dissent]) + "." +
           (reason(dissent) ? " " + reason(dissent) : "")
@@ -262,8 +260,7 @@ const receiptsProfile = (() => {
         ctx
           .add(scene, "p", "moved", "Your result changed. " + game.roles[moved.from].title + " → " + game.roles[moved.to].title)
           .setAttribute("role", "status");
-      // Card 2: one receipt can come from a source that supports the result.
-      if (v.receipt) report.receipts = [...report.receipts.slice(0, 2), v.receipt];
+      // Card 2's supporting source example comes from report.evidence (evidence.js).
       return v;
     }
     function label() {

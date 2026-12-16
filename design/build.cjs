@@ -183,6 +183,7 @@ function quizPage(posters, faces, track = false, web = false, matches = null) {
     process.env.PROFILE === "1";
   const scripts = [
     "game.js",
+    "evidence.js",
     "results.js",
     ...(track ? ["telemetry.js"] : []),
     ...(web ? ["stash.js", "github.js"] : []),

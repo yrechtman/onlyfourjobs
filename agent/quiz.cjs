@@ -151,7 +151,7 @@ function questionnaire(ending = "When you're done, call submit_answers.") {
 // The no-setup version: the whole week in one paste. Any chatbot can answer it
 // and hand back a link; /a/new scores the link with the same rules.
 const linkTemplate =
-  "https://onlyfourjobs.com/a/new?agent=AGENT&monday=X&confessions=XXXX&hn_react=X&tuesday=X&calendar_drop=X&deal=X&speed=XXXXXX&laptop=XXXX&review=X&finals=XXXXXX&email_edits=N,N,N&hit_send=yes";
+  "https://onlyfourjobs.com/a/new?agent=AGENT&monday=X&confessions=XXXX&hn_react=X&tuesday=X&calendar_drop=X&deal=X&speed=XXXXXX&laptop=XXXX&review=X&finals=XXXXXX&email_edits=N,N,N&hit_send=yes&v=4";
 function pastePrompt() {
   return questionnaire(
     [
@@ -326,7 +326,7 @@ function validTell(s) {
 const pick = (q, letter) => keys(q)[letters.indexOf(letter)];
 
 // The same 14 answers the browser quiz records, rebuilt from the text answers.
-function answersFrom(input) {
+function answersFrom(input, scoring = game) {
   const a = [];
   const mon = pick(monday, input.monday);
   const guilty = input.confessions.map((x) => x === "guilty");
@@ -340,14 +340,14 @@ function answersFrom(input) {
   a[7] = input.speed.map((x, i) => Object.keys(speed.pairs[i])[letters.indexOf(x)]);
   a[8] = guilty[2];
   // The laptop offers your second and third jobs so far. Take whichever they ranked higher.
-  const screen = game.current(a.slice(0, 9));
+  const screen = scoring.current(a.slice(0, 9));
   const ranked = input.laptop.map((x) => laptopKeys[letters.indexOf(x)]);
   a[9] = ranked.find((k) => k in screen.choices);
   a[10] = pick(review, input.review);
   a[11] = guilty[3];
   // The final pits your top two. Use their answer to that pair's dilemma.
-  const final = game.current(a.slice(0, 12));
-  const f = finals.indexOf(final);
+  const final = scoring.current(a.slice(0, 12));
+  const f = scoring.finals.indexOf(final);
   a[12] = pick(final, input.finals[f]);
   const handled = {},
     shown = {},
@@ -359,16 +359,19 @@ function answersFrom(input) {
   };
   input.email_edits.forEach((n) => tap(lines[n - 1]));
   if (input.hit_send) tap(sendItem);
-  a[13] = { first: taps[0] || null, taps, handled, shown, sent: input.hit_send };
+  // Match the browser's ordered edit keys. Agent play has no elapsed time.
+  const edits = input.email_edits.map((n) => lines[n - 1].key);
+  a[13] = { first: taps[0] || null, taps, edits, handled, shown, sent: input.hit_send };
   return a;
 }
 
 // The share code carries every answer, so any server can rebuild the card.
-// Version, agent, then each round in a fixed order.
-const codePattern = /^1[0-7][a-d][gn]{4}[a-d][ab][a-d][ab][ab]{6}[a-d]{4}[a-d][ab]{6}[yn][a-k]{0,11}$/;
-function encode(input) {
+// Version, agent, then each round in a fixed order. v1/2 use the original
+// rules, v3/4 the updated weights. Even versions carry a personal tell.
+const codePattern = /^[13][0-7][a-d][gn]{4}[a-d][ab][a-d][ab][ab]{6}[a-d]{4}[a-d][ab]{6}[yn][a-k]{0,11}$/;
+function encode(input, legacy = false) {
   const answers = (
-    "1" +
+    (legacy ? "1" : "3") +
     agents.findIndex(([k]) => k === input.agent) +
     input.monday +
     input.confessions.map((x) => (x === "guilty" ? "g" : "n")).join("") +
@@ -384,18 +387,18 @@ function encode(input) {
     input.email_edits.map((n) => letters[n - 1]).join("")
   );
   if (input.tell === undefined) return answers;
-  return "2" + answers.slice(1) + "-" + Buffer.from(input.tell).toString("base64url");
+  return (legacy ? "2" : "4") + answers.slice(1) + "-" + Buffer.from(input.tell).toString("base64url");
 }
 function decode(code) {
   if (typeof code !== "string" || code.length > 500) return null;
   let tell;
-  if (code.startsWith("2")) {
+  if (code.startsWith("2") || code.startsWith("4")) {
     const split = code.indexOf("-");
     if (split < 0) return null;
     const payload = code.slice(split + 1);
     tell = Buffer.from(payload, "base64url").toString("utf8");
     if (Buffer.from(tell).toString("base64url") !== payload) return null;
-    code = "1" + code.slice(1, split);
+    code = (code[0] === "2" ? "1" : "3") + code.slice(1, split);
   }
   if (!codePattern.test(code)) return null;
   let i = 1;
@@ -420,20 +423,28 @@ function decode(code) {
 }
 
 // Everything the card, the share page and the agent's reply need.
-function report(input) {
-  const answers = answersFrom(input);
-  const r = game.result(answers, {});
+function report(input, scoring = game, code = encode(input, scoring !== game)) {
+  const answers = answersFrom(input, scoring);
+  const r = scoring.result(answers, {});
   return {
     ...r,
     agent: input.agent,
     agentName: agentName(input.agent),
     tell: input.tell,
     title: roles[r.id].title,
-    code: encode(input),
+    code,
   };
 }
 
+// Replay adaptive choices and scoring with the same rules that minted the link.
+function fromCode(code) {
+  const input = decode(code);
+  return input && report(input, /^[12]/.test(code) ? game.legacy : game, code);
+}
+
 module.exports = {
+  fromCode,
+  fromPaste: (input, version) => report(input, version === null ? game.legacy : game),
   pastePrompt,
   fromQuery,
   shareNotice,

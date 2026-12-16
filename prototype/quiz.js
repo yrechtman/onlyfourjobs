@@ -674,6 +674,11 @@
       // X first: more players have one, and the nudge then asks for GitHub.
       if (xEnabled) xField = account("intro-x", "X", "@handle");
       field = account("intro-github", "GitHub", "username");
+      const disclosure = add(box, "small", "",
+        "AI reads public activity. Your handle and examples can appear on cards.");
+      disclosure.id = "profile-note";
+      field.setAttribute("aria-describedby", disclosure.id);
+      xField?.setAttribute("aria-describedby", disclosure.id);
       error = add(box, "p", "gh-error");
       error.setAttribute("role", "alert");
       // One filled in reads as done. Point at the other, without blocking Start.
@@ -1012,6 +1017,18 @@
           " " +
           report.mix;
     add(dialog, "p", "summary", summary);
+    const evidence = report.evidence;
+    add(dialog, "h3", "", "What gave you away");
+    add(dialog, "p", "summary", evidence.pick.headline);
+    for (const line of evidence.lines) add(dialog, "p", "summary", line);
+    if (evidence.publicFacts.length) {
+      if (evidence.extra) {
+        const { source, post, text } = evidence.extra;
+        add(dialog, "p", "summary", source + (post ? " · Post " + post : "") + " · " + text);
+      }
+      add(dialog, "p", "guide",
+        "Public activity helps choose the examples on your card. Your points come from the quiz.");
+    }
     const { comp } = report;
     add(
       dialog,
@@ -1046,7 +1063,7 @@
       dialog,
       "p",
       "guide",
-      "Most answers count toward two jobs. Guilty adds 2, Not me costs 1 and canceling a meeting costs 2. Each speed-round pick adds 1 and the final call adds 3. At launch, each job earns up to 3 for what you handled plus 1 for what you grabbed first. The plot stops at zero.",
+      "Guilty adds 3. Not me costs 1. Canceling a meeting costs 2. Your reaction adds 1 to each of two jobs. The laptop adds 1. Speed picks add 1 each, up to 2 per job. The final call adds 3. At launch each job gets up to 3 for actions, plus 1 for the first tap. The plot stops at zero.",
     );
     answers.forEach((answer, i) => {
       const q = game.current(answers.slice(0, i));
@@ -1076,7 +1093,7 @@
                 (answer.first ? ". First: " + roles[answer.first].title : "")
               : (q.kind === "calendar" ? "Canceled — " : "") + item.text;
       add(row, "p", "", text);
-      const earned = game.credits(answers, i);
+      const earned = Object.entries(evidence.rounds[i].points);
       add(
         row,
         "div",
@@ -1168,6 +1185,7 @@
     if (combined === false) return;
     stats?.reveal();
     const report = game.result(answers, signals, combined?.combined);
+    report.evidence = playerEvidence(game, answers, report, profile?.receipt, xReceipt);
     report.work = work?.read || null;
     const view = receipts?.reveal(scene, report);
     const role = roles[report.id];
@@ -1441,7 +1459,7 @@
           if (cards === deck) warm(1);
         });
     } else {
-      add(scene, "p", "", report.core + " " + report.receipts.join(". "));
+      add(scene, "p", "", report.evidence.pick.headline + " " + report.evidence.lines.join(" "));
       add(scene, "p", "", report.subtype + " · " + report.mix);
       add(scene, "p", "", "Same shape as " + report.comp.name + ".");
       add(scene, "p", "", report.blind + " " + report.experiment);
