@@ -275,6 +275,28 @@ test("Awards and headlines only claim what was recorded", () => {
   assert.match(game.current(form.slice(0, CHAOS)).feed[1].text, /800 rows/);
   assert.match(game.epilogue(form).messages[1][1], /10,000 rows/);
 });
+test("Card two reads your personality and only cites answers that scored for it", () => {
+  const cores = new Set();
+  for (const id of game.ids) {
+    const r = game.result(consistent(id));
+    assert.equal(r.id, id);
+    assert.ok(r.core && r.pairing);
+    assert.ok(r.receipts.length >= 1 && r.receipts.length <= 3);
+    cores.add(r.core);
+  }
+  assert.equal(cores.size, 4);
+  // Monday's reply went to Hot Person, so a Slop Cannon read never quotes it.
+  const mixed = consistent("slop", ["hot"]);
+  const r = game.result(mixed);
+  assert.equal(r.id, "slop");
+  assert.ok(
+    r.receipts.every((line) => !line.includes("get ahead of the replies")),
+  );
+  assert.equal(
+    game.result(balanced).core,
+    "You can do all four. That’s the problem.",
+  );
+});
 test("How you play adds a hidden point or two", () => {
   const a = consistent("hot");
   const base = game.standings(a).points;
@@ -465,6 +487,29 @@ function quiz(reduce = true, file = "dist/quiz.html") {
   const click = (i) => $("#scene").querySelectorAll("button")[i].click();
   return { $, $$, click, timers, tick, encodes: () => encodes };
 }
+test("Launch messages stay in their slot until a newer one buries them", () => {
+  const { $, $$, click, tick } = quiz();
+  for (let i = 0; i < 20; i++) click(0);
+  const every = game.current([...balanced.slice(0, 13)]).every * 1000;
+  const slots = () => $$(".slots .slot");
+  assert.equal(slots().length, 5);
+  for (let k = 0; k < 4; k++) tick(every);
+  const before = slots().map((slot) => slot.firstChild);
+  assert.ok(before.every(Boolean));
+  // The sixth message buries the oldest. Nothing else moves.
+  tick(every);
+  const after = slots().map((slot) => slot.firstChild);
+  assert.notEqual(after[0], before[0]);
+  for (let k = 1; k < 5; k++) assert.equal(after[k], before[k]);
+  assert.match($(".unread").textContent, /^6 unread/);
+  // Handling one frees its own slot for the next message.
+  after[2].click();
+  tick(0);
+  tick(every);
+  const later = slots().map((slot) => slot.firstChild);
+  assert.notEqual(later[2], after[2]);
+  for (const k of [0, 1, 3, 4]) assert.equal(later[k], after[k]);
+});
 test("Chat nudges never answer and stop on navigation", () => {
   const { $, click, timers, tick } = quiz(false);
   assert.match($("#scene").textContent, /Max is typing/);
@@ -553,7 +598,7 @@ test("All five results play through speed, launch, coverage, four PNGs, back and
       $(".actions a").href.split(",")[1],
       fs.readFileSync("dist/jobs/" + file + ".png", "base64"),
     );
-    for (const suffix of ["", "-headline", "-split", "-blind-spot"]) {
+    for (const suffix of ["", "-read", "-split", "-blind-spot"]) {
       assert.equal(
         $(".actions a").download,
         "onlyfourjobs-" + file + suffix + ".png",

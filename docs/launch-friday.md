@@ -21,7 +21,8 @@ Follows `docs/quiz-redesign.md`. Where they conflict, this one wins.
 - **Timed rounds start with a briefing.** One line on what to do, one example, and an I’m ready button. The clock never starts before the player understands the format.
 - **No portraits during the quiz.** The four faces are the payoff. The quiz shows the four colors instead.
 - **Laptop check.** Two laptops: your current second and third jobs. It settles the blend without the player knowing.
-- **Launch chaos.** Fifteen seconds of notifications from every job. Tap what you'd handle. One notification comes from your Tuesday choice.
+- **Launch chaos.** Fifteen seconds of notifications from every job. Tap what you'd handle. One notification comes from your Tuesday choice. Messages land in five fixed slots and never move once they land, so they stay easy to tap or click. When every slot is full, the next message buries the oldest unanswered one. Each source looks like its own app, never in a job's color. The screen reddens as unread messages pile up.
+- **Speed round design.** A versus poster: two big tiles, a VS badge, six progress dots and a "too slow" stamp.
 
 ## Ending
 
@@ -29,7 +30,7 @@ Follows `docs/quiz-redesign.md`. Where they conflict, this one wins.
 2. Launch chaos.
 3. 6 pm chat: Jo's callback to Tuesday, then a retro award that reads your week back to you, including how you played ("for replying before anyone finished typing").
 4. The Launch Wire headline, built from Monday and Tuesday, with a subhead from the launch ("handled 6 things and let 15 slide").
-5. Result. The headline replaces the quote as card 2.
+5. Result. The results are about personality, not the story. The headline appears only on the 6 pm news screen. Card 2 is **the read**: one line on who you are, up to three receipts from your own week that scored for your job, and who you work best with.
 
 ## Cut
 

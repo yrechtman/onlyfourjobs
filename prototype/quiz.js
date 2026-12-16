@@ -319,46 +319,56 @@
   }
   function runSpeed(scene, q) {
     const picks = [];
-    add(scene, "h2", "big", q.prompt);
-    const stage = add(scene, "div", "bottom");
-    const step = add(stage, "div", "step");
-    let bar = null;
+    const cheers = ["Noted.", "Decisive.", "Gut call.", "No notes.", "Easy."];
+    const top = add(scene, "div", "speed-top");
+    const pips = add(top, "div", "pips");
+    pips.setAttribute("aria-hidden", "true");
+    q.pairs.forEach(() => add(pips, "i"));
+    const step = add(top, "div", "step", "Go");
+    const arena = add(scene, "div", "arena");
     function next() {
       clearTimers();
-      if (picks.length === q.pairs.length) {
+      const n = picks.length;
+      Array.from(pips.children).forEach((pip, k) => {
+        pip.className =
+          k < n ? (picks[k] ? "hit" : "miss") : k === n ? "now" : "";
+      });
+      if (n === q.pairs.length) {
         commit(picks.slice());
         return;
       }
-      const pair = Object.entries(q.pairs[picks.length]);
+      const pair = Object.entries(q.pairs[n]);
       if (Math.random() < 0.5) pair.reverse();
-      step.textContent = picks.length + 1 + " / " + q.pairs.length;
-      bar?.remove();
-      bar = countdown(stage, q.seconds);
-      stage.querySelector(".choices")?.remove();
-      const list = add(stage, "div", "choices");
+      arena.replaceChildren();
+      countdown(arena, q.seconds);
+      const duel = add(arena, "div", "duel");
       pair.forEach(([id, text], k) => {
-        if (k === 1) add(list, "div", "or", "or");
-        const b = button(list, "versus", text, () => {
+        if (k === 1) add(duel, "div", "vs", "vs");
+        const b = button(duel, "versus tile" + (k ? " dark" : ""), text, () => {
           if (locked) return;
           b.classList.add("chosen");
           picks.push(id);
+          step.className = "step";
+          step.textContent = cheers[n % cheers.length];
           next();
         });
       });
       later(() => {
         picks.push(null);
+        step.className = "step slow";
         step.textContent = "Too slow";
         next();
       }, q.seconds * 1000);
     }
     next();
-    info.textContent = "Tap fast";
+    info.textContent = "← → or tap";
   }
   // Fifteen seconds of launch. Tap what you'd handle. The rest piles up.
   function chaosRound(scene, q) {
     const sample = document.createElement("div");
     sample.className = "sample pings";
     const ping = add(sample, "div", "ping");
+    add(ping, "span", "app", "!").style.background = "#b42318";
     add(ping, "strong", "", "pagerbot");
     add(ping, "span", "", "502s on /signup");
     add(sample, "div", "step", "↑ Tap one to handle it");
@@ -373,39 +383,83 @@
     );
     info.textContent = "Timed";
   }
+  // Each source looks like its own app. None of them use a job's color.
+  const apps = {
+    Mentions: ["@", "#14171a"],
+    pagerbot: ["!", "#b42318"],
+    Sam: ["S", "#6941c6"],
+    Max: ["M", "#3b6fd4"],
+    Jo: ["J", "#8e55c7"],
+    Legal: ["§", "#475467"],
+    Finance: ["$", "#16794a"],
+    Recruiting: ["R", "#0e7090"],
+    Priya: ["P", "#805dbb"],
+  };
   function runChaos(scene, q) {
     add(scene, "h2", "", q.prompt);
     const bar = countdown(scene, q.seconds);
-    const status = add(scene, "div", "step", "0 handled");
-    const list = add(scene, "div", "pings");
+    const tally = add(scene, "div", "tally");
+    const doneEl = add(tally, "span", "", "0 handled");
+    const unreadEl = add(tally, "span", "unread", "0 unread");
+    // Fixed slots: a message never moves once it lands, so it stays tappable.
+    const list = add(scene, "div", "pings slots");
     list.setAttribute("aria-live", "polite");
+    const slots = Array.from({ length: 5 }, (_, n) => {
+      const slot = add(list, "div", "slot");
+      slot.dataset.key = n + 1;
+      return slot;
+    });
+    const arrived = new Map();
     const handled = {},
       shown = {},
       taps = [];
     let first = null,
       done = 0,
+      missed = 0,
       k = 0;
+    function heat() {
+      const open = list.querySelectorAll(".ping:not(.handled)").length;
+      unreadEl.textContent = open + missed + " unread";
+      scene.style.setProperty("--heat", Math.min(1, (open + missed) / 14));
+    }
     function arrive() {
       if (k >= q.feed.length) return;
       const item = q.feed[k++];
       shown[item.role] = (shown[item.role] || 0) + 1;
-      const b = add(list, "button", "ping");
+      // Land in a free slot. If none is free, bury the oldest unanswered one.
+      let slot = slots.find(
+        (s) => !s.firstChild || s.firstChild.classList.contains("handled"),
+      );
+      if (!slot) {
+        slot = slots.reduce((a, b) =>
+          arrived.get(a) < arrived.get(b) ? a : b,
+        );
+        missed++;
+        slot.classList.remove("bumped");
+        void slot.offsetWidth;
+        slot.classList.add("bumped");
+      }
+      arrived.set(slot, k);
+      slot.replaceChildren();
+      const b = add(slot, "button", "ping");
       b.type = "button";
+      const [glyph, color] = apps[item.from] || [item.from[0], "#475467"];
+      const icon = add(b, "span", "app", glyph);
+      icon.style.background = color;
+      icon.setAttribute("aria-hidden", "true");
       add(b, "strong", "", item.from);
       add(b, "span", "", item.text);
-      list.prepend(b);
       b.onclick = () => {
         if (locked || b.classList.contains("handled")) return;
         b.classList.add("handled");
         handled[item.role] = (handled[item.role] || 0) + 1;
         taps.push(item.role);
         first = first || item.role;
-        status.textContent = ++done + " handled";
-        window.setTimeout(() => b.remove(), reduced() ? 0 : 180);
+        doneEl.textContent = ++done + " handled";
+        window.setTimeout(() => b.remove(), reduced() ? 0 : 200);
+        heat();
       };
-      // Anything pushed past the fifth slot is missed.
-      const open = list.querySelectorAll(".ping:not(.handled)");
-      if (open.length > 5) open[open.length - 1].remove();
+      heat();
       later(arrive, q.every * 1000);
     }
     arrive();
@@ -418,7 +472,7 @@
         shown: { ...shown },
       });
     }, q.seconds * 1000);
-    info.textContent = "Tap to handle";
+    info.textContent = "Tap or press 1–5";
   }
   function coverage(scene) {
     const [line, sub] = game.headline(answers);
@@ -708,7 +762,7 @@
         save.download = posters[role.title].filename.replace(
           ".png",
           page
-            ? "-" + ["", "headline", "split", "blind-spot"][page] + ".png"
+            ? "-" + ["", "read", "split", "blind-spot"][page] + ".png"
             : ".png",
         );
         Array.from(dots.children).forEach((b, i) =>
@@ -720,12 +774,9 @@
         const b = button(dots, "", "", () => go(i - page));
         b.setAttribute(
           "aria-label",
-          [
-            "Your type",
-            "Your headline",
-            "Your working style",
-            "Your blind spot",
-          ][i],
+          ["Your type", "Your read", "Your working style", "Your blind spot"][
+            i
+          ],
         );
         add(b, "i");
       });
@@ -745,7 +796,7 @@
           if (cards === deck) warm(1);
         });
     } else {
-      add(scene, "p", "", report.line + " " + report.sub);
+      add(scene, "p", "", report.core + " " + report.receipts.join(". "));
       add(scene, "p", "", report.subtype + " · " + report.mix);
       add(scene, "p", "", report.blind + " " + report.experiment);
     }
@@ -795,9 +846,12 @@
       buttons[idx]?.click();
       e.preventDefault();
     } else if (q && /^[1-5]$/.test(e.key))
-      body
-        .querySelectorAll(q.kind === "chaos" ? ".ping:not(.handled)" : "button")
-        [+e.key - 1]?.click();
+      (q.kind === "chaos"
+        ? body
+            .querySelectorAll(".slot")
+            [+e.key - 1]?.querySelector(".ping:not(.handled)")
+        : body.querySelectorAll("button")[+e.key - 1]
+      )?.click();
   });
   render();
 })();
