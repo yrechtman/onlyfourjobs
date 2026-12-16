@@ -16,6 +16,10 @@ npm test
 
 For hosting, serve **`dist/web/`** as the site root. The build also writes `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` and a 1200 × 630 `og.png` link preview there, all drawn from the four job colors in [design/brand.cjs](design/brand.cjs). The preview tags point at `https://onlyfourjobs.com/og.png`. It contains the quiz and its content-hashed assets. For a local preview, run `python3 -m http.server 8080 --directory dist/web` and open [localhost](http://localhost:8080/). Configure the host to compress HTML, revalidate the HTML on repeat visits and cache hashed assets for a year. No account or server-side application is needed.
 
+**Optional GitHub comparison** is available on the first question and at results on the hosted site. Enter a username or GitHub profile URL for a fifth, shareable card. The browser makes one credential-free request for [up to 100 public events from the past 30 days](https://docs.github.com/en/rest/activity/events#list-public-events-for-a-user). No account verification or sign-in. The username and activity stay out of quiz analytics and the username stays off the PNG. Remove the comparison or replay to clear it.
+
+The comparison is a playful guess. Pushes and opened pull requests suggest Slop Cannon, closed issues suggest SRE, reviews suggest Adult, and comments suggest Hot Person. A tie gets Smooth. Fewer than three relevant actions get “In stealth.” The quiz score is independent. A [shared network rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) or a quiet public profile can limit the comparison. [X comparison proposal and cost model](docs/x-comparison.md).
+
 **Private analytics** are optional. The Vercel production build uses a server-only Neon writer. Run `npm run stats` for daily completion rates, result mixes, answer choices, timed rounds, replays and card exports. [Setup and metric definitions](stats/README.md) cover reporting, privacy and testing.
 
 The web build loads small WebP portraits on phones. It prepares the winning cover during the Friday wrap-up and renders other cards on demand or while the browser is idle. Downloads and native file shares still use 1080 × 1350 PNGs. The tests cap the compressed page and all fonts together at 250 KiB.
@@ -42,7 +46,7 @@ The four axes stay fixed across players. Each radius is relative to the highest 
 
 The tests walk all 65,536 combinations of the regular rounds, rotate through five speed-round patterns and try five launch patterns at each leaf, for 327,680 results. They check all six finals and five results, and verify that no single earlier answer guarantees a verdict. A seeded simulation plays 20,000 runs per job, favoring that job on half of decisions. Players get their own job 84–88% of the time. Smooth appears in about 4% of runs.
 
-These are synthetic checks. The next step is a playtest with about ten people to check pacing and how often the results feel right. The quiz has no account connections or analytics.
+These are synthetic checks. The next step is a playtest with about ten people to check pacing and how often the results feel right.
 
 ## Earlier visual studies
 

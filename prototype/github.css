@@ -1,0 +1,147 @@
+.github-link,
+.github-edit {
+  color: var(--ink);
+  font:
+    700 14px/1.25 Inter,
+    sans-serif;
+  letter-spacing: -0.035em;
+  min-height: 44px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+footer .github-link {
+  max-width: 52%;
+  text-align: left;
+}
+.github-link:hover,
+.github-edit:hover {
+  text-decoration: underline;
+}
+.github-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 8px;
+}
+.github-bar .github-link {
+  flex: 1;
+  text-align: left;
+}
+.github-bar .github-link:only-child {
+  text-align: center;
+}
+.github-edit {
+  color: var(--gray);
+  font-weight: 500;
+}
+.github-dialog {
+  width: min(92vw, 430px);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0;
+  border: 2px solid;
+  box-shadow: 6px 6px var(--ink);
+  max-height: 90svh;
+}
+.github-dialog::backdrop {
+  background: #11111196;
+}
+.github-dialog form {
+  padding: 0 22px 20px;
+}
+.gh-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  border-bottom: 2px solid;
+  font: 600 13px var(--mono);
+  text-transform: uppercase;
+}
+.gh-close {
+  width: 44px;
+  height: 46px;
+  text-align: right;
+  font: 500 28px Inter;
+}
+.github-dialog h2.big {
+  font-size: clamp(40px, 12vw, 58px);
+}
+.github-dialog p {
+  margin-top: 12px;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.github-dialog label {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  margin: 22px 0 6px;
+}
+.github-dialog input {
+  width: 100%;
+  font: 500 17px Inter;
+  color: var(--ink);
+  background: white;
+  border: 1.5px solid;
+  padding: 13px 12px;
+  border-radius: 0;
+}
+.github-dialog .action {
+  margin-top: 10px;
+  justify-content: center;
+  font-size: 16px;
+}
+.github-dialog small {
+  display: block;
+  font-size: 13px;
+  color: var(--gray);
+  line-height: 1.4;
+  margin-top: 14px;
+}
+.github-dialog .gh-error {
+  font-size: 14px;
+  color: #ac2016;
+}
+.github-dialog .gh-error:empty {
+  display: none;
+}
+.gh-clear {
+  font-weight: 700;
+  font-size: 14px;
+  padding: 14px 0 0;
+  text-decoration: underline;
+}
+.result:has(.github-bar) main {
+  width: min(92vw, 465px, calc((100svh - 226px) * 0.8));
+}
+@media (max-width: 365px) {
+  .result:has(.github-bar) .dots button {
+    min-width: 28px;
+  }
+  .result:has(.github-bar) .dots i {
+    width: 22px;
+  }
+  footer .github-link,
+  .github-bar .github-link,
+  .github-edit {
+    font-size: 13px;
+  }
+  footer:has(.github-link) #note {
+    font-size: 10px;
+  }
+}
+@media (max-width: 365px), (max-height: 620px) {
+  .result:has(.github-bar) .action {
+    font-size: 15px;
+    padding: 0 5px;
+  }
+}
+@media (max-height: 560px) {
+  .result:has(.github-bar) main {
+    width: min(360px, 92vw);
+  }
+}

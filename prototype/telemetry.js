@@ -99,6 +99,8 @@ window.startQuizStats = function (answers, signals) {
       send();
     },
     card(kind, page) {
+      // The optional GitHub comparison stays outside quiz analytics.
+      if (page >= 4) return;
       state[kind] |= 1 << page;
       clearTimeout(queued);
       queued = setTimeout(send, 200);

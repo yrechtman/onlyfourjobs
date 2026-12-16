@@ -13,6 +13,17 @@
     locked = false,
     page = 0,
     cards = null;
+  const profile =
+    typeof github === "undefined"
+      ? null
+      : github.create((jump) => {
+          const trigger = $("github-start");
+          if (trigger) trigger.textContent = profile.label;
+          if (!$("github-results")) return;
+          if (jump) page = 4;
+          if (!profile.receipt && page === 4) page = 0;
+          render();
+        });
   function add(parent, tag, cls = "", text = "") {
     const n = document.createElement(tag);
     n.className = cls;
@@ -100,12 +111,17 @@
         fn(Math.sign(dx));
     };
   }
-  const timers = [];
+  const timers = new Map();
   function later(fn, ms) {
-    timers.push(window.setTimeout(fn, ms));
+    const id = window.setTimeout(() => {
+      timers.delete(id);
+      fn();
+    }, ms);
+    timers.set(id, { fn, due: Date.now() + ms });
   }
   function clearTimers() {
-    while (timers.length) window.clearTimeout(timers.pop());
+    for (const id of timers.keys()) window.clearTimeout(id);
+    timers.clear();
   }
   function thread(scene, q, i) {
     scene.classList.add("chat");
@@ -505,6 +521,7 @@
     body.replaceChildren();
     info.replaceChildren();
     $("why")?.remove();
+    $("github-start")?.remove();
     $("track").replaceChildren();
     $("count").textContent =
       i < total ? pad(i + 1) + " / " + pad(total) : "Complete";
@@ -518,7 +535,30 @@
       return;
     }
     if (["chat", "react", "epilogue"].includes(q.kind)) {
-      if (i === 0) info.textContent = "Launch week · 2 min";
+      if (i === 0) {
+        info.textContent = "Launch week · 2 min";
+        if (profile) {
+          const trigger = button(
+            back.parentElement,
+            "github-link",
+            profile.label,
+            () => {
+              if (locked) return;
+              const paused = Date.now();
+              const pending = Array.from(timers.values());
+              clearTimers();
+              profile.edit(false, () => {
+                // Pause both the reply clock and Max’s nudges while typing.
+                shownAt += Date.now() - paused;
+                for (const { fn, due } of pending)
+                  later(fn, Math.max(0, due - paused));
+              });
+            },
+          );
+          trigger.id = "github-start";
+          back.after(trigger);
+        }
+      }
       thread(scene, q, i);
       return;
     }
@@ -675,8 +715,32 @@
     add(scene, "h2", posters ? "sr" : "", role.title);
     if (posters) {
       // Keep canvas encoding off the first result paint. Cache each page on use.
-      const deck = (cards = Array(4).fill(null));
-      const getCard = (i) => (deck[i] ??= renderCard(report, posters, i));
+      const bonus = profile?.receipt;
+      const deck = (cards = Array(bonus ? 5 : 4).fill(null));
+      let compare;
+      if (profile) {
+        const bar = add(scene, "div", "github-bar");
+        bar.id = "github-results";
+        compare = button(
+          bar,
+          "github-link",
+          bonus
+            ? "See GitHub card →"
+            : !profile.hasName
+              ? "＋ Compare with GitHub"
+              : profile.label,
+          () => {
+            if (bonus) go((page === 4 ? 0 : 4) - page);
+            else profile.edit(true);
+          },
+        );
+        if (bonus)
+          button(bar, "github-edit", "Edit", () =>
+            profile.edit(true),
+          ).setAttribute("aria-label", "Edit GitHub username");
+      }
+      const getCard = (i) =>
+        (deck[i] ??= renderCard(report, posters, i, bonus));
       const img = add(scene, "img", "card");
       img.width = 1080;
       img.height = 1350;
@@ -729,7 +793,8 @@
       const cover = posters[role.title];
       function updateShare() {
         if (!canShare) {
-          share.textContent = page === 3 ? "Cover →" : "Next card →";
+          share.textContent =
+            page === deck.length - 1 ? "Cover →" : "Next card →";
           return;
         }
         share.disabled = page === 0 && preparing;
@@ -751,7 +816,10 @@
         share.onclick = () => go(1);
       }
       function go(step) {
-        page = (page + step + 4) % 4;
+        page = (page + step + deck.length) % deck.length;
+        if (bonus)
+          compare.textContent =
+            page === 4 ? "← Back to my result" : "See GitHub card →";
         const card = getCard(page);
         img.onerror = null;
         img.style.backgroundImage = "";
@@ -765,12 +833,12 @@
           };
           img.src = cover.preview;
         } else img.src = card.url;
-        img.alt = page + 1 + " of 4. " + card.alt;
+        img.alt = page + 1 + " of " + deck.length + ". " + card.alt;
         save.href = card.url;
         save.download = posters[role.title].filename.replace(
           ".png",
           page
-            ? "-" + ["", "read", "split", "blind-spot"][page] + ".png"
+            ? "-" + ["", "read", "split", "blind-spot", "github"][page] + ".png"
             : ".png",
         );
         Array.from(dots.children).forEach((b, i) =>
@@ -782,9 +850,13 @@
         const b = button(dots, "", "", () => go(i - page));
         b.setAttribute(
           "aria-label",
-          ["Your type", "Your read", "Your working style", "Your blind spot"][
-            i
-          ],
+          [
+            "Your type",
+            "Your read",
+            "Your working style",
+            "Your blind spot",
+            "GitHub comparison",
+          ][i],
         );
         add(b, "i");
       });
@@ -815,6 +887,7 @@
     back.after(why);
     button(info, "", "Play again ↻", () => {
       stats?.replay();
+      profile?.reset();
       answers.length = 0;
       shareCover = undefined;
       signals.ms.length = 0;

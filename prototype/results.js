@@ -1,5 +1,5 @@
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
-function renderCard(report, posters, index) {
+function renderCard(report, posters, index, bonus) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment } =
     report;
   const role = game.roles[id];
@@ -7,7 +7,13 @@ function renderCard(report, posters, index) {
     const poster = posters[role.title];
     return { url: poster.url, alt: role.title + ". " + poster.caption };
   }
-  const names = ["The type", "The read", "The split", "The blind spot"];
+  const names = [
+    "The type",
+    "The read",
+    "The split",
+    "The blind spot",
+    "The receipts",
+  ];
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1350;
@@ -37,7 +43,16 @@ function renderCard(report, posters, index) {
     ink = fg;
     rect(0, 0, 1080, 1350, bg);
     text("ONLY FOUR JOBS", 48, 80, 43);
-    text("0" + (i + 1) + " / 04", 1032, 80, 41, "800 Inter", ink, 330, "right");
+    text(
+      i === 4 ? "BONUS" : "0" + (i + 1) + " / 04",
+      1032,
+      80,
+      41,
+      "800 Inter",
+      ink,
+      330,
+      "right",
+    );
     rect(48, 108, 984, 6);
     text(label.toUpperCase(), 48, 184, 38);
     rect(48, 1259, 984, 6);
@@ -76,6 +91,72 @@ function renderCard(report, posters, index) {
   }
   function capture(alt) {
     return { url: canvas.toDataURL("image/png"), alt };
+  }
+  if (index === 4) {
+    const peer = game.roles[bonus.id] || {
+      title: "In stealth",
+      color: "#deddd5",
+      ink: "#131311",
+    };
+    const verdict = !bonus.id
+      ? "Too little public activity."
+      : bonus.id === id
+        ? "GitHub agrees."
+        : "GitHub disagrees.";
+    frame("#141412", "#f8f7ef", 4, verdict);
+    if (bonus.id === id) {
+      rect(48, 230, 984, 335, role.color);
+      text("YOU BOTH SAY", 84, 302, 39, "800 Inter", role.ink);
+      text(role.title.toUpperCase(), 80, 512, 198, "400 Anton", role.ink, 912);
+      [
+        [bonus.total, "ACTION"],
+        [bonus.days, "ACTIVE DAY"],
+        [bonus.repos, "REPO"],
+      ].forEach(([n, label], i) => {
+        const x = 48 + 332 * i;
+        text(String(n), x, 766, 177, "400 Anton", role.color, 303);
+        text(label + (n === 1 ? "" : "S"), x, 842, 38, "800 Inter", ink, 311);
+      });
+    } else
+      [
+        [role, "YOU SAY"],
+        [peer, "GITHUB SAYS"],
+      ].forEach(([r, label], i) => {
+        const y = 230 + 323 * i;
+        rect(48, y, 984, 313, r.color);
+        text(label, 84, y + 65, 39, "800 Inter", r.ink);
+        text(r.title.toUpperCase(), 80, y + 267, 182, "400 Anton", r.ink, 912);
+      });
+    block(bonus.line, 894, 172, 66);
+    rect(48, 1090, 984, 3);
+    block(bonus.evidence, 1108, 76, 43);
+    text(
+      "PUBLIC ACTIVITY   /   LAST 30 DAYS   /   " +
+        bonus.sampled +
+        (bonus.sampled === 1 ? " EVENT SAMPLED" : " EVENTS SAMPLED"),
+      48,
+      1230,
+      29,
+      "800 Inter",
+      "#bdbdb8",
+    );
+    return capture(
+      verdict +
+        " You say " +
+        role.title +
+        ". GitHub says " +
+        peer.title +
+        ". " +
+        bonus.line +
+        " " +
+        bonus.evidence.replace(/\.$/, "") +
+        (bonus.id === id
+          ? ". Active days: " + bonus.days + ". Repos: " + bonus.repos
+          : "") +
+        ". Public events sampled in the last 30 days: " +
+        bonus.sampled +
+        ".",
+    );
   }
   if (index === 1) {
     // Who you are, then the receipts from your own week.

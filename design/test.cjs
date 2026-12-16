@@ -651,6 +651,7 @@ test("The exported quiz runs offline with embedded styles and type", () => {
   const html = fs.readFileSync("dist/quiz.html", "utf8");
   assert.doesNotMatch(html, /<link rel="stylesheet"|<script src=/);
   assert.doesNotMatch(html, /\/api\/runs|postgres(ql)?:\/\//);
+  assert.doesNotMatch(html, /api\.github\.com|Does GitHub agree/);
   assert.match(html, /data:font\/woff2;base64,/);
   assert.match(html, /data:image\/png;base64,/);
 });
@@ -706,4 +707,136 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
   assert.equal(encodes(), 3);
   $("#note button").click();
   assert.equal($("#count").textContent, "01 / 14");
+});
+
+const github = require("../prototype/github.js");
+
+test("GitHub input accepts handles and profile links only", () => {
+  for (const name of [
+    "Octo-cat",
+    " @Octo-cat ",
+    "https://github.com/Octo-cat/",
+    "github.com/Octo-cat",
+  ])
+    assert.equal(github.username(name), "Octo-cat");
+  for (const name of [
+    "",
+    "not a user",
+    "a--b",
+    "-user",
+    "user-",
+    "x".repeat(40),
+    "https://github.com/user/repo",
+    "https://github.com.evil.org/octo",
+    "a?q=1",
+    "a#b",
+    "a/b",
+    "a%2fb",
+  ])
+    assert.equal(github.username(name), "");
+});
+
+function activity(type, action, n = 3) {
+  return Array.from({ length: n }, (_, i) => ({
+    type,
+    public: true,
+    payload: { action },
+    repo: { id: 1, name: "do-not-save" },
+    created_at: "2026-01-0" + (i + 1) + "T12:00:00Z",
+  }));
+}
+
+test("GitHub comparison uses only relevant public activity and handles ties and quiet profiles", () => {
+  for (const [type, action, id] of [
+    ["PushEvent", undefined, "slop"],
+    ["PullRequestEvent", "opened", "slop"],
+    ["IssuesEvent", "closed", "sre"],
+    ["IssueCommentEvent", "created", "hot"],
+    ["PullRequestReviewEvent", "created", "adult"],
+  ]) {
+    const result = github.read(activity(type, action));
+    assert.equal(result.id, id);
+    assert.equal(result.days, 3);
+    assert.equal(result.repos, 1);
+    assert.doesNotMatch(JSON.stringify(result), /do-not-save/);
+  }
+  assert.equal(
+    github.read([
+      ...activity("PushEvent"),
+      ...activity("IssuesEvent", "closed", 1),
+    ]).id,
+    "smooth",
+  );
+  const few = github.read([
+    ...activity("PushEvent", undefined, 2),
+    ...activity("WatchEvent", "started"),
+    ...activity("IssuesEvent", "opened"),
+    ...activity("IssueCommentEvent", "edited"),
+    ...activity("PullRequestReviewEvent", "created").map((e) => ({
+      ...e,
+      public: false,
+    })),
+  ]);
+  assert.equal(few.total, 2);
+  assert.equal(few.id, null);
+  assert.equal(github.read([]).id, null);
+});
+
+test("A single public GitHub request omits credentials and handles common API failures", async (t) => {
+  const f = t.mock.method(globalThis, "fetch", async () =>
+    Response.json(activity("PushEvent")),
+  );
+  await assert.rejects(github.lookup("example.com/x"), /username/);
+  assert.equal(f.mock.callCount(), 0);
+  const signal = new AbortController().signal;
+  assert.equal((await github.lookup("octo", signal)).id, "slop");
+  assert.equal(f.mock.callCount(), 1);
+  assert.deepEqual(f.mock.calls[0].arguments, [
+    "https://api.github.com/users/octo/events/public?per_page=100",
+    {
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      cache: "no-store",
+      signal,
+    },
+  ]);
+  for (const [status, msg] of [
+    [404, /profile/],
+    [429, /limiting/],
+    [403, /limiting/],
+    [503, /unavailable/],
+    [200, /feed/],
+  ]) {
+    f.mock.mockImplementationOnce(async () => Response.json({}, { status }));
+    await assert.rejects(github.lookup("octo"), msg);
+  }
+});
+
+test("Edits and replay discard late GitHub replies even if the fetch ignores abort", async (t) => {
+  const pending = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    (_, opts) =>
+      new Promise((resolve) => pending.push({ resolve, signal: opts.signal })),
+  );
+  const calls = [];
+  const profile = github.create((jump) => calls.push(jump));
+  const old = profile.start("old", true);
+  const current = profile.start("new", true);
+  assert.ok(pending[0].signal.aborted);
+  pending[1].resolve(Response.json(activity("PushEvent")));
+  await current;
+  pending[0].resolve(Response.json([]));
+  await old;
+  assert.equal(profile.receipt.id, "slop");
+  assert.equal(profile.label, "@new");
+  assert.deepEqual(calls, [false, false, true]);
+  const late = profile.start("late", true);
+  profile.reset();
+  assert.ok(pending[2].signal.aborted);
+  pending[2].resolve(Response.json(activity("PushEvent")));
+  await late;
+  assert.equal(profile.receipt, null);
+  assert.equal(profile.hasName, false);
 });

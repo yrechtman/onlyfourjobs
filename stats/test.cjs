@@ -147,12 +147,15 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
   }
   stats.reveal();
   stats.card("saved", 1);
+  stats.card("saved", 4);
+  stats.card("shared", 4);
   events.pagehide();
   stats.replay();
   answers.length = 0;
   stats.reset();
   assert.equal(sent.length, 8);
   assert.equal(sent.at(-2).saved, 2);
+  assert.equal(sent.at(-2).shared, 0);
   assert.ok(sent.at(-2).replay);
   assert.notEqual(sent.at(-1).id, sent[0].id);
   assert.ok(sent.every(snapshot));

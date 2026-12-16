@@ -50,7 +50,7 @@ function buildWeb(dest, posters, fontFiles, quizPage) {
     (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === "production");
   fs.writeFileSync(
     path.join(dir, "index.html"),
-    quizPage(webPosters, faces, track),
+    quizPage(webPosters, faces, track, true),
   );
   require("./brand.cjs")(dir);
 }
