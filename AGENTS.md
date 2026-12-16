@@ -2,7 +2,7 @@
 
 ## Read first
 
-Before changing the quiz, read the briefs in `docs/`. They hold the current product direction and override anything older in the README or code comments. Read them in order: `docs/quiz-redesign.md`, then `docs/launch-friday.md`. A later brief wins where they conflict.
+Before changing the quiz, read the briefs in `docs/`. They hold the current product direction and override anything older in the README or code comments. Read them in order: `docs/quiz-redesign.md`, then `docs/launch-friday.md`, then `docs/receipts-profile.md` for anything touching GitHub, X or the combined result. A later brief wins where they conflict.
 
 If a brief and the code disagree, follow the brief and mention the difference in your PR.
 
