@@ -720,7 +720,7 @@ test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the las
   assert.ok($(".brief"));
   assert.equal(timers.size, 0);
 });
-test("All five results play through speed, launch, coverage, four PNGs, back and replay", () => {
+test("All five results play through speed, launch, coverage, seven PNGs, back and replay", () => {
   const { $, $$, click, tick, timers } = quiz();
   const waiting = (ms) => [...timers.values()].some(([wait]) => wait === ms);
   const pick = (text) =>
@@ -786,7 +786,7 @@ test("All five results play through speed, launch, coverage, four PNGs, back and
       $(".actions a").href.split(",")[1],
       fs.readFileSync("dist/jobs/" + file + ".png", "base64"),
     );
-    for (const suffix of ["", "-read", "-split", "-match", "-blind-spot"]) {
+    for (const suffix of ["", "-read", "-split", "-match", "-blind-spot", "-pressure", "-cofounder"]) {
       assert.equal(
         $(".actions a").download,
         "onlyfourjobs-" + file + suffix + ".png",
@@ -900,7 +900,7 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
   assert.match($(".card").src, /-1080-.*\.webp$/);
   assert.match($(".actions a").href, /\.png$/);
   for (let i = 0; i < 8; i++) $('[aria-label="Next card"]').click();
-  assert.equal(encodes(), 3);
+  assert.equal(encodes(), 5);
   $("#note button").click();
   assert.equal($("#count").textContent, "01 / 14");
 });
@@ -1589,7 +1589,7 @@ test("What you do goes to the AI once, and its lines reach the chat, the paper a
   const title = alts[0].split(". ")[1];
   const id = game.ids.find((k) => game.roles[k].title === title);
   assert.ok(id, alts[0]);
-  assert.ok(alts[4].startsWith("5 of 5. " + title + "  ·  Enterprise Sales."));
+  assert.ok(alts[4].startsWith("5 of 7. " + title + "  ·  Enterprise Sales."));
   assert.ok(alts[4].endsWith(salesRead.roasts[id]));
   // Nothing typed is ever shown back.
   assert.ok(alts.every((a) => !a.includes("enterprise sales")));
@@ -1644,12 +1644,12 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   tick(25000);
   click(0);
   click(0);
-  assert.equal($$(".dots button").length, 5);
+  assert.equal($$(".dots button").length, 7);
   async function submit() {
     $("#gh-user").value = "octocat";
     $(".github-dialog form").onsubmit({ preventDefault() {} });
     await new Promise((resolve) => setImmediate(resolve));
-    assert.match($(".card").alt, /6 of 6/);
+    assert.match($(".card").alt, /9 of 9/);
     assert.match($(".actions a").download, /-github\.png$/);
     assert.equal($("#why").textContent, "See evidence");
     assert.match(
@@ -1663,7 +1663,9 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   assert.equal($$(".github-source").length, 2);
   $(".review-head button").click();
   $('[aria-label="Previous card"]').click();
-  assert.match($(".actions a").download, /-blind-spot\.png$/);
+  assert.match($(".actions a").download, /-references\.png$/);
+  assert.match($(".card").alt, /GitHub says SRE.+You put out the fire/);
+  assert.doesNotMatch($(".card").alt, /octocat|Fix regression/);
   assert.equal($("#why").textContent, "Why this result?");
   $("#github-results .github-link").click();
   assert.equal($("#why").textContent, "See evidence");
@@ -1671,10 +1673,10 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   await submit();
   $(".github-edit").click();
   $(".gh-clear").click();
-  assert.match($(".card").alt, /1 of 5/);
-  assert.equal($$(".dots button").length, 5);
+  assert.match($(".card").alt, /1 of 7/);
+  assert.equal($$(".dots button").length, 7);
   $('[aria-label="Previous card"]').click();
-  assert.match($(".card").alt, /5 of 5/);
+  assert.match($(".card").alt, /7 of 7/);
 });
 
 test("A repeated X lookup on the same device reuses the saved read", async () => {
@@ -1767,7 +1769,7 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   reply(new Response(null, { status: 410 }));
   await first;
   assert.match($(".x-dialog .gh-error").textContent, /100/);
-  assert.equal($$(".dots button").length, 5);
+  assert.equal($$(".dots button").length, 7);
   const result = {
     mode: "ai",
     line: "You make the demo before lunch.",
@@ -1786,7 +1788,7 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   const second = submit();
   reply(Response.json(result));
   await second;
-  assert.match($(".card").alt, /6 of 6.+X says Slop Cannon/);
+  assert.match($(".card").alt, /9 of 9.+X says Slop Cannon/);
   assert.doesNotMatch($(".card").alt, /example/);
   assert.match($(".actions a").download, /-x\.png$/);
   $("#why").click();
@@ -1802,22 +1804,26 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   $("#gh-user").value = "octocat";
   $(".github-dialog form").onsubmit({ preventDefault() {} });
   await new Promise((resolve) => setImmediate(resolve));
-  assert.match($(".card").alt, /6 of 7/);
+  assert.match($(".card").alt, /9 of 10/);
+  $('[aria-label="Reference check"]').click();
+  assert.match($(".card").alt, /Quiz says .+GitHub says SRE.+X says Slop Cannon/);
+  assert.doesNotMatch($(".card").alt, /octocat|example|Fix regression/);
+  $('[aria-label="GitHub comparison"]').click();
   $('[aria-label="Next card"]').click();
-  assert.match($(".card").alt, /7 of 7.+X says/);
+  assert.match($(".card").alt, /10 of 10.+X says/);
   $(".github-edit").click();
   $(".gh-clear").click();
-  assert.match($(".card").alt, /6 of 6.+X says/);
+  assert.match($(".card").alt, /9 of 9.+X says/);
   $(".x-link").click();
   $(".x-dialog .gh-clear").click();
-  assert.match($(".card").alt, /1 of 5/);
+  assert.match($(".card").alt, /1 of 7/);
   $(".x-link").click();
   $("#x-user").value = "@example";
   const late = submit();
   $(".x-dialog .gh-close").click();
   reply(Response.json(result));
   await late;
-  assert.equal($$(".dots button").length, 5);
+  assert.equal($$(".dots button").length, 7);
   $(".x-link").click();
   $("#x-user").value = "@example";
   const third = submit();
@@ -1849,7 +1855,7 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   tick(25000);
   click(0);
   click(0);
-  assert.equal($$(".dots button").length, 5);
+  assert.equal($$(".dots button").length, 7);
 });
 
 test("Intro X opt-in validates both fields and adds a timeline without changing the quiz", async () => {
@@ -1891,9 +1897,9 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
     ambiguity: "One discussion also explored a new possibility.",
   }));
   await new Promise((done) => setImmediate(done));
-  assert.equal($(".card").alt.replace("of 6", "of 5"), original);
+  assert.equal($(".card").alt.replace("of 9", "of 7"), original);
   $(".x-link").click();
-  assert.match($(".card").alt, /6 of 6.+X says Adult.+new shift/);
+  assert.match($(".card").alt, /9 of 9.+X says Adult.+new shift/);
   assert.match($(".actions a").download, /-x\.png$/);
   $("#why").click();
   assert.equal($$(".breakdown .score").length, 0);
@@ -1934,7 +1940,7 @@ test("Canceled and replayed X reads cannot add stale cards", async () => {
     await new Promise((done) => setImmediate(done));
     if (replay) finish();
     assert.match($(".x-link").textContent, /Compare with X/);
-    assert.equal($$(".dots button").length, 5);
+    assert.equal($$(".dots button").length, 7);
   }
 });
 
@@ -1976,4 +1982,68 @@ test("X never saves an unavailable, rejected or canceled read", async () => {
   await retry;
   assert.equal((await read("TEST", new AbortController())).data.id, "adult");
   assert.equal(calls, 4);
+});
+
+test("Under pressure catches specific contradictions and never counts Send as an edit", () => {
+  const { pressureRead } = require("../prototype/results.js");
+  const keys = game.email.filter(e => e.kind !== "send").map(e => e.key);
+  assert.equal(new Set(keys).size, 11);
+  assert.ok(keys.every(Boolean));
+  const read = (edits, sent = true) => {
+    const handled = { slop: +sent };
+    for (const key of edits) {
+      const role = game.email.find(e => e.key === key).role;
+      handled[role] = (handled[role] || 0) + 1;
+    }
+    return pressureRead({ edits, sent, handled, elapsed: sent ? 4.25 : 25 });
+  };
+  assert.match(read(["typo"]).headline, /apostrophe.+10x/);
+  assert.match(read(["priya"]).headline, /Priya.+variable/);
+  assert.match(read(["link", "typo"]).first, /link/);
+  assert.match(read(["demo"]).headline, /attached/);
+  assert.match(read([]).first, /Send/);
+  assert.equal(read([], false).elapsed, 25);
+  const lines = new Set();
+  for (let mask = 0; mask < 1 << keys.length; mask++) {
+    const edits = keys.filter((_, i) => mask & (1 << i));
+    const card = read(edits);
+    lines.add(card.headline);
+    assert.equal(card.fixes + card.cuts + card.adds, edits.length);
+    assert.equal(card.last.includes("caught all six"), (mask & 63) === 63);
+    assert.doesNotMatch(card.headline + card.first + card.last, /undefined/);
+  }
+  assert.ok(lines.size >= 17);
+});
+
+test("The cofounder ad is different for every ordered blend and handles Smooth", () => {
+  const { cofounderAd } = require("../prototype/results.js");
+  const ads = new Set();
+  for (const id of game.ids) for (const runner of game.ids) {
+    if (id === runner) continue;
+    const ad = cofounderAd({ id, runner });
+    assert.ok(game.ids.includes(ad.wanted));
+    assert.notEqual(ad.wanted, id);
+    ads.add(ad.offer + ad.ask);
+  }
+  assert.equal(ads.size, 12);
+  assert.match(cofounderAd({ id: "smooth" }).ask, /all four/);
+});
+
+test("Reference checks use supported sources only and omit account metadata", () => {
+  const { referenceCheck } = require("../prototype/results.js");
+  const report = { id: "slop", mix: "A quiz line.", subtype: "The Improviser" };
+  const gh = { state: "read", id: "sre", sampled: 13, line: "You keep the demo online.", citations: ["secret"] };
+  const x = { mode: "ai", id: "hot", total: 25, line: "You fill the room.", handle: "secret" };
+  const check = referenceCheck(report, gh, x);
+  assert.equal(check.rows.length, 3);
+  assert.equal(check.rows[1].detail, "13 titles");
+  assert.equal(check.rows[2].detail, "25 posts");
+  assert.doesNotMatch(JSON.stringify(check), /secret/);
+  assert.equal(referenceCheck(report, { ...gh, state: "failed" }, { ...x, id: null }), null);
+  assert.equal(referenceCheck(report, { ...gh, line: "@someone" }, { ...x, line: "https://test.invalid" }), null);
+  assert.equal(referenceCheck(report, null, { ...x, mode: "unclear" }), null);
+  const agent = referenceCheck({ ...report, agentName: "Codex", tell: "You brought a demo." }, null, x);
+  assert.equal(agent.rows[0].source, "Codex");
+  assert.equal(agent.rows[0].line, "You brought a demo.");
+  assert.notEqual(agent.headline, check.headline);
 });
