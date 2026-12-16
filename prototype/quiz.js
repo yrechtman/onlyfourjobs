@@ -751,19 +751,27 @@
     dialog.showModal();
   }
   // Hosted cards must be in memory before the tap: iOS only opens the share
-  // sheet while the tap is still fresh. Fetch each card once, when shown.
+  // sheet while the tap is still fresh. Fetch each card when shown, give up
+  // after 15 seconds, and try again the next time a failed card is shown.
   const fetched = new Map();
   function prepareShare(card) {
     if (card.url.startsWith("data:")) return;
-    if (!fetched.has(card.url)) {
-      const entry = { blob: null };
-      entry.ready = fetch(card.url, { priority: "low" })
+    let entry = fetched.get(card.url);
+    if (!entry || entry.failed) {
+      entry = { blob: null, failed: false };
+      const stop = new AbortController();
+      const timer = window.setTimeout(() => stop.abort(), 15000);
+      entry.ready = fetch(card.url, { priority: "low", signal: stop.signal })
         .then((response) => (response.ok ? response.blob() : null))
         .catch(() => null)
-        .then((blob) => (entry.blob = blob));
+        .then((blob) => {
+          window.clearTimeout(timer);
+          entry.blob = blob;
+          entry.failed = !blob;
+        });
       fetched.set(card.url, entry);
     }
-    return fetched.get(card.url).ready;
+    return entry.ready;
   }
   function cardData(card) {
     if (card.url.startsWith("data:"))
@@ -771,6 +779,11 @@
         c.charCodeAt(0),
       );
     return fetched.get(card.url)?.blob;
+  }
+  // Still loading. A failed card is not pending: its buttons download instead.
+  function pending(card) {
+    const entry = !card.url.startsWith("data:") && fetched.get(card.url);
+    return !!entry && !entry.blob && !entry.failed;
   }
   // Credit for the idea: the post, the newsletter and the author.
   const links = {
@@ -868,7 +881,15 @@
       // Share without text: with text attached, iOS drops "Save Image".
       async function sheet(text) {
         const f = file();
-        if (!f || !navigator.canShare({ files: [f] })) return false;
+        if (!f) {
+          // Download now, and fetch again so the next tap can share.
+          const shown = deck;
+          prepareShare(getCard(page))?.then(() => {
+            if (cards === shown) updateShare();
+          });
+          return false;
+        }
+        if (!navigator.canShare({ files: [f] })) return false;
         try {
           await navigator.share(text ? { files: [f], text } : { files: [f] });
           return true;
@@ -906,7 +927,7 @@
             page === deck.length - 1 ? "Cover →" : "Next card →";
           return;
         }
-        const waiting = !cardData(getCard(page));
+        const waiting = pending(getCard(page));
         share.disabled = waiting;
         share.textContent = waiting ? "Preparing…" : "Share ↗";
         if (toPhotos) save.setAttribute("aria-disabled", String(waiting));
