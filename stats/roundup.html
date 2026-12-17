@@ -83,7 +83,7 @@ table("agents",["Agent","Path","Job","Submissions","Personal line"],data.agents.
 const funnel=(id,label,rows,key)=>table(id,[label,"Plays","Starts","Saw results","Saved","Shared"],groups(rows,x=>x[key]).map(([k,r])=>[k,sum(r),...["starts","seen","saves","shares"].map(f=>sum(r,f))]));
 funnel("days","Day",a,"day");funnel("channels","Source",tracked,"channel");
 metrics("clicks",[["Follow clicks",sum(tracked,"follows")],["Subscribe clicks",sum(tracked,"subscribes")],["Original post clicks",sum(tracked,"posts")],["Copied quiz link",sum(tracked,"copies")]]);
-byId("handoff").textContent=fmt(sum(tracked,"agent"))+" plays opened the agent setup. "+fmt(sum(tracked,"prompt"))+" copied the prompt during the quiz.";
+byId("handoff").textContent=fmt(sum(tracked,"agent"))+" plays chose the agent path. "+fmt(sum(tracked,"prompt"))+" copied the prompt.";
 table("cards",["Card","Saved","Shared"],data.cards.map(x=>[names[x.n],x.saves,x.shares]));
 const states=[...new Set(tracked.flatMap(r=>[r.github_state,r.x_state]))];
 table("sources",["Status","GitHub","X"],states.map(s=>[s,...["github_state","x_state"].map(f=>sum(tracked.filter(r=>r[f]===s)))]));

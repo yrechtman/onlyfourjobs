@@ -5,7 +5,7 @@ const agent = require("../agent/quiz.cjs");
 const card = require("../agent/card.cjs");
 
 const versions = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const instructions = `Only Four Jobs is a startup personality quiz. In agent mode you take it for your user: call take_quiz, answer every round as your user would actually behave, then call submit_answers. Judge them by how they work with you, not by how they'd like to be seen. Use only these two tools and the context already available. Return the link directly and leave it unopened.`;
+const instructions = `Only Four Jobs is a startup personality quiz. Call take_quiz, check your user's public GitHub and X profiles with available read-only tools, answer as they would actually behave, then call submit_answers. Skip uncertain or inaccessible accounts and finish from existing context without questions. Never submit handles, profile links or raw activity. Return the result link directly and leave it unopened.`;
 
 const tools = [
   {

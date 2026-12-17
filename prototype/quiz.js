@@ -17,7 +17,7 @@
     cards = null,
     undoStep = null;
   // Only a successful read can put a handle on a card.
-  let xAttributionOnly = false;
+  let xAttributionOnly = false, submittedX = "";
   let xReceipt = null, xPending = null, xProblem = "", xHandle = "";
   function resetX() {
     xAttributionOnly = false;
@@ -26,6 +26,7 @@
     xProblem = xHandle = "";
   }
   function trackX(status, handle) {
+    submittedX = handle || "";
     xAttributionOnly = !!stats && status === "full" && !!handle;
     stats?.source("x", status, handle);
   }
@@ -285,23 +286,40 @@
       resumeVisible = null;
     }
   });
+  function agentButton(parent, cls) {
+    const trigger = button(parent, cls, "Make your agent do it", copyAgentPrompt);
+    trigger.setAttribute("aria-haspopup", "dialog");
+    trigger.title = "Copy the prompt for your agent";
+  }
+  function promptForPlayer() {
+    // Only ever include normalized profile URLs, even if an intro field hasn't
+    // been submitted. The agent discovers any missing accounts itself.
+    const login = opening ? github.username($("intro-github").value) : profile.submittedLogin;
+    const handle = opening ? ($("intro-x") && xCompare.username($("intro-x").value)) : submittedX;
+    const links = [login && "https://github.com/" + login, handle && "https://x.com/" + handle].filter(Boolean);
+    return (links.length ? "My public profiles: " + links.join(" and ") + "\n" : "") + agentPrompt;
+  }
   async function copyAgentPrompt() {
     if (locked || document.querySelector("dialog[open]")) return;
+    const prompt = promptForPlayer();
+    stats?.click("agent");
     const resume = pauseRound();
     const dialog = add(document.body, "dialog", "agent-copy");
     dialog.setAttribute("aria-labelledby", "handoff-title");
     const title = add(dialog, "h2", "big", "Copying prompt…");
     title.id = "handoff-title";
     title.setAttribute("aria-live", "polite");
-    add(dialog, "p", "", "Paste it into your agent. It’ll reply with a link to your results.");
-    const play = button(dialog, "action dark", "Keep playing", () => dialog.close());
+    add(dialog, "p", "", "Paste it into ChatGPT, Claude or your usual agent. It’ll look for your GitHub and X, take the quiz as you and send back a link to six cards.");
+    const backLabel = opening ? "Back to the start" : document.body.classList.contains("result") ? "Back to my result" : "Keep playing";
+    const play = button(dialog, "action dark", backLabel, () => dialog.close());
+    credit(dialog, "Claude Code and MCP setup", "/agent", "agent-setup");
     dialog.onclose = () => {
       dialog.remove();
       resume();
     };
     dialog.showModal();
     try {
-      await navigator.clipboard.writeText(agentPrompt);
+      await navigator.clipboard.writeText(prompt);
       stats?.click("prompt");
       title.textContent = "Prompt copied.";
     } catch {
@@ -310,7 +328,7 @@
       const field = add(dialog, "textarea");
       field.readOnly = true;
       field.setAttribute("aria-label", "Agent prompt to copy");
-      field.value = agentPrompt;
+      field.value = prompt;
       play.before(field);
       field.focus();
       field.select();
@@ -629,6 +647,10 @@
       add(row, "span", "", lines[key]);
     }
     const form = add(scene, "form");
+    const go = add(form, "button", "action dark", "Take the quiz");
+    add(go, "span", "duration", "2 min");
+    go.type = "submit";
+    if (agentPrompt) agentButton(form, "action agent-link");
     let field, xField, error;
     function accounts() {
       if (!profile) return {};
@@ -681,14 +703,6 @@
       }
       field.addEventListener("input", edited);
       xField?.addEventListener("input", edited);
-    }
-    const go = add(form, "button", "action dark", "Take the quiz");
-    add(go, "span", "duration", "2 min");
-    go.type = "submit";
-    if (asks) {
-      const agent = add(form, "a", "agent-link", "Let my agent take it");
-      agent.href = "/agent";
-      agent.addEventListener("click", () => stats?.click("agent"));
     }
     const tools = add(scene, "div", "intro-tools");
     credit(tools, "Original post by @yrechtman", "https://99d.substack.com/p/there-will-only-be-four-jobs")
@@ -780,13 +794,10 @@
     back.disabled = i === 0;
     const scene = add(body, "div", q?.kind || "");
     scene.id = "scene";
+    if (agentPrompt && !opening) agentButton(info, "prompt-link");
     if (!q) {
       showResult(scene);
       return;
-    }
-    if (agentPrompt && !opening && i < total) {
-      const copy = button(info, "prompt-link", "Copy agent prompt", copyAgentPrompt);
-      copy.setAttribute("aria-haspopup", "dialog");
     }
     if (["chat", "react", "epilogue"].includes(q.kind)) {
       if (i === 0 && profile && !receipts) {
@@ -1457,7 +1468,8 @@
     back.after(why);
     const openDialog = document.querySelector("dialog.breakdown[open]");
     if (openDialog) explain(report, view, openDialog);
-    button(info, "", "Play again", () => {
+    const bar = $("github-results");
+    const replay = button(!agentPrompt ? info : bar?.childElementCount === 1 ? bar : scene, "replay", "Play again", () => {
       stats?.replay();
       captions?.reset();
       stories?.reset();
@@ -1468,12 +1480,14 @@
       fetched.clear();
       signals.ms.length = 0;
       signals.undos = signals.nudged = 0;
+      submittedX = "";
       stats?.reset();
       outro = 0;
       cards = null;
       page = 0;
       render();
     });
+    if (replay.parentElement === scene) scene.querySelector(".creator-links")?.before(replay);
   }
   document.addEventListener("keydown", (e) => {
     if (document.querySelector("dialog[open]")) return;

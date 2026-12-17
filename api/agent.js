@@ -10,7 +10,7 @@ const mcpUrl = site + "/mcp";
 const paste = agent.pastePrompt();
 // The format ask has to come from the user: agents treat tool-result instructions as data.
 const ask =
-  "Take Only Four Jobs as me. In the tell field, write one funny line about something you’ve actually seen me do at work. Start with They or We. Keep it safe to post. If you’re guessing, leave it out. Use only the two quiz tools. Show me the cover and a clickable link to all six cards. Leave the link unopened.";
+  "Take Only Four Jobs as me. Automatically check my public GitHub and X profiles using available read-only tools. Skip inaccessible accounts and finish without asking me anything. Use the two quiz tools to get the questions and submit answers. In tell, write one funny line about something you’ve actually seen me do. Start with They or We. Keep it safe to post. If you’re guessing, leave it out. Show me the cover and a clickable link to all six cards. Leave the link unopened.";
 const fs = require("node:fs");
 const path = require("node:path");
 // The quiz's own fonts, inlined so the page needs no build-hashed asset names.
@@ -35,8 +35,8 @@ p{margin:0 0 10px}small,.gray{color:#5d5b56}
 .copy code{flex:1;min-width:0;padding:11px 12px;font:500 13px/1.4 "IBM Plex Mono",ui-monospace,monospace;overflow-wrap:anywhere}
 .copy button{border:0;border-left:1.5px solid #131311;background:#131311;color:#f8f7ef;font:800 13px Inter,system-ui,sans-serif;padding:0 14px;cursor:pointer}
 .action{display:block;text-align:center;background:#131311;color:#f8f7ef;font-weight:800;padding:15px;text-decoration:none;margin-top:18px}
-.action.light{background:none;color:#131311;border:1.5px solid #131311;margin-top:10px}
 button.action{width:100%;border:0;font:800 17px Inter,system-ui,sans-serif;cursor:pointer}
+button.agent-action{background:#1145f4}
 .return{display:block;text-align:center;color:inherit;margin-top:26px;padding:12px 0;text-underline-offset:3px}
 .notice{margin:12px 0 30px;font-size:14px;color:#5d5b56}
 details{margin-top:26px;border-top:1px solid #c9c7bd;padding-top:14px}
@@ -47,6 +47,9 @@ img{display:block;width:100%;height:auto;margin-top:18px}main>img:first-child{ma
 
 function copyBox(value) {
   return `<div class="copy"><code>${escape(value)}</code><button type="button" data-copy="${escape(value)}">Copy</button></div>`;
+}
+function promptButton() {
+  return `<button type="button" class="action agent-action" title="Copy the prompt for your agent" aria-live="polite" data-copy="${escape(paste)}" data-done="Copied. Now paste it into your agent.">Make your agent do it</button>`;
 }
 // Small buttons flash "Copied". The big one says what to do next and keeps saying it.
 const script = `<script>
@@ -86,7 +89,7 @@ function page({ title, description, image, url, body, brand = true }) {
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@yrechtman">
 <meta name="twitter:title" content="${escape(title)}"><meta name="twitter:description" content="${escape(description)}">
 <meta name="twitter:image" content="${escape(image)}"><style>${style}${brand ? "" : css}</style></head>
-<body><main${brand ? "" : ' class="result"'}>${brand ? '<div class="brand"><a href="/">ONLY FOUR JOBS</a></div>' : ""}${body}</main>${brand ? script : ""}</body></html>`;
+<body><main${brand ? "" : ' class="result"'}>${brand ? '<div class="brand"><a href="/">ONLY FOUR JOBS</a></div>' : ""}${body}</main>${script}</body></html>`;
 }
 
 function setup() {
@@ -97,13 +100,13 @@ function setup() {
     "' --allowedTools mcp__onlyfourjobs " +
     JSON.stringify(ask);
   return page({
-    title: "Only Four Jobs: let your agent take it",
+    title: "Only Four Jobs: make your agent do it",
     description: "Skip the quiz. Your agent has seen how you work. Let it answer for you.",
     image: site + "/og.png",
     url: site + "/agent",
     body: `<h1>How well does your agent know you?</h1>
-<p>Paste the prompt into ChatGPT, Claude or your usual agent. It’ll answer as you and send a link to six cards.</p>
-<button type="button" class="action" data-copy="${escape(paste)}" data-done="Copied. Now paste it into your agent.">Copy the prompt</button>
+<p>Paste the prompt into ChatGPT, Claude or your usual agent. It’ll look for your GitHub and X, answer as you and send a link to six cards.</p>
+${promptButton()}
 <p class="notice">${escape(agent.shareNotice)}</p>
 <details><summary>Run once in Claude Code</summary>
 ${copyBox(oneCommand)}
@@ -128,7 +131,7 @@ function mistake(errors) {
     body: `<h1>Your agent fumbled the link.</h1>
 <p>Send these errors to your agent for a new link.</p>
 <ul class="errors">${errors.map((e) => "<li>" + escape(e) + "</li>").join("")}</ul>
-<a class="action" href="/agent">Start over</a>`,
+${promptButton()}`,
   });
 }
 
@@ -141,7 +144,7 @@ function share(r) {
     image: url + "/" + card.imagePath("og"),
     url,
     brand: false,
-    body: shareBody(r),
+    body: shareBody(r, promptButton()),
   });
 }
 
@@ -182,9 +185,12 @@ module.exports = async function agentPage(req, res) {
     return send(302, "text/plain; charset=utf-8", "", "no-store");
   }
   const r = agent.fromCode(code);
-  if (!r) return send(404, "text/plain; charset=utf-8", "No such result.", "public, max-age=300");
   res.setHeader("X-Robots-Tag", "noindex");
   res.setHeader("Referrer-Policy", "no-referrer");
+  if (!r) {
+    if (format) return send(404, "text/plain; charset=utf-8", "No such result.", "public, max-age=300");
+    return send(404, "text/html; charset=utf-8", mistake(["The result code is missing or incomplete."]), "no-store");
+  }
   if (format) {
     if (!Object.hasOwn(card.sizes, format))
       return send(404, "text/plain; charset=utf-8", "No such card.", "no-store");

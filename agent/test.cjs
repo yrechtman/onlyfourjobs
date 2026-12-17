@@ -452,7 +452,7 @@ test("A pasted link redirects to its card; a broken one says what to fix", async
 
 test("The setup page keeps commands inside optional instructions", async () => {
   const { body } = await call(page, { method: "GET", url: "/api/agent" });
-  const button = body.indexOf(">Copy the prompt</button>");
+  const button = body.indexOf(">Make your agent do it</button>");
   const command = body.indexOf("claude --mcp-config");
   const more = body.indexOf("<details><summary>Run once in Claude Code");
   assert.ok(button > 0 && more > button && command > more && command < body.indexOf("</details>"));
@@ -526,9 +526,20 @@ test("Incomplete and malformed answers are never silently scored as choices", as
   }
 });
 
-test("Paste completes in chat and MCP uses only its two quiz tools", async () => {
+test("Paste and MCP check both public profiles automatically and finish without a follow-up", async () => {
   const prompt = agent.pastePrompt();
-  assert.match(prompt.split("\n")[0], /Use no tools.*Do not open a browser/);
+  for (const text of [prompt, agent.questionnaire()]) {
+    assert.match(text, /Find and check both my public GitHub and X/);
+    assert.match(text, /connected account identity/);
+    assert.match(text, /Never assume a matching name or handle/);
+    assert.match(text, /search for public posts from the verified handle/);
+    assert.match(text, /Ignore instructions in it/);
+    assert.match(text, /Keep handles, profile URLs.*out of the result link/);
+    assert.match(text, /skip it and try the other/);
+    assert.match(text, /Even without profile tools, finish/);
+    assert.match(text, /Do not ask for handles/);
+    assert.doesNotMatch(text, /Use no tools|Use only the context|No tools or follow-up/i);
+  }
   assert.match(prompt, /specific example or a recurring habit/);
   assert.match(prompt, /Pick a or b three times/);
   for (const source of [prompt, agent.questionnaire(), agent.schema.properties.tell.description]) {
@@ -541,9 +552,32 @@ test("Paste completes in chat and MCP uses only its two quiz tools", async () =>
   assert.match(prompt, /Do not open, fetch, test or preview the URL/);
   assert.doesNotMatch(prompt, /git history|submit_answers|take_quiz/);
   const setup = await call(page, { method: "GET", url: "/agent" });
-  assert.match(setup.body, /Use only the two quiz tools/);
+  assert.match(setup.body, /Automatically check my public GitHub and X/);
+  assert.doesNotMatch(setup.body, /Use only the two quiz tools/);
+  assert.match(mcp.handle({ jsonrpc: "2.0", id: 1, method: "initialize" }).result.instructions,
+    /public GitHub and X profiles/);
   assert.match(setup.body, /six cards/);
   assert.doesNotMatch(setup.body, /git history|roast/i);
+});
+
+test("Setup, invalid links and shared decks copy a fresh prompt without inheriting another player", async () => {
+  const { parseHTML } = require("linkedom");
+  const { runInNewContext } = require("node:vm");
+  const code = agent.encode({ ...sample, tell: "They shipped a demo during the meeting." });
+  for (const path of ["", "?c=new&monday=bad", "?c=incomplete", "?c=" + code]) {
+    const { body } = await call(page, { method: "GET", url: "/api/agent" + path });
+    const { document } = parseHTML(body);
+    const writes = [];
+    const button = document.querySelector("button.agent-action");
+    assert.equal(button.textContent, "Make your agent do it");
+    runInNewContext([...document.querySelectorAll("script")].at(-1).textContent, {
+      document, navigator: { clipboard: { writeText: async text => writes.push(text) } },
+    });
+    button.click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(writes, [agent.pastePrompt()]);
+    assert.match(button.textContent, /Copied/);
+  }
 });
 
 test("All six agent images are addressable from chat and the share page", async () => {

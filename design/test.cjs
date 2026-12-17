@@ -747,7 +747,7 @@ test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the las
     "Doc · Dashboard · Workaround · Yes, and · Pitch it · Runbook",
   );
   $(".breakdown").close();
-  $("#note button").click();
+  $(".replay").click();
   for (let i = 0; i < SPEED; i++) click(0);
   assert.ok($(".speed-hint"));
   assert.equal(timers.size, 0);
@@ -821,7 +821,7 @@ test("All five results play through speed, launch, coverage, seven PNGs, back an
       assert.equal($(".card").src, $(".actions a").href);
       $('[aria-label="Next card"]').click();
     }
-    $("#note button").click();
+    $(".replay").click();
     assert.equal($("#count").textContent, "01 / 14");
   }
 });
@@ -1034,7 +1034,7 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
   assert.equal($(".rounds").hasAttribute("open"), false);
   assert.ok($$(".rounds .decision").length >= game.total);
   $(".breakdown").close();
-  $("#note button").click();
+  $(".replay").click();
   assert.equal($("#count").textContent, "01 / 14");
 });
 
@@ -1597,6 +1597,71 @@ async function githubFetch(url) {
   throw Error("Unexpected request");
 }
 
+test("One tap at the start, through launch and on the deck copies a complete independent quiz", async () => {
+  const expected = require("../agent/quiz.cjs").pastePrompt();
+  const writes = [];
+  const { $, $$, click, start, answerWork } = quiz(true, "dist/web/index.html", {
+    keepIntro: true,
+    navigator: { clipboard: { writeText: async text => writes.push(text) } },
+  });
+  async function handoff() {
+    const scene = $("#scene");
+    const buttons = $$(".agent-link, .prompt-link");
+    assert.equal(buttons.length, 1);
+    assert.equal(buttons[0].textContent, "Make your agent do it");
+    await buttons[0].onclick();
+    assert.deepEqual(writes.splice(0), [expected]);
+    assert.equal($(".agent-copy .agent-setup").href, "/agent");
+    $(".agent-copy .action").click();
+    assert.equal($("#scene"), scene);
+  }
+  await handoff();
+  start();
+  answerWork(null);
+  for (let i = 0; i < 23; i++) {
+    await handoff();
+    click(0);
+  }
+  $('[aria-label="Next card"]').click();
+  const current = $(".card").alt;
+  await handoff();
+  assert.equal($(".card").alt, current);
+  $(".replay").click();
+  await handoff();
+});
+
+test("Agent prompts carry only normalized public links, including pending reads, until replay", async () => {
+  const expected = require("../agent/quiz.cjs").pastePrompt();
+  let copied, requests = 0;
+  const { $, start, answerWork, click } = quiz(true, "dist/web/play.html", {
+    keepIntro: true, xPilot: true, unified: false,
+    fetch: () => { requests++; return new Promise(() => {}); },
+    navigator: { clipboard: { writeText: async text => { copied = text; } } },
+  });
+  async function copy() {
+    await $(".agent-link, .prompt-link").onclick();
+    $(".agent-copy").close();
+    return copied;
+  }
+  $("#intro-github").value = "not a handle!";
+  $("#intro-x").value = "x.com/example/status/1";
+  assert.equal(await copy(), expected);
+  $("#intro-github").value = "github.com/Octo-cat/";
+  $("#intro-x").value = "@some_one";
+  const both = "My public profiles: https://github.com/Octo-cat and https://x.com/some_one\n" + expected;
+  assert.equal(await copy(), both);
+  assert.equal(requests, 0);
+  start("Octo-cat");
+  answerWork(null);
+  assert.equal(await copy(), both);
+  for (let i = 0; i < 23; i++) click(0);
+  assert.equal(await copy(), both);
+  $(".x-link").click(); // Cancel this pending X read.
+  assert.equal(await copy(), "My public profiles: https://github.com/Octo-cat\n" + expected);
+  $(".replay").click();
+  assert.equal(await copy(), expected);
+});
+
 test("Both hosted quizzes copy the setup prompt in one tap without losing the current chat", async () => {
   const expected = require("../agent/quiz.cjs").pastePrompt();
   for (const page of ["index", "play"]) {
@@ -1697,13 +1762,13 @@ test("The intro explains the premise, credits the post and offers GitHub", async
   });
   assert.equal($("#scene.intro").firstElementChild, $("#scene.intro h2"));
   assert.equal($("#scene.intro h2").textContent, "Which one are you?");
-  assert.equal($$(".intro .action").length, 1);
+  assert.equal($$(".intro .action").length, 2);
   assert.equal($(".intro-github summary"), null);
   assert.ok($("#intro-github"));
   assert.equal($(".optional").textContent, "For best results");
   assert.match($(".profile-invite").textContent, /Yoni can see your handles and quiz answers/);
   assert.doesNotMatch($("#scene").textContent, /launch week|don't have/i);
-  assert.equal($(".agent-link").getAttribute("href"), "/agent");
+  assert.equal($(".agent-link").type, "button");
   // No disclaimer fine print on the intro.
   assert.equal($("#profile-note"), null);
   assert.doesNotMatch($(".intro-github").textContent, /public activity|appear on cards/i);
@@ -1857,9 +1922,9 @@ test("Skipping GitHub on the intro starts Monday with the usual link", () => {
     unified: false,
     keepIntro: true,
   });
-  const link = $("#scene.intro a.agent-link");
-  assert.equal(link.getAttribute("href"), "/agent");
-  assert.equal(link.textContent, "Let my agent take it");
+  const trigger = $("#scene.intro button.agent-link");
+  assert.equal(trigger.getAttribute("aria-haspopup"), "dialog");
+  assert.equal(trigger.textContent, "Make your agent do it");
   start();
   answerWork();
   assert.ok($("#scene.chat"));
@@ -2089,7 +2154,7 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
     assert.equal($$(".breakdown .score").length, 0);
     $(".review-head button").click();
   }
-  $("#note button").click();
+  $(".replay").click();
   for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
@@ -2247,7 +2312,7 @@ test("Canceled and replayed X reads cannot add stale cards", async () => {
       click(0);
     };
     finish();
-    $(replay ? "#note button" : ".x-link").click();
+    $(replay ? ".replay" : ".x-link").click();
     assert.equal(signal.aborted, true);
     reply(Response.json({ version: 2, total: 0, id: null, mode: "sparse" }));
     await new Promise((done) => setImmediate(done));
@@ -2424,7 +2489,7 @@ test("Slow receipts wait four seconds, then a late answer updates the result onc
   assert.match(dialog.textContent, /Your reviews tipped a close call/);
   q.$(".review-head button").click();
   // Replay clears the receipts and the note.
-  q.$$("#note button").at(-1).click();
+  q.$(".replay").click();
   assert.equal(q.$(".moved"), null);
 });
 
@@ -2540,7 +2605,7 @@ test("An exhausted X pilot explains the skipped lookup and stops offering retrie
       assert.ok(q.$(".receipt-state-github"));
       q.$(".gh-close").click();
     }
-    q.$$("#note button").at(-1).click();
+    q.$(".replay").click();
     await toResults(q);
     assert.doesNotMatch(q.$("#github-results").textContent, /X/);
     q.$("#why").click();

@@ -153,7 +153,7 @@ const controls = `<script>
     if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1);
   }, {passive:true});
   document.addEventListener("keydown", (e) => {
-    if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.target.tagName === "TEXTAREA") return;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
       move(e.key === "ArrowLeft" ? -1 : 1);
@@ -194,7 +194,7 @@ function roundText(round) {
   return round.text;
 }
 
-function shareBody(r) {
+function shareBody(r, promptButton = "") {
   const cards = deck(r);
   const mark = agentMark(r.agent);
   const logo = mark
@@ -221,6 +221,7 @@ function shareBody(r) {
       <button type="button" aria-label="Next card">→</button>
     </div>
     <div class="tools"><a href="${base}${imagePath("card")}" download="only-four-jobs-card.png">Save PNG</a><button type="button" id="share" aria-live="polite" hidden>Share image</button></div>
+    ${promptButton}
     </section>
     <section class="summary">
       <div class="heading"><a href="/?via=agent">Only Four Jobs</a><span>${logo}${escape(r.agentName)}</span></div>
@@ -231,7 +232,6 @@ function shareBody(r) {
         ${r.id === "smooth" ? `<p>Smooth means every job scored at least ${game.smoothFloor} and the four scores are within ${game.smoothSpread} points of each other.</p>` : ""}
         ${picks}</details>
       <a class="action" href="/?via=agent">Take the quiz</a>
-      <a class="action light" href="/agent">Let my agent take it</a>
       <div class="creator"><a href="https://x.com/yrechtman" rel="noreferrer">Follow @yrechtman</a>
         <a href="https://99d.substack.com/subscribe" rel="noreferrer">Subscribe to 99% Derisible</a></div>
     </section>${controls}`;
