@@ -29,7 +29,20 @@ const portraitCopy = (() => {
   // the winning job. The server resolves the fixed scene, never raw answers.
   function storyInput(job, evidence, handles) {
     const facts = select("smooth", evidence.publicFacts, handles);
-    return facts && { ...facts, job, scene: evidence.pick.key };
+    if (!facts) return null;
+    const scene = evidence.pick.key;
+    const options = (evidence.candidates || []).filter(c => c.key !== scene);
+    // Keep a strong local match even when it was ranked below the cut.
+    const match = options.find(c => localStory({ ...facts, job, scene:c.key }));
+    const alternatives = [...new Set([...(match ? [match.key] : []), ...options.map(c => c.key)])].slice(0, 4);
+    return { ...facts, job, scene, alternatives };
+  }
+  function initialStory(sent) {
+    if (!sent.scene) return;
+    for (const scene of [sent.scene, ...(sent.alternatives || [])]) {
+      const story = localStory({ ...sent, scene });
+      if (story) return { scene, story };
+    }
   }
   // Give the card an immediate second beat while the writer works. Require
   // both an action and its subject in ONE vetted observation. Only the
@@ -39,7 +52,7 @@ const portraitCopy = (() => {
     for (const fact of [github, ...(x || [])]) {
       if (!safe(fact) || /\b(?:not|never|without|avoid\w*|stop\w*|refus\w*|don['’]t)\b/i.test(fact)) continue;
       const text = fact.toLowerCase();
-      if (job === "hot" && ["serendipity", "hot/hot", "coffee", "neighbors", "guest-list"].includes(scene) &&
+      if (["hot","smooth"].includes(job) && ["serendipity", "hot/hot", "coffee", "neighbors", "guest-list","introductions"].includes(scene) &&
           /\b(?:automat\w*|collect\w*|search\w*|index\w*|sync\w*|import\w*|track\w*|organize\w*)\b/.test(text)) {
         const records = text.match(/\b(event history|guest lists?|contact lists?|address book|meeting notes|group chats?)\b/)?.[0];
         if (!records) continue;
@@ -47,17 +60,17 @@ const portraitCopy = (() => {
         return "You’d " + (sources ? "pull your " + records + " from " + sources : "search your " + records) +
           " just to open with “Wait, were you at that thing?”";
       }
-      if (["one-off", "repeat", "rehearsal", "postmortem"].includes(scene) &&
+      if (["one-off", "repeat", "rehearsal", "postmortem", "insurance", "disposable"].includes(scene) &&
           /\b(?:retry|retries|deduplicat\w*|duplicate\w*|idempoten\w*)\b/.test(text)) {
         const item = text.match(/\b(payments?|invoices?|orders?|charges?|refunds?)\b/)?.[0];
         if (item) return "Your idea of a magic trick is clicking twice and making the second " + item.replace(/s$/, "") + " disappear.";
       }
-      if (["exit", "forever", "promise", "hack-hour"].includes(scene) &&
+      if (["exit", "forever", "promise", "hack-hour", "veto"].includes(scene) &&
           /\b(?:limit\w*|budget\w*|cap|caps|capped|cut|track\w*)\b/.test(text)) {
         const cost = text.match(/\b(cloud costs|hosting costs|cloud spend|compute costs|api costs)\b/)?.[0];
         if (cost) return "You’d let them keep the free trial. You’d just put the " + cost + " on the founder’s personal card.";
       }
-      if (["meeting", "prototype", "demo-first", "argument"].includes(scene) &&
+      if (["meeting", "prototype", "demo-first", "argument", "rebuttal", "disposable"].includes(scene) &&
           /\b(?:built|shipped|prototyped|made|created)\b/.test(text)) {
         const tool = text.match(/\b(browser extension|chat bot|chatbot|command line tool|dashboard|plugin)\b/)?.[0];
         if (tool) return "You’d send a " + tool + " as a reply to “just thinking out loud here.”";
@@ -82,7 +95,9 @@ const portraitCopy = (() => {
         if (entry !== active) return;
         if (entry.scene) {
           if (typeof result?.story !== "string" || !safe(result.story)) return;
-          entry.value = result.story;
+          const scene = result.scene === undefined ? entry.scene : result.scene;
+          if (scene !== entry.scene && !entry.alternatives?.includes(scene)) return;
+          entry.value = { scene, story:result.story };
         } else {
           if (!Array.isArray(result) || result.length !== 2 ||
               !result.every(s => typeof s === "string" && s.trim() && s.length <= 34)) return;
@@ -98,7 +113,8 @@ const portraitCopy = (() => {
       const key = JSON.stringify(sent);
       if (active?.key !== key) {
         reset();
-        active = { key, scene: sent.scene, value: localStory(sent), controller: new AbortController() };
+        active = { key, scene: sent.scene, alternatives: sent.alternatives,
+          value: initialStory(sent), controller: new AbortController() };
         request(active);
       }
       active.show = show;

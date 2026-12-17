@@ -1879,7 +1879,7 @@ test("The read uses a fixed quiz scene and grounded profile copy, including a di
     ...activity.x.map(text => ({source:"X", role:"hot", text}))];
   const evidence = { publicFacts:facts, pick:{key:"karaoke"} };
   const sent = portrait.storyInput("hot", evidence, []);
-  assert.deepEqual(sent, {...activity, job:"hot", scene:"karaoke"});
+  assert.deepEqual(sent, {...activity, job:"hot", scene:"karaoke", alternatives:[]});
   assert.deepEqual(portraitModel.input(sent), sent);
   assert.equal(portraitModel.input({...sent, scene:"constructor"}), null);
   assert.equal(portraitModel.input({...sent, scene:"any free text"}), null);
@@ -1891,9 +1891,13 @@ test("The read uses a fixed quiz scene and grounded profile copy, including a di
     [{...draft, story:"You have a really good sense of humor."},true,false],
     [{...draft, story:"You scored points for your karaoke lyrics."},true,false],
     [{...draft, story:"You spent all weekend making karaoke lyrics."},true,false],
+    [{...draft, story:"You stayed all evening writing karaoke lyrics."},true,false],
+    [{...draft, story:"You’d assign assigned seating for karaoke."},true,false],
+    [{...draft, story:"You deployed a karaoke app for the entire company."},true,false],
+    [{...draft, story:"You turned slide twelve into karaoke lyrics."},true,false],
     [{...draft, story:"You gave @someone karaoke lyrics."},true,false]]) {
     const calls=[];
-    const response = await portraitModel.analyze(sent, "mock", async (_, options) => {
+    const response = await portraitModel.analyze({...activity, job:"hot", scene:"karaoke"}, "mock", async (_, options) => {
       const payload = JSON.parse(JSON.parse(options.body).messages[1].content);
       calls.push(payload);
       const content = JSON.stringify(calls.length === 1 ? candidate : {keep,problem:""});
@@ -1915,8 +1919,8 @@ test("A late profile story cannot survive an edit, removal or replay", async () 
   assert.equal(calls[0].opts.signal.aborted,true);
   for (const call of calls) call.resolve(Response.json({story}));
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(rendered,[story]);
-  assert.equal(session.read({...sent, scene:"beer"}),story);
+  assert.deepEqual(rendered,[{scene:"beer",story}]);
+  assert.deepEqual(session.read({...sent, scene:"beer"}),{scene:"beer",story});
   session.read(null);
   assert.equal(session.read(sent),undefined);
   session.reset();
@@ -1935,10 +1939,10 @@ test("Local stories survive unavailable copy, yield to a reviewed story, and cle
       return status === 200 ? Response.json({story:reviewed}) : new Response(null, {status});
     });
     const first = session.read(sent);
-    assert.match(first, /guest lists from invites/);
-    assert.ok(portrait.safe(first));
+    assert.match(first.story, /guest lists from invites/);
+    assert.ok(portrait.safe(first.story));
     await tick();
-    assert.equal(session.read(sent), status === 200 ? reviewed : first);
+    assert.deepEqual(session.read(sent), status === 200 ? {scene:sent.scene,story:reviewed} : first);
     assert.equal(session.read({...sent, x:["You index recipes.", "You attend parties with guest lists."]}), undefined);
     assert.equal(session.read({...sent, scene:"exit"}), undefined);
     assert.equal(session.read({...sent, x:["You never index guest lists.",sent.x[1]]}), undefined);
@@ -1950,7 +1954,7 @@ test("Local stories survive unavailable copy, yield to a reviewed story, and cle
     ["meeting","You built a browser extension for your team.","browser extension"],
   ]) {
     const session = portrait.session(async () => new Response(null,{status:204}));
-    const line = session.read({job:"smooth", scene, github});
+    const line = session.read({job:"smooth", scene, github}).story;
     assert.ok(portrait.safe(line) && line.includes(noun));
     assert.equal(session.read({job:"smooth",github}),undefined);
   }
@@ -1972,4 +1976,77 @@ test("Story review gets its own deadline and failures identify only the stage", 
     if (signals.length === 2) assert.notEqual(signals[0],signals[1]);
     assert.deepEqual(log,[expected]);
   }
+});
+
+test("Story options stay within this play and the local match survives an invalid answer", async () => {
+  const candidates = ["beer","playlist","sunk-cost","argument","exit","insurance","repeat"].map(key=>({key}));
+  const evidence = { pick:candidates[0], candidates, publicFacts:[
+    {source:"GitHub",role:"sre",text:"You added retries for duplicate payments."},
+  ] };
+  const sent = portrait.storyInput("smooth",evidence,[]);
+  assert.equal(sent.alternatives.length,4);
+  assert.equal(sent.alternatives[0],"insurance");
+  assert.deepEqual(portraitModel.input(sent),sent);
+  for (const alternatives of ["beer", [null], ["constructor"], ["beer"], ["exit","exit"],
+    ["exit","playlist","repeat","argument","insurance"]]) {
+    assert.equal(portraitModel.input({...sent,alternatives}),null);
+  }
+  const session = portrait.session(async () => Response.json({scene:"karaoke",story:"You wrote a song about a payment."}));
+  const local = session.read(sent);
+  assert.equal(local.scene,"insurance");
+  assert.match(local.story,/payment/);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(session.read(sent),local);
+  assert.equal(portrait.storyInput("smooth",evidence,["payments"]),null);
+});
+
+test("Parallel drafts compete only after grounding and a failed writer leaves the other eligible", async () => {
+  const sent = {...activity, scene:"rebuttal",alternatives:["meeting","karaoke"]};
+  const detail = "meeting notes into karaoke lyrics";
+  const a = {scene:"meeting", detail, story:"You turned meeting notes into karaoke lyrics. The minutes finally have a chorus."};
+  const b = {scene:"karaoke", detail, story:"You’d put the karaoke lyrics on the projector before anyone could find the agenda."};
+  const response = obj => Response.json({choices:[{message:{content:JSON.stringify(obj)}}]});
+  for (const [drafts, winner, chosen, link = "habit"] of [
+    [[a,b],"b",b], [[a,b],"a",null,"neither"], [[a,b],"none",null], [[a,b],"constructor",null],
+    [[null,b],"a",b], [[{...a,scene:"exit"},b],"a",b], [[a,a],"b",null],
+    [[{...a,detail:"a made up fact"}, {...b,story:"Your day looks perfectly normal."}],"a",null],
+  ]) {
+    const calls = [], logs = [];
+    const result = await portraitModel.analyze(sent,"mock",async (_,opts)=>{
+      const body=JSON.parse(opts.body), payload=JSON.parse(body.messages[1].content);
+      calls.push(payload);
+      assert.equal(body.store,false);
+      assert.equal(body.providerOptions.gateway.zeroDataRetention,true);
+      if(calls.length < 3) {
+        assert.deepEqual(payload.options.map(o=>o.scene),["rebuttal","meeting","karaoke"]);
+        const draft=drafts[calls.length-1];
+        if(!draft) throw new DOMException("timeout","TimeoutError");
+        return response(draft);
+      }
+      assert.equal(payload.options,undefined);
+      assert.ok(Object.keys(payload.pairs).length<=2);
+      if (chosen) assert.equal(payload.pairs[winner].caption,chosen.story);
+      return response({winner,link,check:"You turn a meeting into a performance."});
+    },code=>logs.push(code));
+    assert.deepEqual(result,chosen ? {scene:chosen.scene,story:chosen.story}:null);
+    assert.equal(calls.length,drafts[0]?.detail==="a made up fact" ? 2 : 3);
+    if (!drafts[0]) assert.deepEqual(logs,["story_writer_timeout"]);
+  }
+});
+
+test("One grounded draft can proceed when the second writer stalls", async () => {
+  const sent = {...activity, scene:"karaoke",alternatives:[]};
+  const story = "You turned meeting notes into karaoke lyrics. Even the minutes get an encore.";
+  let count = 0;
+  const result = await portraitModel.analyze(sent,"mock",async (_,opts)=>{
+    count++;
+    if (count === 2) return new Promise((resolve,reject)=>{
+      opts.signal.addEventListener("abort",()=>reject(opts.signal.reason),{once:true});
+    });
+    const body = count === 1 ? {scene:"karaoke",story,detail:"notes into karaoke lyrics"} :
+      {winner:"a",link:"habit",check:"You turn a meeting into a performance."};
+    return Response.json({choices:[{message:{content:JSON.stringify(body)}}]});
+  });
+  assert.equal(count,3);
+  assert.deepEqual(result,{scene:"karaoke",story});
 });

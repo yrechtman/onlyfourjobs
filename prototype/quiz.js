@@ -1150,15 +1150,24 @@
       }
       const storyRequest = stories && !checking && combined && !profile?.pending && !xPending
         ? portraitCopy.storyInput(report.id, report.evidence, [profile?.name, xHandle]) : null;
+      function applyStory(copy) {
+        const selected = report.evidence.candidates.find(c => c.key === copy.scene);
+        if (!selected) return false;
+        report.evidence.pick = selected;
+        report.evidence.story = copy.story;
+        return true;
+      }
       const story = stories?.read(storyRequest, (copy) => {
-        if (cards !== deck) return;
-        report.evidence.story = copy;
+        if (cards !== deck || !applyStory(copy)) return;
         delete deck[1];
         if (page === 1) go(0);
-        const paragraph = document.querySelector("dialog.breakdown[open] .read-story");
-        if (paragraph) paragraph.textContent = copy;
+        const dialog = document.querySelector("dialog.breakdown[open]");
+        const lead = dialog?.querySelector(".read-lead");
+        const paragraph = dialog?.querySelector(".read-story");
+        if (lead) lead.textContent = report.evidence.pick.headline;
+        if (paragraph) paragraph.textContent = copy.story;
       });
-      if (story) report.evidence.story = story;
+      if (story) applyStory(story);
       const used = (combined?.bySource?.github ? 1 : 0) | (combined?.bySource?.x ? 2 : 0);
       stats?.reveal(report.id, checking, used, receipts ? receiptsProfile.version : undefined, !!lines);
       // Counts-only X outages, quiet accounts and failed reads don't sign the deck.

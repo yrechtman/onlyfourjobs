@@ -187,6 +187,30 @@ const readBeats = {
     "You’ve automated the chance encounter.",
     "You know somebody at every dinner. You’d just like a push notification when they walk in.",
   ],
+  introductions: [
+    "Your pitch deck has a seating chart.",
+    "You know exactly which two people need to meet. Somehow you end up sitting between them.",
+  ],
+  rebuttal: [
+    "Your shortest rebuttal is a working prototype.",
+    "The other person is still typing. You’re already sending them a password reset.",
+  ],
+  insurance: [
+    "You’d rehearse a fire drill.",
+    "Plan B looks great. You just want to try it once with the lights off.",
+  ],
+  veto: [
+    "You can say no in six figures.",
+    "You’ll let a perfectly good deal walk away if it means keeping a promise you made for free.",
+  ],
+  handoff: [
+    "You’d delegate the final call and keep a finger on the buzzer.",
+    "You’re here to listen. You even wrote down what you’re hoping to hear.",
+  ],
+  disposable: [
+    "Even your throwaway demos have a maintenance plan.",
+    "You’re going to win this argument. You’re also going to be on call for it.",
+  ],
   argument: [
     "You’ll automate five minutes of work and prototype your side of an argument.",
     "Some people rehearse arguments in the shower. Yours have release notes.",
@@ -389,6 +413,21 @@ function playerEvidence(game, answers, report, github, x) {
   if (publicFacts.length && report.id === "hot" && open.choice === "hot" &&
       crisis.choice === "hot" && automate.guilty)
     add("serendipity", "hot", crisis, automate, 2);
+  // Extra angles for the profile read. Never infer an answer from a timeout.
+  if (publicFacts.length) {
+    if (link.guilty && speed.picks[1] === "Dinner")
+      add("introductions", "hot", link, speed);
+    if (demo.guilty && speed.picks[4] === "Build it")
+      add("rebuttal", "slop", demo, speed);
+    if (automate.guilty && speed.picks[5] === "Runbook")
+      add("insurance", "sre", automate, speed);
+    if (deal.choice === "adult" && speed.picks[3] === "No, but")
+      add("veto", "adult", deal, speed);
+    if (review.choice === "adult" && speed.picks[5] === "Gut call")
+      add("handoff", "adult", review, speed);
+    if (demo.guilty && review.choice === "sre")
+      add("disposable", "sre", demo, review);
+  }
   if (demo.guilty && automate.guilty)
     add("argument", "sre", automate, demo, 1);
   if (demo.guilty && killed.guilty)

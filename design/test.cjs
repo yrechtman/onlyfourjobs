@@ -3193,3 +3193,37 @@ test("A relationship builder who automates gets a winning-job scene with a profi
   answers[5] = false;
   assert.notEqual(playerEvidence(game, answers, report, gh).pick.key, "serendipity");
 });
+
+test("Story choices come from real answer pairs across all jobs, with no effect on scores", () => {
+  const portrait = require("../prototype/portrait.js");
+  const { readBeats } = require("../prototype/evidence.js");
+  const gh = {state:"read", subject:"sre", sampled:8, evidence:"You built a dashboard for restaurant owners."};
+  const seen = new Set();
+  for (const id of game.ids) {
+    const prefix = consistent(id).slice(0,9);
+    prefix[1] = prefix[5] = prefix[8] = true;
+    const laptop = consistent(id,prefix)[9];
+    for (const review of game.ids) {
+      const answers = consistent(id,[...prefix,laptop,review]);
+      const report = game.result(answers);
+      const plain = playerEvidence(game,answers,report);
+      const withProfile = playerEvidence(game,answers,report,gh);
+      assert.equal(portrait.storyInput(report.id, plain, []), null);
+      for (const job of [id,"smooth"]) {
+        const sent = portrait.storyInput(job,withProfile,[]);
+        assert.equal(sent.job,job);
+        assert.ok(sent.alternatives.length <= 4);
+        assert.equal(sent.scene,withProfile.pick.key);
+        for (const key of [sent.scene,...sent.alternatives]) {
+          const item = withProfile.candidates.find(c=>c.key===key);
+          assert.equal(item.headline,readBeats[key][0]);
+          assert.equal(new Set(item.refs).size,2);
+        }
+      }
+      for (const c of withProfile.candidates) seen.add(c.key);
+      assert.deepEqual(report,game.result(answers));
+    }
+  }
+  for (const key of ["introductions","rebuttal","insurance","veto","handoff","disposable"])
+    assert.ok(seen.has(key),key);
+});
