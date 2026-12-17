@@ -487,18 +487,20 @@
     };
     next();
   }
-  // One print sheet for the seven scenes. Start loading it on the final dilemma.
+  // One print sheet for the seven scenes and the closing toast. Start loading it on the final dilemma.
   const partyArt = "../design/art/launch-party.webp";
   const panels = { "": 0, a: 1, b: 2, aa: 3, ab: 4, ba: 5, bb: 6 };
-  function partyRound(scene, q, path) {
-    const event = q.scenes[path];
-    add(scene.querySelector(".label"), "span", "party-step", (path.length + 1) + " / 3");
-    const room = add(scene, "div", "party-room");
-    const panel = panels[path];
+  function partyPanel(parent, panel, cls) {
+    const room = add(parent, "div", "party-panel " + cls);
     room.setAttribute("aria-hidden", "true");
     room.style.backgroundImage = "url(" + partyArt + ")";
     const col = panel % 2, row = Math.floor(panel / 2);
     room.style.backgroundPosition = col * 100 + "% " + row * 100 / 3 + "%";
+  }
+  function partyRound(scene, q, path) {
+    const event = q.scenes[path];
+    add(scene.querySelector(".label"), "span", "party-step", (path.length + 1) + " / 3");
+    partyPanel(scene, panels[path], "party-room");
     add(scene, "h2", "party-problem", event.problem);
     const actions = add(scene, "div", "party-actions");
     event.moves.forEach(([text], k) => {
@@ -619,6 +621,7 @@
     const paper = add(scene, "div", "paper");
     add(paper, "div", "masthead", "The Launch Wire");
     add(paper, "h2", "", line);
+    partyPanel(paper, 7, "toast");
     add(paper, "p", "", sub);
     if (work?.read?.headline) add(paper, "p", "brief", work.read.headline);
     const wrap = add(scene, "div", "bottom");

@@ -616,6 +616,9 @@ test("Every party choice changes the next problem, and Back rewinds just one mov
     click("ab".indexOf(path[2]));
     click(0);
     assert.ok($(".paper").textContent.includes(ending.sub));
+    const toast = $(".paper .toast");
+    assert.equal(toast.style.backgroundPosition, "100% 100%");
+    assert.ok(!panels.has(toast.style.backgroundPosition));
     outcomes.add(ending.sub);
     click(0);
     $("#why").click();

@@ -1267,7 +1267,7 @@ div.chat {
 .party-step {
   margin-left: auto;
 }
-.party-room {
+.party-panel {
   border: 3px solid var(--ink);
   background-color: var(--blue);
   /* Keep fractional pixels from neighboring panels behind the border. */
@@ -1342,6 +1342,10 @@ div.chat {
   font: 400 clamp(34px, 3.2vw, 48px) / 1.04 var(--display);
   text-transform: uppercase;
 }
+.paper .toast {
+  margin-top: 14px;
+  border-width: 2px;
+}
 .paper p {
   margin-top: 14px;
   font-size: 17px;
@@ -1349,6 +1353,23 @@ div.chat {
 }
 #scene.headline .bottom {
   margin-top: 24px;
+}
+/* On shorter screens the party photo runs beside the story. */
+@media (max-height: 780px) {
+  .paper { display: flow-root; padding: 14px; }
+  .paper .toast {
+    float: right;
+    width: 46%;
+    margin-left: 12px;
+  }
+  .paper p { font-size: 15px; }
+  .paper .masthead { margin-bottom: 10px; }
+  .paper h2 { font-size: clamp(26px, 4vw, 36px); }
+}
+@media (max-height: 620px) {
+  #scene.headline .paper h2 { font-size: 24px; }
+  #scene.headline .paper p { font-size: 14px; margin-top: 8px; }
+  .paper .toast { margin-top: 8px; }
 }
 /* Two laptops now, so give each screen more room. */
 .screen .preview {
