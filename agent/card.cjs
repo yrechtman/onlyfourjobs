@@ -31,13 +31,18 @@ function imageFor(report, format) {
   return image;
 }
 
-// Keep old URLs working while refreshing the agent credit across the deck.
+// New cover and preview URLs bypass cached art. Original URLs still resolve.
 function imagePath(format) {
-  return format + ".png?art=3";
+  const version = format === "card" || format === "og" ? 4 : 3;
+  return format + ".png?art=" + version;
 }
 
 const sizes = Object.fromEntries(Object.keys(agentPages).map((format) => [format, [1080, 1350]]));
 sizes.og = [1200, 630];
+
+function caption(report) {
+  return artwork.covers[report.title].caption;
+}
 
 // The share page and MCP can describe the whole deck without drawing six PNGs.
 function deck(r) {
@@ -47,14 +52,12 @@ function deck(r) {
   const target = wanted ? roles[wanted].title : "Anyone decisive";
   const points = ["slop", "sre", "adult", "hot"]
     .map((id) => roles[id].title + " " + r.points[id] + " points").join(", ");
-  const cover = r.tell
-    ? "What gave me away. " + r.tell
-    : artwork.covers[title].caption;
+  const cover = r.tell ? "“" + r.tell + "”" : caption(r);
   const alt = {
-    card: title + ". " + agentSubtitle(r) + ". " + cover,
+    card: title + ". " + cover + (r.tell ? "" : " " + agentSubtitle(r) + "."),
     read: title + ". " + (r.evidence?.pick.headline || r.core) + " " +
       (r.evidence?.lines || r.receipts).join(" ") + " " + r.pairing,
-    split: r.subtype + ". " + points + ". " + r.mix,
+    split: agentSubtitle(r) + ". " + points + ". " + r.mix,
     match: artwork.matches[r.comp.name].alt,
     blind: title + ". " + r.blind + (r.experiment ? " " + r.experiment : ""),
     cofounder: "Cofounder wanted. " + target + ". Me: " + title + ". " + offer + " You: " + ask + " DM me.",
@@ -68,7 +71,7 @@ function png(report, format = "card") {
   if (!Object.hasOwn(sizes, format)) throw new RangeError("Unknown card format");
   const canvas = createCanvas(...sizes[format]);
   const mark = agentMark(report.agent);
-  renderAgentCard(canvas, report, format, imageFor(report, format), mark && new Path2D(mark));
+  renderAgentCard(canvas, report, format, imageFor(report, format), mark && new Path2D(mark), caption(report));
   return canvas.encodeSync("png");
 }
-module.exports = { png, sizes, deck, imagePath };
+module.exports = { png, sizes, deck, imagePath, caption };

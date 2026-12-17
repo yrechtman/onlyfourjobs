@@ -20,7 +20,7 @@ const tools = [
     name: "submit_answers",
     title: "Score the quiz and make six cards",
     description:
-      "Send answers and a funny, true observation in tell when you have one. Returns the score, cover image, six PNG links and the full deck. " + agent.shareNotice,
+      "Send answers and a short roast in tell based on something you actually saw your human do. Omit tell if unsure. Returns the score, cover image, six PNG links and the full deck. " + agent.shareNotice,
     inputSchema: agent.schema,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   },

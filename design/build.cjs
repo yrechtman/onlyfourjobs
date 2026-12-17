@@ -6,7 +6,7 @@ const dest = path.resolve(__dirname, "../dist");
 fs.mkdirSync(path.join(dest, "cards"), { recursive: true });
 const jobs = require("./archetypes.json");
 const descriptions = [
-  "Hot Person. " + jobs["hot-person"].copy,
+  "Hot Person. " + jobs["hot-person"].caption.join(" "),
   "I check the guest list before I check the date. You read a room before you enter it. Half the time, you put it together.",
   "Quiz — Hot Person. Twitter / X — Slop Cannon. GitHub — SRE. On X, you ship on Friday. On GitHub, you ask who’s on call.",
   "They liked you. Did they like the product? Let someone else run the second demo. See if the buyer comes back for a third.",
@@ -126,7 +126,7 @@ fs.writeFileSync(
 );
 const verdicts = {
   ...jobs,
-  smooth: { title: "Smooth", copy: "You answered like you’re all four." },
+  smooth: { title: "Smooth", caption: ["You answered like you’re all four."] },
 };
 const posters = Object.fromEntries(
   Object.entries(verdicts).map(([id, job]) => {
@@ -136,7 +136,7 @@ const posters = Object.fromEntries(
       {
         url: "data:image/png;base64," + card.toString("base64"),
         filename: "onlyfourjobs-" + id + ".png",
-        caption: job.copy,
+        caption: job.caption.join(" "),
       },
     ];
   }),

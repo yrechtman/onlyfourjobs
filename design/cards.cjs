@@ -232,7 +232,7 @@ function ledger(i) {
     );
     s += g("translate(540 574) scale(1.12)", telephone());
     s += center("Hot Person", "italic", 1058, 264, ink, -6, 950);
-    s += center(jobs["hot-person"].copy, "serif", 1173, 63, ink, -0.7);
+    s += center(jobs["hot-person"].caption.join(" "), "serif", 1173, 63, ink, -0.7);
   } else if (i === 1) {
     s += center("YOU AGREED", "mono", 285, 28, fg, 4);
     s += lines(
@@ -420,7 +420,7 @@ function signal(i) {
     s +=
       tag("01    PRIMARY TYPE", 933) +
       t("Hot Person", "medium", 50, 1103, 194, ice, "left", -13, 972, true) +
-      t(jobs["hot-person"].copy, "sans", 57, 1195, 48, ice, "left", -1.9, 964);
+      t(jobs["hot-person"].caption.join(" "), "sans", 57, 1195, 48, ice, "left", -1.9, 964);
   } else if (i === 1) {
     s += tag("02    YOU AGREED", 239);
     s += lines(
@@ -569,7 +569,7 @@ function press(i, variant = "hot-person", art = null, total = 4) {
         title: "Smooth",
         color: "#deddd5",
         ink: "#171715",
-        copy: "You answered like you’re all four.",
+        caption: ["You answered like you’re all four."],
       }
     : jobs[night ? "hot-person" : variant];
   const bg = night ? black : [job.color, blush, jet, hot][i],
@@ -588,17 +588,15 @@ function press(i, variant = "hot-person", art = null, total = 4) {
         : portrait(
             night ? "hot-person-signal.png" : (art ?? job.art) + ".png",
           ));
-    s += t(
-      job.copy,
-      "heavy",
-      47,
-      1170,
-      smooth ? 68 : 102,
-      night ? ice : fg,
-      "left",
-      smooth ? -3 : -5,
-      986,
-    );
+    // Keep each punchline together and size both lines to the wider one.
+    const caption = job.caption;
+    const width = Math.max(...caption.map((line) =>
+      fonts.heavy.getAdvanceWidth(line, 100, { kerning: true, letterSpacing: -0.05 })));
+    const size = smooth ? 68 : Math.min(caption.length === 1 ? 102 : 94, 98600 / width);
+    const leading = size * 1.04;
+    const baseline = 1136 + size * 0.32 - (caption.length - 1) * leading / 2;
+    s += lines(caption, "heavy", 47, smooth ? 1170 : baseline, size, leading,
+      night ? ice : fg, "left", smooth ? -3 : -size * 0.05, 986);
   } else if (i === 1) {
     s +=
       strip("I CHECK THE", 368, 266) +

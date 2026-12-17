@@ -262,7 +262,7 @@ test("Share page, card and link preview rebuild from the code alone", async () =
   assert.match(setup.body, /claude mcp add --transport http onlyfourjobs https:\/\/onlyfourjobs.com\/mcp/);
   const share = await get("/api/agent?c=" + code);
   assert.equal(share.status, 200);
-  assert.ok(share.body.includes('og:image" content="https://onlyfourjobs.com/a/' + code + '/og.png?art=3"'));
+  assert.ok(share.body.includes('og:image" content="https://onlyfourjobs.com/a/' + code + '/og.png?art=4"'));
   assert.match(share.body, /My agent says I&#39;m a Slop Cannon/);
   assert.match(share.headers["cache-control"], /s-maxage=3600/);
   assert.deepEqual(pngSize((await get("/api/agent?c=" + code + "&f=card")).body), [1080, 1350]);
@@ -301,8 +301,8 @@ test("MCP reports malformed JSON-RPC envelopes and still processes valid batch e
   assert.equal((await post({ jsonrpc: "2.0", id: 0, result: {} })).status, 202);
 });
 
-test("A real tell replaces the picks on the MCP card, public page and social image without changing scores", async () => {
-  const tell = "You’d already shipped the fix by the time you asked if it was possible.";
+test("The agent roast leads the MCP cover, public page and social image without changing scores", async () => {
+  const tell = "They gave me full autonomy. Then they watched me type.";
   const input = { ...sample, tell };
   const original = agent.report(sample);
   const r = agent.report(input);
@@ -330,8 +330,8 @@ test("A real tell replaces the picks on the MCP card, public page and social ima
   const share = await get(r.code);
   assert.equal(share.status, 200);
   assert.equal(share.headers["x-robots-tag"], "noindex");
-  assert.ok(share.body.includes('og:description" content="Claude Code took Only Four Jobs for me. ' + tell));
-  assert.ok(share.body.includes("What gave me away. " + tell));
+  assert.ok(share.body.includes('og:description" content="Claude Code on me — “' + tell + '”"'));
+  assert.ok(share.body.includes("Answered by Claude Code. Slop Cannon. “" + tell + "”"));
   assert.ok(!share.body.includes(r.receipts[0]));
   const card = await get(r.code, "card");
   assert.equal(card.body.toString("base64"), result.content[1].data);
@@ -348,6 +348,7 @@ test("Personal cards validate tell on submission and when rebuilding from an unt
   const prefix = "8" + code.slice(1) + "-";
   for (const tell of [
     null, 123, "", "You typed a\nsecond line.", "You shared a@b.com", "You visited example.com",
+    "They shared a@b.com", "We visited example.com", "They", "We", "They posted 🚀",
     "You said <b>ship it</b>", "You typed 555-1234", "You said \u202ehi", "You posted 🚀",
     "You " + "tried ".repeat(15) + "again.", "You " + "x".repeat(21), "You " + "longword ".repeat(12) + "again.",
   ]) {
@@ -479,7 +480,17 @@ test("Paste keeps a safe personal line and matches MCP scoring, including old ca
     assert.equal(dropped.status, 302, bad);
     assert.equal(dropped.headers.location, "/a/" + agent.encode(sample), bad);
   }
-  // A lowercase opening "you" is the one slip that gets fixed.
+  for (const line of [
+    "They made me write a rollback plan for a font change.",
+    "We spent forty minutes making a DM look spontaneous.",
+    "They’d already shipped the fix before asking me to review it.",
+  ]) {
+    params.set("tell", line[0].toLowerCase() + line.slice(1));
+    const code = agent.encode({ ...sample, tell: line });
+    assert.equal((await get(params)).headers.location, "/a/" + code);
+    assert.equal(agent.fromCode(code).tell, line);
+  }
+  // Older prompts and saved links use second person.
   params.set("tell", "you shipped the fix before asking if it could be done.");
   assert.equal(
     (await get(params)).headers.location,
@@ -511,6 +522,12 @@ test("Paste completes in chat and MCP uses only its two quiz tools", async () =>
   assert.match(prompt.split("\n")[0], /Use no tools.*Do not open a browser/);
   assert.match(prompt, /specific example or a recurring habit/);
   assert.match(prompt, /Pick a or b three times/);
+  for (const source of [prompt, agent.questionnaire(), agent.schema.properties.tell.description]) {
+    assert.match(source, /Roast your human/);
+    assert.match(source, /Start with "They" or "We"/);
+    assert.match(source, /Never invent a story/);
+    assert.match(source, /omit tell/);
+  }
   assert.match(prompt, /Do not open, fetch, test or preview the URL/);
   assert.doesNotMatch(prompt, /git history|submit_answers|take_quiz/);
   const setup = await call(page, { method: "GET", url: "/agent" });
@@ -545,7 +562,7 @@ test("All six agent images are addressable from chat and the share page", async 
   for (const item of cards) {
     const url = new URL(item.url);
     assert.equal(url.origin + url.pathname, share + "/" + item.format + ".png");
-    assert.equal(url.search, "?art=3");
+    assert.equal(url.search, item.format === "card" ? "?art=4" : "?art=3");
     assert.ok(html.includes('src="' + url.pathname + url.search + '"'));
     assert.ok(item.alt.includes("Answered by Claude Code."));
     assert.ok(done.content[0].text.includes(item.url));
@@ -615,7 +632,21 @@ test("Every playable match has the web quiz's portrait and supporting cast", () 
   }
 });
 
-test("Agent cards preserve the web portraits and match tiles beneath the agent credit", () => {
+test("Job captions carry over to the unquoted cover when an agent has no roast", () => {
+  const { covers } = require("../dist/agent-art.json");
+  const { deck } = require("./card.cjs");
+  for (const [title, line] of Object.entries({
+    SRE: "you eliminated every single point of failure except yourself.",
+    "Hot Person": "you call it a dinner. finance calls it a campaign.",
+    "Slop Cannon": "the demo is production.",
+    Adult: "you’ve been 38 since you were 12.",
+  })) assert.equal(covers[title].caption, line);
+  const report = agent.report(sample);
+  assert.ok(deck(report)[0].alt.includes(covers[report.title].caption));
+  assert.doesNotMatch(deck(report)[0].alt, /[“”]/);
+});
+
+test("Agent roasts get a tighter portrait crop while plain covers and match tiles keep their artwork", () => {
   const { readFileSync } = require("node:fs");
   const { createCanvas, Image } = require("@napi-rs/canvas");
   const card = require("./card.cjs");
@@ -629,16 +660,18 @@ test("Agent cards preserve the web portraits and match tiles beneath the agent c
   }
   const rnd = rng(11), seen = new Set();
   for (let i = 0; i < 2000 && seen.size < Object.keys(game.roles).length; i++) {
-    const report = agent.report({ ...randomInput(rnd), tell: "You built a prototype to settle a lunch bet." });
+    const report = agent.report({ ...randomInput(rnd), tell: "They built a prototype to settle a lunch bet." });
     if (seen.has(report.id)) continue;
     seen.add(report.id);
     const cover = covers[report.title], match = matches[report.comp.name];
-    for (const [format, source, y, height] of [
-      ["card", cover, 447, 566],
-      ["match", match, 114, 1236],
+    const plain = { ...report, tell: undefined };
+    for (const [input, format, source, from, to, height] of [
+      [plain, "card", cover, 447, 447, 812],
+      [report, "card", cover, 520, 447, 420],
+      [report, "match", match, 114, 114, 1236],
     ]) {
-      const expected = pixels(readFileSync("dist/web/" + source.url), y, height);
-      const actual = pixels(card.png(report, format), y, height);
+      const expected = pixels(readFileSync("dist/web/" + source.url), from, height);
+      const actual = pixels(card.png(input, format), to, height);
       assert.ok(actual.equals(expected), source.url);
     }
   }
@@ -669,7 +702,7 @@ test("Agent marks follow the answering product on the share page and every expor
     image.src = png(report, format);
     const ctx = createCanvas(image.width, image.height).getContext("2d");
     ctx.drawImage(image, 0, 0);
-    const [x, y, width] = format === "og" ? [736, 546, 40] : [508, 44, 524];
+    const [x, y, width] = format === "og" ? [620, 546, 40] : [508, 44, 524];
     const data = ctx.getImageData(x, y, width, 9).data;
     assert.ok(data.some((v, i) => v !== data[i % 4]), format);
   }

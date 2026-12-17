@@ -246,7 +246,7 @@
     const title = add(dialog, "h2", "big", "Copying prompt…");
     title.id = "handoff-title";
     title.setAttribute("aria-live", "polite");
-    add(dialog, "p", "", "Paste it into ChatGPT, Claude or your agent. It’ll take the whole quiz as you and give you a link to your results.");
+    add(dialog, "p", "", "Paste it into ChatGPT, Claude or your agent. It’ll take the quiz as you and send back a link. It might roast you on the cover.");
     const play = button(dialog, "action dark", "Keep playing", () => dialog.close());
     dialog.onclose = () => {
       dialog.remove();

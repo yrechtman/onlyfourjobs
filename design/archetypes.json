@@ -4,27 +4,27 @@
     "color": "#ff3535",
     "ink": "#130e0e",
     "art": "hot-person-poster",
-    "copy": "you got the meeting"
+    "caption": ["you call it a dinner.", "finance calls it a campaign."]
   },
   "slop-cannon": {
     "title": "Slop Cannon",
     "color": "#b3fa18",
     "ink": "#13150a",
     "art": "slop-cannon-fringe",
-    "copy": "you shipped it"
+    "caption": ["the demo is production."]
   },
   "sre": {
     "title": "SRE",
     "color": "#1145f4",
     "ink": "#f3f9ff",
     "art": "sre-ink",
-    "copy": "you made it work"
+    "caption": ["you eliminated every single", "point of failure except yourself."]
   },
   "adult": {
     "title": "Adult",
     "color": "#ffbb18",
     "ink": "#1b1510",
     "art": "adult-clean",
-    "copy": "you saw it coming"
+    "caption": ["you’ve been 38", "since you were 12."]
   }
 }

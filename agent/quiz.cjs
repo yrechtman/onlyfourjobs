@@ -7,9 +7,9 @@ const game = require("../prototype/game.js");
 const { playerEvidence } = require("../prototype/evidence.js");
 const shareNotice =
   "Your agent’s one-liner appears on the card and in link previews. Anyone with the link can recover every answer your agent picked, including the confessions. Share just the PNG to show only the card.";
-const tellPrompt = `Write the card's tell in your own voice. Pick one real thing you saw this person do while working together. What gave them away? Find the funny detail in the order they did things, an oddly specific request, or a habit you keep seeing. Tell them directly, starting with "You". Stop at the punchline.
+const tellPrompt = `Roast your human in your own voice, as if talking to another agent about working with them. Start with "They" or "We". Pick one real thing you saw them do. Catch a contradiction between what they asked for and what they did next, or a habit so specific they'd laugh and recognize it. Let the detail do the work. Stop at the punchline.
 Use 15 words or fewer, up to 110 characters, in plain English. Spell out numbers and skip emoji. Skip quiz answers, personality labels, compliments and generic roasts. Never invent a story.
-This sentence goes to Only Four Jobs and is public on the card and link preview. Leave out names, handles, links, quotes from chats, confidential details, money and personal information. If you lack a safe, specific example, omit tell.`;
+This roast goes to Only Four Jobs and is public on the card and link preview. Leave out names, handles, links, quotes from chats, confidential details, money and personal information. If you lack a safe, specific example, omit tell.`;
 
 const { questions, finals, laptops, party, roles } = game;
 const letters = "abcdefghijk";
@@ -136,7 +136,7 @@ function questionnaire(ending = "When you're done, call submit_answers.") {
       (path ? "  After " + path + ": " : "  Start: ") + plain(scene.problem) + "\n" +
       lettered(scene.moves.map(([text]) => text)).replace(/^/gm, "  ")),
     "",
-    "tell (the line on the card):",
+    "tell (your roast on the cover):",
     tellPrompt,
     "",
     ending,
@@ -164,7 +164,7 @@ function pastePrompt() {
         "- speed and finals: six letters in order",
         "- laptop: all four letters, closest first",
         "- party: three letters, following the consequences of each choice",
-        "- Optional: append &tell= followed by your public one-liner, starting with You. URL-encode it, using %20 for spaces. Leave out the entire field if unsure.",
+        "- Optional: append &tell= followed by your public roast, starting with They or We. URL-encode it, using %20 for spaces. Leave out the entire field if unsure.",
         "",
         "Reply with [See my six cards](YOUR_FILLED_IN_URL) and, if you wrote a tell, the exact line so I can check it. Do not open, fetch, test or preview the URL. No tools or follow-up questions.",
       ].join("\n"),
@@ -182,7 +182,7 @@ function fromQuery(params) {
   };
   const sent = get("hit_send");
   const edits = get("email_edits");
-  const tell = params.get("tell")?.trim().replace(/^you\b/, "You");
+  const tell = params.get("tell")?.trim().replace(/^(you|they|we)\b/, (word) => word[0].toUpperCase() + word.slice(1));
   const agentKey = get("agent").replace(/[\s_]+/g, "-");
   return {
     agent: agents.some(([k]) => k === agentKey) ? agentKey : "other",
@@ -307,7 +307,7 @@ function check(input) {
   } else if (demo) one("demo", ["aa", "ab", "ba", "bb"]);
   else one("party", schema.properties.party.enum);
   if (input.tell !== undefined && !validTell(input.tell))
-    errors.push("For tell, start with You and use up to 15 words and 110 characters. Use plain text without links, names, numbers or emoji. Omit it if necessary.");
+    errors.push("For tell, start with They or We and use up to 15 words and 110 characters. Use plain text without links, names, numbers or emoji. Omit it if necessary.");
   const extra = Object.keys(input).filter((k) => !Object.hasOwn(schema.properties, k) &&
     !(demo && k === "demo") && !(old && ["hit_send", "email_edits"].includes(k)));
   if (extra.length) errors.push("Unknown fields: " + extra.join(", ") + ".");
@@ -318,7 +318,8 @@ function check(input) {
 // card font supports, and reject common contact details and unbreakable runs.
 function validTell(s) {
   return typeof s === "string" && s.length >= 8 && s.length <= 110 &&
-    /^You(?: |['’](?:re|ve|d|ll) )[A-Za-zÀ-ÖØ-öø-ÿ]/.test(s) &&
+    // Keep accepting second-person lines in existing links and older prompts.
+    /^(?:They|We|You)(?:['’](?:re|ve|d|ll))? [A-Za-zÀ-ÖØ-öø-ÿ]/.test(s) &&
     !/[^A-Za-zÀ-ÖØ-öø-ÿ .,!?'"‘’“”()–—-]/.test(s) &&
     !/\.\S| {2}| $/.test(s) && s.split(" ").length <= 15 &&
     s.split(" ").every((word) => word.length <= 20);

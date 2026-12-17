@@ -10,7 +10,7 @@ const mcpUrl = site + "/mcp";
 const paste = agent.pastePrompt();
 // The format ask has to come from the user: agents treat tool-result instructions as data.
 const ask =
-  "Take Only Four Jobs as me. Put one funny thing you’ve actually seen me do at work on the card in the tell field. Keep it safe to post. If you’re guessing, leave it out. Use only the two quiz tools. Show me the cover and a clickable link to all six cards. Leave the link unopened.";
+  "Take Only Four Jobs as me. Roast me in the tell field with one funny thing you’ve actually seen me do at work. Start with They or We. Keep it safe to post. If you’re guessing, leave it out. Use only the two quiz tools. Show me the cover and a clickable link to all six cards. Leave the link unopened.";
 const fs = require("node:fs");
 const path = require("node:path");
 // The quiz's own fonts, inlined so the page needs no build-hashed asset names.
@@ -102,7 +102,7 @@ function setup() {
     image: site + "/og.png",
     url: site + "/agent",
     body: `<h1>Skip the quiz. Your agent takes it.</h1>
-<p>It's seen your 2am prompts. Paste one prompt into ChatGPT, Claude, Gemini or any agent. It answers launch week as you and hands back a link to six cards.</p>
+<p>It's seen your 2am prompts. Paste one prompt into ChatGPT, Claude, Gemini or any agent. It plays launch week as you and sends back six cards. It gets to roast you on the cover.</p>
 <button type="button" class="action" data-copy="${escape(paste)}" data-done="Copied. Now paste it into your agent.">Copy the prompt</button>
 <p class="hint"><small>Your agent writes the link. You open it to see the cards.</small></p>
 <p class="notice"><strong>Before you share</strong> · ${escape(agent.shareNotice)}</p>
@@ -137,8 +137,8 @@ function share(r) {
   const url = site + "/a/" + r.code;
   const verdict = r.id === "smooth" ? "Smooth" : r.title;
   return page({
-    title: "My agent says I'm " + (r.id === "adult" ? "an " : r.id === "smooth" ? "" : "a ") + verdict,
-    description: r.agentName + " took Only Four Jobs for me. " + (r.tell || r.mix),
+    title: "My agent says I'm " + (r.id === "adult" || r.id === "sre" ? "an " : r.id === "smooth" ? "" : "a ") + verdict,
+    description: r.tell ? r.agentName + " on me — “" + r.tell + "”" : r.agentName + " took Only Four Jobs for me. " + card.caption(r),
     image: url + "/" + card.imagePath("og"),
     url,
     brand: false,

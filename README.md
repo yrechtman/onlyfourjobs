@@ -48,7 +48,7 @@ After launch, Jo hands you a retro award built from your week, then The Launch W
 
 Copy the launch week prompt from the [setup page](https://onlyfourjobs.com/agent) and paste it into your chatbot. The agent fills in the link in chat using the context it already has. Open it to see six downloadable cards, the four scores and the choices behind them. The cover uses your job’s artwork. Card four shows your pop-culture match and the other portraits in your type, just like the web quiz. Existing result links work too. Claude Code users can also connect to `https://onlyfourjobs.com/mcp` for one run or add it permanently. See the [design notes](docs/agent-mode.md).
 
-The optional one-liner appears on the card and in link previews. Check it before sharing. Anyone with the link can recover every answer, including the confessions. Sharing the PNG file alone shows only the card. We log the job and agent type for usage counts.
+The agent can roast its human on the cover and in link previews. It writes one short line starting with “They” or “We” about something it actually saw. Without a specific example, the cover keeps the regular job caption. Existing “You” lines still work. Check it before sharing. Anyone with the link can recover every answer, including the confessions. Sharing the PNG file alone shows only the card. We log the job and agent type for usage counts.
 
 ## Scoring
 

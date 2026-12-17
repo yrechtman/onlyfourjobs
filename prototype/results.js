@@ -800,12 +800,12 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
 }
 // Agents don't play timed rounds or inherit social profiles from a browser.
 const agentPages = { card: 0, read: 1, split: 2, match: 3, blind: 4, cofounder: cofounderPage };
-function stampAgentCredit(c, report, mark, color, wide = false) {
+function stampAgentCredit(c, report, mark, color, { wide = false, byline = false } = {}) {
   const name = report.agent === "other" ? "MY AGENT" : report.agentName.toUpperCase();
-  const label = "ANSWERED BY " + name;
-  const size = wide ? 28 : 32;
+  const label = byline ? name : "ANSWERED BY " + name;
+  const size = byline ? (wide ? 34 : 40) : (wide ? 28 : 32);
   const baseline = wide ? 578 : 80;
-  const icon = wide ? 40 : 46;
+  const icon = byline ? (wide ? 46 : 54) : (wide ? 40 : 46);
   const inset = mark ? icon + 12 : 0;
   const max = (wide ? 428 : 524) - inset;
   c.save();
@@ -813,7 +813,7 @@ function stampAgentCredit(c, report, mark, color, wide = false) {
   c.font = "800 " + size + "px Inter";
   c.letterSpacing = -size * 0.045 + "px";
   c.textAlign = "left";
-  const x = wide ? 736 + inset : 1032 - Math.min(max, c.measureText(label).width);
+  const x = wide ? 620 + inset : 1032 - Math.min(max, c.measureText(label).width);
   c.fillText(label, x, baseline, max);
   if (mark) {
     c.translate(x - inset, baseline - size * 0.36 - icon / 2);
@@ -838,14 +838,17 @@ function agentWords(line) {
     .replace(/\s*\p{Extended_Pictographic}\uFE0F?/gu, "");
 }
 // Only the agent cover and its wide social preview need separate layouts.
-function renderAgentCard(canvas, report, format = "card", art, mark) {
+function renderAgentCard(canvas, report, format = "card", art, mark, caption) {
   if (format !== "card" && format !== "og" && format !== "match")
     return renderCard(report, null, agentPages[format], null, canvas, { mark });
   const c = canvas.getContext("2d");
   const role = game.roles[report.id];
   const paper = "#f8f7ef",
     dark = "#131311";
-  const subtitle = agentSubtitle(report).toUpperCase();
+  const byline = Boolean(report.tell);
+  const intro = report.id === "smooth" ? "MY HUMAN IS"
+    : report.id === "sre" || report.id === "adult" ? "MY HUMAN IS AN" : "MY HUMAN IS A";
+  const quote = byline ? "“" + report.tell + "”" : caption;
   function text(value, x, y, size, font = "800 Inter", color = dark, max, align = "left") {
     c.fillStyle = color;
     c.font = font.replace(/(\d+) /, "$1 " + size + "px ");
@@ -872,7 +875,7 @@ function renderAgentCard(canvas, report, format = "card", art, mark) {
         if (current && c.measureText(next).width > w) lines.push(word);
         else lines[lines.length - 1] = next;
       }
-      step = size * 1.12;
+      step = size * 1.04;
       if (
         step * lines.length <= height &&
         lines.every((l) => c.measureText(l).width <= w)
@@ -884,36 +887,46 @@ function renderAgentCard(canvas, report, format = "card", art, mark) {
     lines.forEach((s, i) => text(s, x, top + step * i, size, family, color, w));
   }
   if (format === "og") {
-    // Crop off the poster's masthead and footer. The type and portrait stay
-    // together even in clients that show only this wide preview.
+    // Give the quote half the preview. Keep the verdict and faces together.
     rect(0, 0, 1200, 630, paper);
-    rect(0, 0, 700, 630, role.color);
+    rect(0, 0, 580, 630, role.color);
     c.imageSmoothingQuality = "high";
-    c.drawImage(art, 0, 114, 1080, 899, 0, 24, 700, 583);
-    text("ONLY FOUR JOBS", 736, 76, 38);
-    rect(736, 100, 428, 5, dark);
-    block(report.tell ? "“" + report.tell + "”" : report.mix, 736, 124, 428, 372, 58);
-    rect(736, 522, 428, 4, dark);
-    stampAgentCredit(c, report, mark, dark, true);
+    text(intro, 26, 64, 30, "800 Inter", role.ink);
+    rect(26, 85, 528, 4, role.ink);
+    c.drawImage(art, 0, 114, 1080, 333, 0, 89, 580, 179);
+    c.drawImage(art, 86, 447, 908, 566, 0, 268, 580, 362);
+    text("ONLY FOUR JOBS", 620, 76, 38);
+    rect(620, 100, 540, 5, dark);
+    block(quote, 620, 124, 540, 372, 72, dark);
+    rect(620, 522, 540, 4, dark);
+    stampAgentCredit(c, report, mark, dark, { wide: true, byline });
     return;
   }
 
-  // Preserve the quiz artwork pixel-for-pixel, including every peer tile.
-  // The quiz counter doesn't apply to a six-card agent deck.
-  c.drawImage(art, 0, 0);
   const match = format === "match";
   const bg = match ? paper : role.color;
   const fg = match ? dark : role.ink;
-  rect(492, 20, 588, 82, bg);
-  stampAgentCredit(c, report, mark, fg);
-  if (match) return;
-  if (report.tell) {
-    rect(0, 1013, 1080, 246, bg);
-    block("“" + report.tell + "”", 48, 1024, 984, 222, 72, fg);
+  if (byline && !match) {
+    // The agent speaks on the cover. Take a central strip of the original
+    // portrait at native resolution to give its punchline the extra room.
+    rect(0, 0, 1080, 1350, bg);
+    text(intro, 48, 80, 43, "800 Inter", fg);
+    stampAgentCredit(c, report, mark, fg, { byline });
+    c.drawImage(art, 0, 108, 1080, 339, 0, 108, 1080, 339);
+    c.drawImage(art, 0, 520, 1080, 420, 0, 447, 1080, 420);
+    block(quote, 48, 883, 984, 360, 104, fg);
+    rect(47, 1259, 986, 6, fg);
+  } else {
+    // No observation means the original, unquoted job caption stays intact.
+    c.drawImage(art, 0, 0);
+    rect(492, 20, 588, 82, bg);
+    stampAgentCredit(c, report, mark, fg);
+    if (match) return;
+    rect(0, 1265, 1080, 85, bg);
   }
-  rect(0, 1265, 1080, 85, bg);
   text("onlyfourjobs.com/agent", 48, 1320, 39, "800 Inter", fg, 448);
-  text(subtitle, 1032, 1320, 37, "800 Inter", fg, 510, "right");
+  const footer = byline ? "ONLY FOUR JOBS" : agentSubtitle(report).toUpperCase();
+  text(footer, 1032, 1320, 37, "800 Inter", fg, 510, "right");
 }
 if (typeof module !== "undefined") module.exports = {
   agentPages, cardNames, agentSubtitle, agentWords,
