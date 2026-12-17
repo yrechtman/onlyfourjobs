@@ -189,9 +189,11 @@
     const sending = btn?.classList.contains("reply");
     if (sending) btn.parentElement.classList.add("sent");
     const kind = game.current(answers)?.kind;
-    if (kind !== "speed" && kind !== "party")
+    // Reading the premise or adding profiles on arrival isn't a slow answer.
+    if (!opening && kind !== "speed" && kind !== "party")
       signals.ms[answers.length] = Date.now() - shownAt;
     const next = () => {
+      opening = false;
       answers.push(value);
       stats?.progress();
       outro = 0;
@@ -351,9 +353,10 @@
     add(copy, "div", "who", title || name);
     add(copy, lead ? "h2" : "p", "msg", text);
   }
-  // Monday, before the first message: what you actually do. Skippable.
+  // Give people the whole first day to play before asking them to type.
+  const workAfter = 3;
   function askWork(scene) {
-    const chat = header(scene, game.day(0) + " 8:58 AM");
+    const chat = header(scene, game.day(workAfter - 1) + " 4:25 PM");
     message(chat, ["Jo", "what do you actually do here? real answer, not the linkedin one"], true);
     const bottom = add(scene, "form", "bottom work-form");
     const label = add(bottom, "label", "sr", "What you do at work");
@@ -411,6 +414,7 @@
       // Reserve room for Max so the replies stay put when he nudges.
       const hint = scene.querySelector(".hint");
       if (i === 0) hint.textContent = "Pick a reply";
+      if (opening) return;
       later(() => {
         hint.classList.add("nudge");
         hint.replaceChildren();
@@ -422,7 +426,7 @@
         add(hint, "span", "nudge-text", "👀");
       }, 12500);
     };
-    if (reduced()) show();
+    if (opening || reduced()) show();
     else {
       add(chat, "div", "typing", "Max is typing…");
       later(show, 420);
@@ -630,79 +634,20 @@
       return true;
     };
   }
-  // Before Monday: what the quiz is, where it comes from, and optional profiles.
-  function premise(scene) {
-    add(scene, "h2", "big", "Which one are you?");
-    const list = add(scene, "ul", "jobs");
-    const lines = {
-      hot: "Got us the meeting.",
-      slop: "Already shipped it.",
-      sre: "Kept it running.",
-      adult: "Saw it coming.",
-    };
-    for (const key of ids) {
-      const row = add(list, "li", "job");
-      row.style.borderColor = roles[key].color;
-      add(row, "b", "", roles[key].title);
-      add(row, "span", "", lines[key]);
-    }
-    const form = add(scene, "form");
-    const go = add(form, "button", "action dark", "Take the quiz");
-    add(go, "span", "duration", "2 min");
-    go.type = "submit";
-    if (agentPrompt) agentButton(form, "action agent-link");
-    let field, xField, error;
-    function accounts() {
-      if (!profile) return {};
-      const x = xField?.value.trim();
-      const gh = field?.value.trim();
-      const handle = x && xCompare.username(x);
-      const login = gh && github.username(gh);
-      const invalid = x && !handle ? xField : gh && !login ? field : null;
-      return { handle, login, invalid };
-    }
-    if (profile) {
-      const box = add(form, "div", "intro-github");
-      const title = add(box, "p", "optional", "For best results");
-      const invite = add(box, "p", "profile-invite", "Optional. Yoni can see your handles and quiz answers.");
-      const fields = add(box, "div", "profile-fields");
-      function account(id, name, placeholder) {
-        const label = add(fields, "label", "profile-field");
-        add(label, "span", "profile-name", name);
-        const input = add(label, "input");
-        label.htmlFor = input.id = id;
-        input.placeholder = placeholder;
-        input.autocomplete = "off";
-        input.setAttribute("autocapitalize", "none");
-        input.spellcheck = false;
-        input.maxLength = 120;
-        return input;
-      }
-      if (xEnabled && (stats || !xCompare.full)) xField = account("intro-x", "X", "@handle");
-      field = account("intro-github", "GitHub", "username");
-      function unavailable() {
-        stats?.xClosed();
-        if (opening && stats) {
-          title.textContent = "Optional profiles";
-          invite.textContent = "Yoni can see your handles and quiz answers. X lookups are closed, so X won’t affect your result.";
-        } else if (opening && !xField.value && document.activeElement !== xField) {
-          xField.parentElement.remove();
-          xField = null;
-        } else if (!xPending && !xReceipt && document.body.classList.contains("result")) render();
-      }
-      if (xField && xCompare.full) unavailable();
-      else if (xField && /^https?:$/.test(window.location?.protocol))
-        xCompare.checkAvailability().then(available => { if (!available) unavailable(); });
-      error = add(box, "p", "gh-error");
-      error.setAttribute("role", "alert");
-      function edited() {
-        const { invalid } = accounts();
-        if (!invalid?.hasAttribute("aria-invalid")) error.textContent = "";
-        for (const input of [field, xField])
-          if (input && input !== invalid) input.removeAttribute("aria-invalid");
-      }
-      field.addEventListener("input", edited);
-      xField?.addEventListener("input", edited);
+  // The landing page is the actual first decision. Profiles are an independent
+  // opt-in: sending a reply never validates or submits an unfinished form.
+  function intro(scene, q) {
+    scene.classList.add("intro");
+    const title = add(scene, "div", "intro-title");
+    add(title, "h1", "", "Which one are you?");
+    add(title, "span", "duration", "2 min quiz");
+    const jobs = add(title, "ul", "job-names");
+    for (const id of ids) add(jobs, "li", "", roles[id].title).style.borderColor = roles[id].color;
+    thread(scene, q, 0);
+    if (agentPrompt) {
+      const extras = add(scene, "div", "intro-extras");
+      agentButton(extras, "agent-link");
+      if (profile) introProfiles(extras);
     }
     const tools = add(scene, "div", "intro-tools");
     credit(tools, "Original post by @yrechtman", "https://99d.substack.com/p/there-will-only-be-four-jobs")
@@ -732,9 +677,70 @@
       });
       copy.setAttribute("aria-live", "polite");
     }
+  }
+  function introProfiles(parent) {
+    function accounts() {
+      const x = xField?.value.trim();
+      const gh = field.value.trim();
+      const handle = x && xCompare.username(x);
+      const login = gh && github.username(gh);
+      const invalid = x && !handle ? xField : gh && !login ? field : null;
+      return { handle, login, invalid };
+    }
+    const box = add(parent, "details", "intro-github");
+    const toggle = add(box, "summary");
+    function updateLabel() {
+      toggle.textContent = profile.submittedLogin || submittedX ? "Edit profiles" :
+        xField ? "Add X or GitHub" : "Add GitHub";
+    }
+    const form = add(box, "form");
+    const invite = add(form, "p", "profile-invite", "Optional. Yoni can see your handles and quiz answers.");
+    const fields = add(form, "div", "profile-fields");
+    function account(id, name, placeholder) {
+      const label = add(fields, "label", "profile-field");
+      add(label, "span", "profile-name", name);
+      const input = add(label, "input");
+      label.htmlFor = input.id = id;
+      input.placeholder = placeholder;
+      input.autocomplete = "off";
+      input.setAttribute("autocapitalize", "none");
+      input.spellcheck = false;
+      input.maxLength = 120;
+      return input;
+    }
+    let xField = xEnabled && (stats || !xCompare.full) ? account("intro-x", "X", "@handle") : null;
+    const field = account("intro-github", "GitHub", "username");
+    updateLabel();
+    box.ontoggle = () => {
+      if (box.open) box.scrollIntoView({ block: "nearest" });
+    };
+    function unavailable() {
+      stats?.xClosed();
+      if (opening && stats) {
+        invite.textContent = "Yoni can see your handles and quiz answers. X lookups are closed, so X won’t affect your result.";
+      } else if (opening && !xField.value && document.activeElement !== xField) {
+        xField.parentElement.remove();
+        xField = null;
+        updateLabel();
+      } else if (!xPending && !xReceipt && document.body.classList.contains("result")) render();
+    }
+    if (xField && xCompare.full) unavailable();
+    else if (xField && /^https?:$/.test(window.location?.protocol))
+      xCompare.checkAvailability().then(available => { if (!available) unavailable(); });
+    const error = add(form, "p", "gh-error");
+    error.setAttribute("role", "alert");
+    function edited() {
+      const { invalid } = accounts();
+      if (!invalid?.hasAttribute("aria-invalid")) error.textContent = "";
+      for (const input of [field, xField])
+        if (input && input !== invalid) input.removeAttribute("aria-invalid");
+    }
+    field.addEventListener("input", edited);
+    xField?.addEventListener("input", edited);
+    add(form, "button", "action dark", xField ? "Save profiles" : "Save GitHub").type = "submit";
     form.onsubmit = (e) => {
       e.preventDefault();
-      if (!opening) return;
+      if (!opening || locked) return;
       const { login, handle, invalid } = accounts();
       if (invalid) {
         error.textContent = invalid === xField
@@ -744,12 +750,24 @@
         invalid.focus();
         return;
       }
-      opening = false;
       if (xEnabled && xCompare.full) stats?.xClosed();
-      if (login) profile.start(login, false);
-      if (handle && xCompare.full) trackX("full", handle);
-      else if (handle) startX(handle);
-      render();
+      if (login !== profile.submittedLogin) {
+        if (login) profile.start(login, false);
+        else {
+          profile.remove();
+          stats?.source("github", null);
+        }
+      }
+      if ((handle || "") !== submittedX) {
+        if (!handle || xCompare.full) {
+          if (xReceipt) xCompare.remove(xReceipt);
+          resetX();
+          trackX(handle ? "full" : null, handle);
+        } else startX(handle);
+      }
+      updateLabel();
+      box.open = false;
+      toggle.focus();
     };
   }
   function coverage(scene) {
@@ -774,8 +792,7 @@
     if (window.scrollY && !document.querySelector("dialog[open]")) window.scrollTo(0, 0);
     const i = answers.length;
     const q =
-      (opening && !i && { kind: "intro" }) ||
-      (asks && !work && !i && { kind: "work" }) ||
+      (asks && !work && i === workAfter && { kind: "work" }) ||
       game.current(answers) ||
       (outro === 0
         ? game.epilogue(answers, signals)
@@ -787,14 +804,18 @@
     info.replaceChildren();
     $("why")?.remove();
     $("track").replaceChildren();
-    const playing = i < total && !opening && q?.kind !== "work";
+    const playing = i < total && q?.kind !== "work";
     $("count").textContent = playing ? pad(i + 1) + " / " + pad(total) : "";
     for (let k = 0; playing && k < total; k++)
       add($("track"), "i", k < i ? "done" : k === i ? "now" : "");
     back.disabled = i === 0;
     const scene = add(body, "div", q?.kind || "");
     scene.id = "scene";
-    if (agentPrompt && !opening) agentButton(info, "prompt-link");
+    if (opening) {
+      intro(scene, q);
+      return;
+    }
+    if (agentPrompt) agentButton(info, "prompt-link");
     if (!q) {
       showResult(scene);
       return;
@@ -808,10 +829,6 @@
         trigger.id = "github-start";
       }
       thread(scene, q, i);
-      return;
-    }
-    if (q.kind === "intro") {
-      premise(scene);
       return;
     }
     if (q.kind === "work") {
@@ -1520,12 +1537,10 @@
       return;
     }
     // The work question is a form: keys belong to its field and buttons.
-    if (asks && !work && !opening && !answers.length) return;
-    if (opening && !answers.length) {
-      if (e.key === "Enter" && !target) {
-        e.preventDefault();
-        body.querySelector("#scene.intro form")?.onsubmit(e);
-      }
+    if ($("work-input")) return;
+    // The opener also has profile, agent and clipboard controls.
+    if (opening) {
+      if (/^[1-4]$/.test(e.key)) body.querySelectorAll(".reply")[+e.key - 1]?.click();
       return;
     }
     const q = game.current(answers);

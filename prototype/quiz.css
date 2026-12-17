@@ -209,7 +209,7 @@ header {
   min-width: 22%;
   gap: clamp(2px, .5vw, 4px);
 }
-.action.agent-link, .prompt-link {
+.prompt-link {
   background: var(--blue);
   color: #fff;
   border-color: var(--blue);
@@ -219,7 +219,7 @@ header {
   width: .56em;
   height: .71em;
   border: 1.5px solid;
-  box-shadow: -3px 3px var(--blue), -4.5px 4.5px 0 -.25px;
+  box-shadow: -3px 3px var(--copy-bg, var(--blue)), -4.5px 4.5px 0 -.25px;
   margin: -3px 0 0 4px;
 }
 .prompt-link {
@@ -1487,60 +1487,92 @@ div.chat {
   }
 }
 
-/* Two ways to play. */
+/* First visit: the real Monday chat, ready to answer on the first paint. */
 #content:has(.intro) {
   container-type: inline-size;
 }
 #scene.intro {
-  justify-content: center;
-  gap: clamp(16px, 3.2svh, 32px);
-  padding-block: 12px;
-  overflow-wrap: anywhere;
-}
-#scene.intro h2.big {
-  font-size: clamp(46px, 19cqi, 88px);
-  line-height: 1.02;
-}
-.jobs {
-  list-style: none;
-  padding: 0;
   margin: 0;
-  display: grid;
-  gap: clamp(8px, 1.6svh, 14px);
+  gap: 0;
+  padding-block: 0;
+  animation: none;
 }
-.job {
-  display: grid;
-  grid-template-columns: 38% 1fr;
+#scene.intro .choices .reply { animation: none; }
+.intro-title {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  min-height: 42px;
-  border-left: 9px solid;
-  padding-left: 4cqi;
-  font-size: clamp(15px, 4.7cqi, 20px);
-  letter-spacing: -.03em;
+  justify-content: space-between;
+  gap: 10px 6px;
+  margin-bottom: clamp(10px, 2.2svh, 22px);
 }
-.job b {
-  font: 400 clamp(18px, 6.4cqi, 28px)/1.12 var(--display);
+.intro-title h1 {
+  font: 400 min(9.5cqi, 52px)/1.14 var(--display);
   text-transform: uppercase;
+  letter-spacing: -.015em;
 }
-#scene.intro form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+.job-names {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  flex-basis: 100%;
+  font: 600 min(4.2cqi, 19px)/1.2 Inter, sans-serif;
+  letter-spacing: -.035em;
 }
-.intro .agent-link + .intro-github { margin-top: 12px; }
+.job-names li {
+  padding-left: .4em;
+  border-left: .32em solid;
+}
 .duration {
-  font-weight: 500;
-  font-size: 15px;
-  color: #d2d1cc;
-  border-left: 1px solid #777;
-  padding-left: 11px;
+  font: 500 clamp(10px, 3.35cqi, 14px)/1.2 var(--mono);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#scene.intro .bottom {
+  margin-block: auto;
+}
+.intro-extras {
+  display: grid;
+  align-items: start;
+  margin-top: clamp(16px, 3svh, 32px);
+  padding-top: 5px;
+  border-top: 1px solid var(--rule);
+  font: 700 clamp(13px, 4.1cqi, 16px)/1.25 Inter, sans-serif;
+  letter-spacing: -.035em;
+}
+.agent-link, .intro-github summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+/* Keep the two actions in place as the form opens below them. */
+.agent-link, .intro-github { grid-area: 1 / 1; }
+.agent-link {
+  --copy-bg: white;
+  color: var(--blue);
+  justify-self: start;
+  z-index: 1;
+}
+.intro-github summary { list-style: none; margin-left: auto; width: fit-content; }
+.intro-github summary::-webkit-details-marker { display: none; }
+.intro-github summary::before { content: "+"; font-size: 1.25em; }
+.intro-github[open] summary::before { content: "−"; }
+.intro-github summary:focus-visible { outline: 3px solid #f44930; }
+.intro-github .action { min-height: 44px; font-size: 16px; }
+.agent-link:hover, .intro-github summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .intro-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  font-size: 13px;
+  font: 500 13px/1.25 Inter, sans-serif;
   color: var(--gray);
 }
 .intro-tools a, .copy-link {
@@ -1556,13 +1588,6 @@ div.chat {
   text-align: center;
 }
 .copy-link { text-decoration: underline; }
-.optional {
-  color: var(--gray);
-  font: 500 12px/1.4 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: .04em;
-  margin-bottom: 5px;
-}
 .profile-fields {
   display: grid;
   grid-template-columns: 1fr 1.25fr;
@@ -1618,34 +1643,21 @@ div.chat {
   .intro-tools { font-size: 12px; }
 }
 @container (max-width: 17em) {
+  .intro-github { grid-area: auto; }
+  .intro-github summary { margin-left: 0; }
   .profile-fields {
     grid-template-columns: 1fr;
   }
 }
-@media (max-height: 760px), (min-width: 761px) and (max-height: 880px) {
-  #scene.intro {
-    gap: 15px;
-    padding-block: 6px;
-  }
-  #scene.intro h2.big {
-    font-size: clamp(44px, 17cqi, 70px);
-  }
-  .jobs {
-    gap: 8px;
-  }
-  .job { min-height: 38px; }
+@media (max-height: 760px) {
+  .intro-title { margin-bottom: 12px; }
+  .intro-extras { margin-top: 13px; padding-top: 0; }
+}
+@media (max-height: 620px) and (max-width: 760px) {
+  main:has(.intro) aside { height: 40px; }
 }
 @media (max-height: 620px) {
-  #scene.intro {
-    gap: 12px;
-  }
-  #scene.intro h2.big {
-    font-size: 40px;
-  }
-  .job { min-height: 31px; }
-  #scene.intro .action {
-    min-height: 48px;
-  }
+  .intro-title { gap: 6px; margin-bottom: 8px; }
   .paper {
     padding: 15px;
   }
@@ -1656,7 +1668,7 @@ div.chat {
     margin-top: 14px;
   }
 }
-/* Monday, 8:58: what you actually do. */
+/* Monday afternoon: what you actually do. */
 .work-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -545,7 +545,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
 });
 
 function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
-  const { keepIntro, keepWork, xPilot, unified, withStats, ...globals } = options;
+  const { keepWork, xPilot, unified, withStats, ...globals } = options;
   const { document, window } = parseHTML(fs.readFileSync(file, "utf8"));
   window.matchMedia = () => ({ matches: reduce });
   const timers = new Map();
@@ -632,29 +632,29 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
   });
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
-  const click = (i) => $("#scene").querySelectorAll("button")[i].click();
-  const start = (name = "") => {
-    const field = $("#intro-github");
-    if (field) field.value = name;
+  // The first four replies are live on arrival. Other buttons on the landing
+  // page are for profiles, copying a link, or handing the quiz to an agent.
+  const buttons = () => $("#scene").querySelectorAll($("#scene.intro") ? ".reply" : "button");
+  const submitProfiles = (name = "") => {
+    $("details.intro-github").open = true;
+    $("#intro-github").value = name;
     $("#scene.intro form").onsubmit({ preventDefault() {} });
   };
-  // Hosted builds ask what you do. Typing sends it to /api/work; an empty reply skips.
-  const answerWork = (text = "testing") => {
-    const field = $("#work-input");
-    if (!field) return;
+  const answerWork = (text) => {
     if (text === null) return $(".work-skip").click();
-    field.value = text;
+    $("#work-input").value = text;
     $(".work-form").onsubmit({ preventDefault() {} });
   };
-  if (!keepIntro) {
-    start();
-    if (!keepWork) answerWork();
-  }
+  const click = (i) => {
+    buttons()[i].click();
+    // Keep the same 14 scored rounds for hosted and standalone walkthroughs.
+    if (!keepWork && $("#scene.work")) answerWork(null);
+  };
   return {
     $,
     $$,
     click,
-    start,
+    submitProfiles,
     answerWork,
     timers,
     tick,
@@ -709,6 +709,13 @@ test("Chat nudges never answer and stop on navigation", () => {
   const { $, click, timers, tick } = quiz(false);
   assert.ok($("header #back + #track"));
   assert.equal($("footer"), null);
+  assert.ok($("#scene.intro.chat"));
+  assert.equal(timers.size, 0);
+  click(0);
+  tick(300);
+  assert.equal($("#count").textContent, "02 / 14");
+  $("#back").click();
+  assert.equal($("#scene.intro"), null);
   assert.match($("#scene").textContent, /Max is typing/);
   tick(420);
   assert.equal($(".hint").textContent, "Pick a reply");
@@ -727,7 +734,7 @@ test("Chat nudges never answer and stop on navigation", () => {
   assert.equal(timers.size, 0);
 });
 test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the last pair", () => {
-  const { $, $$, click, tick, timers, start } = quiz();
+  const { $, $$, click, tick, timers } = quiz();
   for (let i = 0; i < SPEED; i++) click(0);
   assert.ok($(".speed-hint"));
   assert.equal(timers.size, 0);
@@ -786,7 +793,6 @@ test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the las
   );
   $(".breakdown").close();
   $(".replay").click();
-  start();
   for (let i = 0; i < SPEED; i++) click(0);
   assert.ok($(".speed-hint"));
   assert.equal(timers.size, 0);
@@ -800,7 +806,7 @@ test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the las
   assert.equal(timers.size, 0);
 });
 test("All five results play through speed, launch, coverage, seven PNGs, back and replay", () => {
-  const { $, $$, click, tick, timers, start } = quiz();
+  const { $, $$, click, tick, timers } = quiz();
   const waiting = (ms) => [...timers.values()].some(([wait]) => wait === ms);
   const pick = (text) =>
     click(
@@ -861,8 +867,8 @@ test("All five results play through speed, launch, coverage, seven PNGs, back an
       $('[aria-label="Next card"]').click();
     }
     $(".replay").click();
-    assert.ok($("#scene.intro"));
-    start();
+    assert.ok($("#scene.intro.chat"));
+    assert.equal($$(".reply").length, 4);
     assert.equal($("#count").textContent, "01 / 14");
   }
 });
@@ -1040,7 +1046,7 @@ test("Open quizzes can still load the same art and export size after a deploy", 
 });
 
 test("Hosted preview defers card encoding, caches swipes and downloads the original PNG", () => {
-  const { $, $$, click, tick, encodes, start, answerWork } = quiz(true, "dist/web/index.html");
+  const { $, $$, click, encodes } = quiz(true, "dist/web/index.html", { keepWork: true });
   // The faces are the payoff. The quiz shows only the four colors.
   assert.equal($$("#cast img").length, 0);
   assert.deepEqual(
@@ -1049,7 +1055,9 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
   );
   assert.equal($$("img").length, 0);
   // Twelve regular rounds, six speed picks and three party moves.
-  for (let i = 0; i < 21; i++) click(0);
+  for (let i = 0; i < 3; i++) click(0);
+  $(".work-skip").click();
+  for (let i = 3; i < 21; i++) click(0);
   click(0);
   click(0);
   assert.equal(encodes(), 0);
@@ -1076,11 +1084,11 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
   assert.ok($$(".rounds .decision").length >= game.total);
   $(".breakdown").close();
   $(".replay").click();
-  assert.ok($("#scene.intro"));
-  start();
-  assert.ok($("#work-input"));
-  answerWork(null);
+  assert.ok($("#scene.intro.chat"));
+  assert.equal($("#work-input"), null);
   assert.equal($("#count").textContent, "01 / 14");
+  for (let i = 0; i < 3; i++) click(0);
+  assert.equal($("#work-input").value, "");
 });
 
 test("iPhone export recovers after a failed or stalled card download", async () => {
@@ -1645,8 +1653,7 @@ async function githubFetch(url) {
 test("One tap at the start, through launch and on the deck copies a complete independent quiz", async () => {
   const expected = require("../agent/quiz.cjs").pastePrompt();
   const writes = [];
-  const { $, $$, click, start, answerWork } = quiz(true, "dist/web/index.html", {
-    keepIntro: true,
+  const { $, $$, click } = quiz(true, "dist/web/index.html", {
     navigator: { clipboard: { writeText: async text => writes.push(text) } },
   });
   async function handoff() {
@@ -1660,9 +1667,6 @@ test("One tap at the start, through launch and on the deck copies a complete ind
     $(".agent-copy .action").click();
     assert.equal($("#scene"), scene);
   }
-  await handoff();
-  start();
-  answerWork(null);
   for (let i = 0; i < 23; i++) {
     await handoff();
     click(0);
@@ -1678,8 +1682,8 @@ test("One tap at the start, through launch and on the deck copies a complete ind
 test("Agent prompts carry only normalized public links, including pending reads, until replay", async () => {
   const expected = require("../agent/quiz.cjs").pastePrompt();
   let copied, requests = 0;
-  const { $, start, answerWork, click } = quiz(true, "dist/web/play.html", {
-    keepIntro: true, xPilot: true, unified: false,
+  const { $, submitProfiles, click } = quiz(true, "dist/web/play.html", {
+    xPilot: true, unified: false,
     fetch: () => { requests++; return new Promise(() => {}); },
     navigator: { clipboard: { writeText: async text => { copied = text; } } },
   });
@@ -1696,10 +1700,11 @@ test("Agent prompts carry only normalized public links, including pending reads,
   const both = "My public profiles: https://github.com/Octo-cat and https://x.com/some_one\n" + expected;
   assert.equal(await copy(), both);
   assert.equal(requests, 0);
-  start("Octo-cat");
-  answerWork(null);
+  submitProfiles("Octo-cat");
   assert.equal(await copy(), both);
-  for (let i = 0; i < 23; i++) click(0);
+  click(0);
+  assert.equal(await copy(), both);
+  for (let i = 1; i < 23; i++) click(0);
   assert.equal(await copy(), both);
   $(".x-link").click(); // Cancel this pending X read.
   assert.equal(await copy(), "My public profiles: https://github.com/Octo-cat\n" + expected);
@@ -1715,6 +1720,13 @@ test("Both hosted quizzes copy the setup prompt in one tap without losing the cu
       keepWork: true,
       navigator: { clipboard: { writeText: async text => writes.push(text) } },
     });
+    click(0);
+    tick(300);
+    click(0);
+    tick(160);
+    tick(420);
+    click(0);
+    tick(300);
     $("#work-input").value = "unsubmitted work description";
     await $(".prompt-link").onclick();
     assert.equal($(".agent-copy h2").textContent, "Prompt copied.");
@@ -1733,7 +1745,7 @@ test("Both hosted quizzes copy the setup prompt in one tap without losing the cu
     assert.equal(timers.size, 2);
     click(0);
     tick(300);
-    assert.equal($("#count").textContent, "02 / 14");
+    assert.equal($("#count").textContent, "05 / 14");
   }
 });
 
@@ -1766,7 +1778,6 @@ test("Copy link writes only the page's public URL without opening Share or start
   for (const [page, path] of [["index", ""], ["play", "play"]]) {
     const writes = [];
     const { $, tick } = quiz(true, "dist/web/" + page + ".html", {
-      keepIntro: true,
       navigator: { clipboard: { writeText: async text => writes.push(text) } },
     });
     $("#intro-github").value = "private-handle";
@@ -1783,7 +1794,6 @@ test("Copy link writes only the page's public URL without opening Share or start
 
 test("A denied clipboard write offers selectable plain text instead of reporting success", async () => {
   const { $, $$, window } = quiz(true, "dist/web/index.html", {
-    keepIntro: true,
     navigator: { clipboard: { writeText: async () => { throw Error("Denied"); } } },
   });
   let selected;
@@ -1799,50 +1809,82 @@ test("A denied clipboard write offers selectable plain text instead of reporting
   }
 });
 
-test("The intro explains the premise, credits the post and offers GitHub", async () => {
-  const { $, $$, start, answerWork } = quiz(true, "dist/web/index.html", {
+test("The landing page is Monday’s first scored decision, with no waiting or setup", () => {
+  const monday = game.current([]);
+  for (const file of ["dist/quiz.html", "dist/web/index.html", "dist/web/play.html"]) {
+    const { $, $$, timers } = quiz(false, file);
+    assert.ok($("#scene.intro.chat"));
+    assert.equal($("#scene.intro h1").textContent, "Which one are you?");
+    assert.match($(".intro .duration").textContent, /2 min/);
+    assert.deepEqual($$(".job-names li").map(el => el.textContent), game.ids.map(id => game.roles[id].title));
+    assert.equal($(".typing, #work-input, #github-start"), null);
+    assert.doesNotMatch($("#scene").textContent, /Take the quiz/i);
+    assert.equal($("#count").textContent, "01 / 14");
+    assert.equal($(".hint").textContent, "Pick a reply");
+    assert.deepEqual($$(".msg").map(el => el.textContent), monday.messages.map(([, text]) => text));
+    assert.deepEqual($$(".reply").map(el => el.textContent), Object.values(monday.choices).map(c => c.text));
+    assert.equal(timers.size, 0);
+    assert.equal($(".intro-tools a").href, "https://99d.substack.com/p/there-will-only-be-four-jobs");
+  }
+});
+
+test("Only a chosen reply starts a play and selects Tuesday’s crisis", () => {
+  const monday = game.current([]);
+  for (const [i, id] of Object.keys(monday.choices).entries()) {
+    const runs = [];
+    const q = quiz(true, "dist/web/index.html", {
+      withStats: true,
+      fetch: async (url, opts) => {
+        if (url === "/api/runs") runs.push(JSON.parse(opts.body));
+        return new Response(null, { status: 204 });
+      },
+    });
+    assert.deepEqual(runs.map(r => r.path), [[]]);
+    q.$$(".reply")[i].click();
+    assert.equal(q.$("#count").textContent, "02 / 14");
+    assert.deepEqual(runs.map(r => r.path), [[], [id]]);
+    assert.equal(runs[1].id, runs[0].id);
+    assert.equal(runs[1].nudges, 0);
+    assert.equal(runs[1].median, 0); // Reading the intro is not a scored delay.
+    q.click(0);
+    q.click(0);
+    const tuesday = game.current([id, false, "hot"]);
+    assert.equal(q.$("#count").textContent, "04 / 14");
+    assert.deepEqual(q.$$(".msg").map(el => el.textContent), tuesday.messages.map(([, text]) => text));
+    assert.equal(runs.at(-1).path.length, 3);
+    q.click(0);
+    assert.equal(runs.at(-1).path.length, 4);
+    assert.equal(runs.at(-1).field, "declined");
+  }
+});
+
+test("Optional profiles validate and start a GitHub lookup without answering Monday", async () => {
+  const { $, $$, submitProfiles, click } = quiz(true, "dist/web/index.html", {
     unified: false,
     fetch: githubFetch,
-    keepIntro: true,
   });
-  assert.equal($("#scene.intro").firstElementChild, $("#scene.intro h2"));
-  assert.equal($("#scene.intro h2").textContent, "Which one are you?");
-  assert.equal($$(".intro .action").length, 2);
-  assert.equal($(".intro-github summary"), null);
-  assert.ok($("#intro-github"));
-  assert.equal($(".optional").textContent, "For best results");
+  assert.ok($("details.intro-github summary"));
+  assert.equal($("details.intro-github").hasAttribute("open"), false);
+  assert.ok($("details.intro-github #intro-github"));
   assert.match($(".profile-invite").textContent, /Yoni can see your handles and quiz answers/);
-  assert.doesNotMatch($("#scene").textContent, /launch week|don't have/i);
   assert.equal($(".agent-link").type, "button");
-  // No disclaimer fine print on the intro.
   assert.equal($("#profile-note"), null);
   assert.doesNotMatch($(".intro-github").textContent, /public activity|appear on cards/i);
-  assert.deepEqual(
-    $$(".jobs b").map((b) => b.textContent),
-    game.ids.map((k) => game.roles[k].title),
-  );
-  $$(".jobs .job").forEach((job, index) => {
-    assert.equal(job.style.borderColor, $$(".band")[index].style.background);
-    assert.ok(job.querySelector("span").textContent);
-  });
-  assert.equal($(".jobs button"), null);
-  assert.equal($(".intro .duration").textContent, "2 min");
-  assert.equal($(".intro-tools a").href, "https://99d.substack.com/p/there-will-only-be-four-jobs");
-  // A bad handle stays on the intro with an error.
-  start("not a handle!!");
-  assert.ok($("#scene.intro"));
+  submitProfiles("not a handle!!");
   assert.match($(".intro-github .gh-error").textContent, /handle/);
-  // A good one starts the quiz and the GitHub lookup together.
-  start("github.com/octocat");
-  assert.ok($("#scene.work"));
-  answerWork();
-  assert.ok($("#scene.chat"));
+  submitProfiles("github.com/octocat");
+  assert.ok($("#scene.intro.chat"));
+  assert.equal($("#count").textContent, "01 / 14");
+  assert.equal($$(".reply").length, 4);
+  assert.equal($("#github-start"), null);
+  click(0);
+  $("#back").click();
   assert.equal($("#github-start").textContent, "Checking GitHub…");
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   assert.equal($("#github-start").textContent, "@octocat");
 });
 
-test("Enter on a focused link keeps its native action and starts nothing", () => {
+test("Landing shortcuts leave fields and links alone and digits choose replies", () => {
   let lookups = 0;
   const fetch = () => {
     lookups++;
@@ -1850,7 +1892,6 @@ test("Enter on a focused link keeps its native action and starts nothing", () =>
   };
   const { $, window, document } = quiz(true, "dist/web/index.html", {
     fetch,
-    keepIntro: true,
   });
   $("#intro-github").value = "octocat";
   const press = (el, key) => {
@@ -1868,10 +1909,13 @@ test("Enter on a focused link keeps its native action and starts nothing", () =>
   press($("#intro-github"), "1");
   assert.ok($("#scene.intro"));
   assert.equal(lookups, 0);
-  // Enter with nothing focused still starts, and takes the handle along.
   press(document.body, "Enter");
-  assert.ok($("#scene.work"));
-  assert.equal(lookups > 0, true);
+  assert.ok($("#scene.intro"));
+  assert.equal(lookups, 0);
+  // A reply never implicitly submits a draft profile.
+  press(document.body, "4");
+  assert.equal($("#count").textContent, "02 / 14");
+  assert.equal(lookups, 0);
 });
 
 
@@ -1886,14 +1930,15 @@ async function playWithWork(reply, read) {
     return new Response(null, { status: 404 });
   };
   const game_ = quiz(true, "dist/web/index.html", { fetch, keepWork: true });
-  const { $, $$, click, tick, answerWork } = game_;
+  const { $, click, answerWork } = game_;
+  for (let i = 0; i < 3; i++) click(0);
   assert.ok($("#scene.work"));
   assert.match($("#scene.work").textContent, /what do you actually do here/);
   assert.ok($(".work-skip"));
   assert.equal($(".work-form label").htmlFor, "work-input");
   answerWork(reply);
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
-  for (let i = 0; i < 21; i++) click(0);
+  for (let i = 3; i < 21; i++) click(0);
   return { ...game_, sent };
 }
 const salesRead = {
@@ -1955,23 +2000,45 @@ test("If the AI is unavailable the results are the regular ones", async () => {
   assert.ok(Object.values(salesRead.roasts).every((r) => !alt.includes(r)));
 });
 
-test("The offline file never asks what you do", () => {
-  const { $ } = quiz(true, "dist/quiz.html", { keepIntro: true });
-  assert.equal($(".agent-link"), null);
-  $("#scene.intro form").onsubmit({ preventDefault() {} });
+test("Work is skippable after Monday and Back never repeats a submitted or skipped question", () => {
+  for (const reply of ["sales", null]) {
+    const { $, click, answerWork } = quiz(true, "dist/web/index.html", { keepWork: true });
+    for (let i = 1; i <= 3; i++) {
+      assert.equal($("#work-input"), null);
+      assert.equal($("#count").textContent, "0" + i + " / 14");
+      click(0);
+    }
+    assert.ok($("#scene.work"));
+    assert.equal($("#back").disabled, false);
+    $("#back").click();
+    assert.equal($("#count").textContent, "03 / 14");
+    click(1);
+    assert.ok($("#scene.work"));
+    answerWork(reply);
+    assert.equal($("#count").textContent, "04 / 14");
+    $("#back").click();
+    assert.equal($("#count").textContent, "03 / 14");
+    click(2);
+    assert.equal($("#count").textContent, "04 / 14");
+    assert.equal($("#scene.work"), null);
+  }
+});
+
+test("The offline file plays straight through Monday without profiles, agents or work", () => {
+  const { $, click } = quiz(true, "dist/quiz.html", { keepWork: true });
+  assert.equal($(".agent-link, .intro-github"), null);
+  for (let i = 0; i < 3; i++) click(0);
+  assert.equal($("#count").textContent, "04 / 14");
   assert.ok($("#scene.chat"));
 });
 
-test("Skipping GitHub on the intro starts Monday with the usual link", () => {
-  const { $, start, answerWork } = quiz(true, "dist/web/index.html", {
-    unified: false,
-    keepIntro: true,
-  });
+test("Back to Monday after skipping profiles offers the usual GitHub link", () => {
+  const { $, click } = quiz(true, "dist/web/index.html", { unified: false });
   const trigger = $("#scene.intro button.agent-link");
   assert.equal(trigger.getAttribute("aria-haspopup"), "dialog");
   assert.equal(trigger.textContent, "Make your agent do it");
-  start();
-  answerWork();
+  click(0);
+  $("#back").click();
   assert.ok($("#scene.chat"));
   assert.equal($("#github-start").textContent, "＋ Add GitHub");
 });
@@ -2086,7 +2153,7 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
       reply = resolve;
     });
   };
-  const { $, $$, click, tick, start, answerWork } = quiz(true, "dist/web/index.html", {
+  const { $, $$, click } = quiz(true, "dist/web/index.html", {
     unified: false,
     xPilot: true,
     fetch,
@@ -2201,8 +2268,6 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   }
   $(".replay").click();
   assert.equal($("#intro-x").value, "");
-  start();
-  answerWork(null);
   for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
@@ -2247,9 +2312,9 @@ test("X cards show concrete examples without internal sample positions", () => {
 test("Intro X opt-in validates both fields and adds a timeline without changing the quiz", async () => {
   const requests = [];
   let reply, captionReply;
-  const { $, $$, start, answerWork, click, tick, window } = quiz(true, "dist/web/index.html", {
+  const { $, $$, submitProfiles, click, window } = quiz(true, "dist/web/index.html", {
     unified: false,
-    keepIntro: true, xPilot: true,
+    xPilot: true,
     fetch(url, opts) {
       requests.push([url, JSON.parse(opts.body)]);
       if (url === "/api/portrait")
@@ -2257,7 +2322,7 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
       return new Promise((resolve) => { reply = resolve; });
     },
   });
-  assert.equal($(".intro-github summary"), null);
+  assert.ok($("details.intro-github summary"));
   assert.deepEqual(
     $$(".profile-field input").map((i) => i.id),
     ["intro-x", "intro-github"],
@@ -2269,29 +2334,33 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
   type("intro-x", "@example");
   assert.equal($(".profile-nudge"), null);
   type("intro-x", "x.com/example/status/12");
-  start();
+  submitProfiles();
   assert.match($(".gh-error").textContent, /X handle/);
   type("intro-x", "example");
   assert.equal($(".gh-error").textContent, "");
   assert.equal($("#intro-x").hasAttribute("aria-invalid"), false);
   type("intro-x", "");
   type("intro-github", "bad handle!");
-  start("bad handle!");
+  submitProfiles("bad handle!");
   assert.match($(".gh-error").textContent, /github.com/);
   type("intro-github", "octocat");
   assert.equal($(".gh-error").textContent, "");
   type("intro-x", "x.com/example/status/12");
-  start("octocat");
+  submitProfiles("octocat");
   assert.match($(".gh-error").textContent, /X handle/);
   $("#intro-x").value = "https://x.com/example";
-  start("bad handle!");
+  submitProfiles("bad handle!");
   assert.equal(requests.length, 0);
-  start();
+  submitProfiles();
   assert.equal(requests.length, 1);
   assert.equal(requests[0][0], "/api/x");
   assert.equal(requests[0][1].consent, "x-ai-v2");
   assert.equal(requests[0][1].handle, "example");
-  answerWork(null);
+  assert.equal($("details.intro-github").open, false);
+  assert.match($(".intro-github summary").textContent, /Edit/);
+  assert.equal($("#intro-x").value, "https://x.com/example");
+  submitProfiles();
+  assert.equal(requests.length, 1); // Saving unchanged fields must not buy another lookup.
   for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
@@ -2341,9 +2410,8 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
 test("Canceled and replayed X reads cannot add stale cards", async () => {
   for (const replay of [false, true]) {
     let reply, signal;
-    const { $, $$, start, answerWork, click, tick } = quiz(true, "dist/web/index.html", {
+    const { $, $$, submitProfiles, click } = quiz(true, "dist/web/index.html", {
       unified: false,
-      keepIntro: true,
       xPilot: true,
       fetch(url, opts) {
         assert.equal(url, "/api/x");
@@ -2352,8 +2420,7 @@ test("Canceled and replayed X reads cannot add stale cards", async () => {
       },
     });
     $("#intro-x").value = "@example";
-    start();
-    answerWork(null);
+    submitProfiles();
     const finish = () => {
       for (let i = 0; i < 21; i++) click(0);
       click(0);
@@ -2364,11 +2431,7 @@ test("Canceled and replayed X reads cannot add stale cards", async () => {
     assert.equal(signal.aborted, true);
     reply(Response.json({ version: 2, total: 0, id: null, mode: "sparse" }));
     await new Promise((done) => setImmediate(done));
-    if (replay) {
-      start();
-      answerWork(null);
-      finish();
-    }
+    if (replay) finish();
     assert.match($(".x-link").textContent, /Compare with X/);
     assert.equal($$(".dots button").length, 7);
   }
@@ -2427,11 +2490,10 @@ function playProfile({ login = "", scorer, handle = "", timeline, localStorage, 
   // The final's option order is random. Pin it so every run plays the same quiz.
   const fixed = Object.assign(Object.create(Math), { random: () => 0.9 });
   const q = quiz(true, "dist/web/index.html", {
-    fetch, unified: true, xPilot: !!handle, keepIntro: true, Math: fixed, localStorage, navigator, File, atob,
+    fetch, unified: true, xPilot: !!handle, Math: fixed, localStorage, navigator, File, atob,
   });
   if (handle) q.$("#intro-x").value = handle;
-  q.start(login);
-  q.answerWork();
+  if (login || handle) q.submitProfiles(login);
   return { ...q, calls };
 }
 async function toResults(q, ...secondChoiceAt) {
@@ -2455,13 +2517,12 @@ test("Hosted retakes mark the finished play and link to a clean quiz from any ca
   for (const file of ["index", "play"]) {
     const sent = [];
     const q = quiz(true, "dist/web/" + file + ".html", {
-      withStats: true, unified: true, keepWork: true,
+      withStats: true, unified: true,
       fetch: async (url, opts) => {
         if (url === "/api/runs") sent.push(JSON.parse(opts.body));
         return new Response(null, {status: 204});
       },
     });
-    q.answerWork(null);
     await toResults(q);
     q.$('[aria-label="Next card"]').click();
     const link = q.$("a.replay");
@@ -2623,7 +2684,7 @@ test("At the X limit a player can leave or remove a handle without a lookup or s
   for (const unified of [false, true]) {
     const writes = [], methods = [];
     const q = quiz(true, "dist/web/index.html", {
-      keepIntro: true, unified, xPilot: true, withStats: true,
+      unified, xPilot: true, withStats: true,
       fetch: async (url, options) => {
         if (url === "/api/x") {
           methods.push(options.method || "GET");
@@ -2639,8 +2700,7 @@ test("At the X limit a player can leave or remove a handle without a lookup or s
     await flushReads();
     assert.match(q.$(".profile-invite").textContent, /X lookups are closed/);
     q.$("#intro-x").value = "@synthetic";
-    q.start();
-    q.answerWork(null);
+    q.submitProfiles();
     await toResults(q);
     const { profiles } = writes.at(-1);
     assert.equal(profiles.x, "synthetic");
@@ -2658,7 +2718,7 @@ test("An exhausted X pilot explains the skipped lookup and stops offering retrie
   for (const unified of [false, true]) {
     let requests = 0;
     const q = quiz(true, "dist/web/index.html", {
-      keepIntro: true, unified, xPilot: true,
+      unified, xPilot: true,
       fetch: async (url) => {
         if (url !== "/api/x") return githubFetch(url);
         requests++;
@@ -2666,8 +2726,7 @@ test("An exhausted X pilot explains the skipped lookup and stops offering retrie
       },
     });
     q.$("#intro-x").value = "@synthetic";
-    q.start();
-    q.answerWork(null);
+    q.submitProfiles();
     await toResults(q);
     assert.equal(q.$(".x-link"), null);
     assert.equal(q.$("#github-results .github-link").textContent, unified ? "＋ Add GitHub" : "＋ Compare with GitHub");
@@ -2681,8 +2740,6 @@ test("An exhausted X pilot explains the skipped lookup and stops offering retrie
       q.$(".gh-close").click();
     }
     q.$(".replay").click();
-    q.start();
-    q.answerWork(null);
     await toResults(q);
     assert.doesNotMatch(q.$("#github-results").textContent, /X/);
     q.$("#why").click();
@@ -2741,13 +2798,12 @@ test("A 410 on edit preserves the original X result and still lets the player re
 test("A late X example updates the open explanation without losing the player's place", async () => {
   let respond;
   const q = quiz(true, "dist/web/index.html", {
-    keepIntro: true, unified: false, xPilot: true,
+    unified: false, xPilot: true,
     Math: Object.assign(Object.create(Math), { random: () => 0.9 }),
     fetch: (url) => url === "/api/x" ? new Promise((r) => (respond = r)) : githubFetch(url),
   });
   q.$("#intro-x").value = "@synthetic";
-  q.start();
-  q.answerWork(null);
+  q.submitProfiles();
   for (let i = 0; i < 21; i++) q.click([2, 3, 5, 20].includes(i) ? 1 : 0);
   q.click(0);
   q.click(0);
@@ -2770,14 +2826,13 @@ test("A late X example updates the open explanation without losing the player's 
 test("An X analysis outage leaves standalone cards signed by GitHub or anonymous", async () => {
   for (const login of ["octocat", ""]) {
     const q = quiz(true, "dist/web/index.html", {
-      keepIntro: true, unified: false, xPilot: true,
+      unified: false, xPilot: true,
       fetch: async (url) => url === "/api/x"
         ? Response.json({ version: 2, total: 25, mode: "unavailable", replies: 4, threads: 0, quotes: 4 })
         : githubFetch(url),
     });
     q.$("#intro-x").value = "@synthetic";
-    q.start(login);
-    q.answerWork(null);
+    q.submitProfiles(login);
     await toResults(q);
     q.$('[aria-label="Next card"]').click();
     assert.doesNotMatch(q.$(".card").alt, /@synthetic/);
@@ -3022,17 +3077,19 @@ test("X reads saved before the combined profile are not reused by it", async () 
   assert.equal(calls, 2);
 });
 
-test("Leaving both visible accounts blank skips both lookups", () => {
+test("Leaving both optional accounts blank skips both lookups", () => {
   const requests = [];
   const { $ } = quiz(true, "dist/web/index.html", {
-    unified: true, xPilot: true, keepIntro: true,
+    unified: true, xPilot: true,
     fetch: (url) => { requests.push(url); return new Promise(() => {}); },
   });
-  assert.equal($(".intro-github").tagName, "DIV");
+  assert.equal($(".intro-github").tagName, "DETAILS");
   assert.equal($(".profile-optouts"), null);
   assert.ok($("#intro-x") && $("#intro-github"));
   $("#scene.intro form").onsubmit({ preventDefault() {} });
-  assert.ok($("#scene.work"));
+  assert.ok($("#scene.intro.chat"));
+  $(".reply").click();
+  assert.equal($("#count").textContent, "02 / 14");
   assert.deepEqual(requests, []);
 });
 

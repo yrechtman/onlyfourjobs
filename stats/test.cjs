@@ -243,7 +243,11 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
   for (const a of complete(6).path) {
     answers.push(a);
     stats.progress();
+    if (answers.length === 3) stats.field("declined");
   }
+  assert.deepEqual(sent.map(s => s.path.length), [0, 1, 3, 4, 8, game.total]);
+  assert.equal(sent[2].field, undefined);
+  assert.equal(sent[3].field, "declined");
   stats.reveal(game.result(answers, signals).id);
   assert.equal(sent.at(-1).path.at(-1), "aaa");
   stats.card("saved", 1);
@@ -253,7 +257,7 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
   stats.replay();
   answers.length = 0;
   stats.reset();
-  assert.equal(sent.length, 8);
+  assert.equal(sent.length, 10);
   assert.equal(sent.at(-2).saved, 2);
   assert.equal(sent.at(-2).shared, 0);
   assert.ok(sent.at(-2).replay);

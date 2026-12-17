@@ -107,7 +107,8 @@ window.startQuizStats = function (answers, signals) {
   return {
     progress() {
       if (answers.length === game.total) finished = Date.now();
-      if ([1, 8, game.total].includes(answers.length)) send();
+      // Answers 3 and 4 bracket the optional work question. It never counts as an answer.
+      if ([1, 3, 4, 8, game.total].includes(answers.length)) send();
     },
     undo() {
       if (finished) {

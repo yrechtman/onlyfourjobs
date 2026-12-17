@@ -46,6 +46,26 @@ A visit is a fresh page load or replay. A start is the first committed choice. A
 
 In versions 1 and 2, card 4 is the blind spot. From version 3 onward, card 4 is the match and card 5 is the blind spot. The legacy cards view excludes the GitHub comparison. The roundup includes all tracked cards. Run `npm run db:init` with the owner connection to update the view after upgrading from version 2. The view reads existing snapshots, so previously recorded fifth-card actions appear without a backfill.
 
+## Did more visits turn into finished quizzes?
+
+Bind `$1` to the production rollout time with its UTC offset. Run this read-only query at least two hours and ten minutes later so both two-hour windows have had time to finish. Compare starts and finishes per visit, then finishes per start. A change in referral traffic can move these rates too.
+
+```sql
+SELECT CASE WHEN r.started_at < $1::timestamptz THEN 'before' ELSE 'after' END AS cohort,
+       count(*) AS visits,
+       count(*) FILTER (WHERE r.depth >= 1) AS starts,
+       count(*) FILTER (WHERE r.depth >= 3) AS third_answer,
+       count(*) FILTER (WHERE r.depth >= 4) AS fourth_answer,
+       count(r.verdict) AS finishes,
+       count(*) FILTER (WHERE r.depth = 0 AND (p.clicks & 2) > 0) AS prompt_copies_without_answer
+FROM quiz.runs r LEFT JOIN quiz.run_profiles p USING (id)
+WHERE r.started_at >= $1::timestamptz - interval '2 hours'
+  AND r.started_at <  $1::timestamptz + interval '2 hours'
+GROUP BY 1 ORDER BY 1 DESC;
+```
+
+The optional work question now falls between answers three and four. Depth reflects the last saved answers, so Back can reduce it. Older clients had fewer checkpoints and may undercount partial plays. A successful agent prompt copy with no web answer can indicate a handoff. Agent submissions are counted separately and cannot be linked to a play.
+
 ## Friday choices
 
 Version 7 narrows the quiz-only Smooth range from seven points to four and limits the lead to two points. Historical rows keep their original verdicts. Versions 6 and 7 store all three launch party choices as one three-letter answer in round 14 of `quiz.choices`. Each letter selects the upper (`a`) or lower (`b`) button in the scene reached so far. The server accepts only complete paths from `party.choices`. The database schema is unchanged.
@@ -73,7 +93,7 @@ Run this query with a reporting connection that can read `quiz.runs`. The produc
 
 ## How it works
 
-The hosted build includes the recorder only when DATABASE_URL is set and the build runs in production or outside Vercel. Preview deployments and the standalone HTML file omit it. The browser sends a snapshot on load, first answer, after speed, finish, reveal, export, replay, script failure and when the page is hidden with changes. No request blocks a round. The server verifies choices against the branching quiz, computes the outcome again and accepts only newer revisions for the same play.
+The hosted build includes the recorder only when DATABASE_URL is set and the build runs in production or outside Vercel. Preview deployments and the standalone HTML file omit it. The browser sends a snapshot on load, after answers 1, 3, 4 and 8 (speed), at finish, reveal, export, replay, script failure and when the page is hidden with changes. No request blocks a round. The server verifies choices against the branching quiz, computes the outcome again and accepts only newer revisions for the same play.
 
 A random UUID lasts one play. The owner can see submitted handles alongside that play’s answers. The recorder stores a traffic category and referral key. It omits raw referrer URLs, work descriptions, post text, IP addresses, user agents and exception messages. The host may keep its own request logs. A fault is a boolean for an uncaught browser error or unhandled promise rejection. Check the Vercel function logs for `quiz_write_failed` and `quiz_pool_error` if reports go quiet.
 
