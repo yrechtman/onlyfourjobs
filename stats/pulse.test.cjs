@@ -70,7 +70,21 @@ test("Read-only smoke checks catch a tiled preview, a broken API and a timeout",
     if (url.endsWith("/api/runs")) return new Response("", { status: 503 });
     return new Response(page);
   });
-  assert.deepEqual(checks.map(x => x.error), ["Preview metadata", "HTTP 404", "Unexpected HTTP 503", "Timeout"]);
+  assert.deepEqual(checks.map(x => x.error), ["Preview metadata", "HTTP 404",
+    "Expected image/webp", "Unexpected HTTP 503", "Timeout"]);
+});
+
+test("Older tabs need both a working preview and a downloadable poster", async () => {
+  for (const status of [200, 404]) {
+    const checks = await probe(async (url, init) => {
+      if (init.method !== "HEAD") return new Response(null, { status: 503 });
+      const preview = url.endsWith(".webp");
+      return new Response(null, { status: preview ? 200 : status,
+        headers: { "content-type": preview ? "image/webp" : "image/png" } });
+    });
+    const error = checks.find(c => c.name === "Older quiz tabs").error;
+    assert.equal(error, status === 200 ? null : "hot-person-4626e6fa8344.png HTTP 404");
+  }
 });
 
 test("Chat probe rejects a homepage alias or a different image at the advertised URL", async () => {

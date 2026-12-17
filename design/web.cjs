@@ -8,10 +8,16 @@ function buildWeb(dest, posters, fontFiles, quizPage, partySheet) {
   const dir = path.join(dest, "web");
   const assets = path.join(dir, "assets");
   fs.mkdirSync(assets, { recursive: true });
+  const art = path.join(dir, "art");
+  fs.mkdirSync(art, { recursive: true });
   function asset(name, ext, data) {
     const hash = createHash("sha256").update(data).digest("hex").slice(0, 12);
     const url = "assets/" + name + "-" + hash + "." + ext;
     fs.writeFileSync(path.join(dir, url), data);
+    // A tab opened before a deploy can request its first poster minutes later.
+    // Vercel tries the exact hash first, then the same image and size in /art.
+    if (ext === "png" || ext === "webp")
+      fs.writeFileSync(path.join(art, name + "." + ext), data);
     return url;
   }
   const webPosters = {};

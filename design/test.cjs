@@ -949,6 +949,17 @@ test("Hosted mobile quiz starts within 250 KiB of HTML and fonts, with no portra
   );
 });
 
+test("Open quizzes can still load the same art and export size after a deploy", () => {
+  const html = fs.readFileSync("dist/web/index.html", "utf8");
+  const images = new Set(html.match(/assets\/[\w-]+\.(?:webp|png)/g));
+  assert.ok(images.size >= 15 + game.comps.length);
+  for (const url of images) {
+    const fallback = url.replace(/^assets\/(.+)-[a-f0-9]{12}\./, "art/$1.");
+    assert.ok(fallback.startsWith("art/"), url);
+    assert.ok(fs.readFileSync("dist/web/" + fallback).equals(fs.readFileSync("dist/web/" + url)), url);
+  }
+});
+
 test("Hosted preview defers card encoding, caches swipes and downloads the original PNG", () => {
   const { $, $$, click, tick, encodes } = quiz(true, "dist/web/index.html");
   // The faces are the payoff. The quiz shows only the four colors.

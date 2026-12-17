@@ -30,6 +30,10 @@
   ],
   "rewrites": [
     {
+      "source": "/assets/:name([a-z0-9-]+)-:hash([a-f0-9]{12}).:ext(png|webp)",
+      "destination": "/art/:name.:ext"
+    },
+    {
       "source": "/play",
       "destination": "/play.html"
     },

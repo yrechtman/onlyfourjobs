@@ -36,6 +36,17 @@ async function probe(request = fetch) {
   const checks = {
     Homepage: () => checkPage("/", "Only Four Jobs", 1200, 630, "only-four-jobs"),
     "Chat preview": () => checkPage("/play", "There Are Only Four Jobs", 1120, 720, "only-four-jobs-play"),
+    async "Older quiz tabs"() {
+      // Exercise the missing-hash rewrite with the poster from the beta report.
+      for (const [file, type] of [
+        ["hot-person-1080-40c9e45a368f.webp", "image/webp"],
+        ["hot-person-4626e6fa8344.png", "image/png"],
+      ]) {
+        const r = await get("/assets/" + file, { method: "HEAD" });
+        if (!r.ok) return file + " HTTP " + r.status;
+        if (r.headers.get("content-type") !== type) return "Expected " + type;
+      }
+    },
     async "Quiz API"() {
       // GET should reach the POST-only handler without writing an analytics row.
       const r = await get("/api/runs");
