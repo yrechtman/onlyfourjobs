@@ -174,7 +174,10 @@ module.exports = async function agentPage(req, res) {
     if (errors.length) return send(400, "text/html; charset=utf-8", mistake(errors), "no-store");
     // Pre-v4 pasted links did not include a quiz version.
     const r = agent.fromPaste(answers, searchParams.get("v"));
-    if (req.method === "GET") console.log("agent_result", r.id, answers.agent, "paste");
+    if (req.method === "GET") {
+      console.log("agent_result", r.id, answers.agent, "paste");
+      require("../stats/agent-tracking.cjs")("paste", r);
+    }
     res.setHeader("Location", "/a/" + r.code);
     return send(302, "text/plain; charset=utf-8", "", "no-store");
   }

@@ -1,6 +1,6 @@
 // Agent mode over MCP (Streamable HTTP, stateless, JSON responses).
 // Two tools: get the week as text, then submit answers for a scored deck.
-// No model calls, no storage, no auth. The answers live in the share code.
+// The answers live in the share code. Submission counts are separate from web plays.
 const agent = require("../agent/quiz.cjs");
 const card = require("../agent/card.cjs");
 
@@ -90,11 +90,13 @@ function call(name, args, root) {
     const cards = card.deck(r).map(({ format, label, alt }) => ({
       format, label, alt, url: share + "/" + card.imagePath(format),
     }));
+    const image = card.png(r).toString("base64");
     console.log("agent_result", r.id, args.agent);
+    require("../stats/agent-tracking.cjs")("mcp", r);
     return {
       content: [
         { type: "text", text: summary(r, root, cards) },
-        { type: "image", data: card.png(r).toString("base64"), mimeType: "image/png" },
+        { type: "image", data: image, mimeType: "image/png" },
       ],
       structuredContent: {
         result: r.id,

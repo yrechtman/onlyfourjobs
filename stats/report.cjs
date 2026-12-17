@@ -32,6 +32,7 @@ async function main() {
       await client.query(
         fs.readFileSync(__dirname + "/profile-limit.sql", "utf8"),
       );
+      await client.query(fs.readFileSync(__dirname + "/tracking.sql", "utf8"));
       console.log("Quiz schema ready");
     } else {
       for (const view of [

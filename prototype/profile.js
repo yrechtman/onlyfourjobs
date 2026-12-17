@@ -373,6 +373,7 @@ const receiptsProfile = (() => {
           // Keep saved reads available for later, but ignore late replies for this result.
           cancelScore();
           ctx.github.reset();
+          ctx.clearGitHub?.();
           ctx.clearX();
           ctx.render();
         });
@@ -407,7 +408,7 @@ const receiptsProfile = (() => {
             ctx.render();
           });
       };
-      row("github", ctx.github.hasName, () => ctx.github.edit(true), () => ctx.github.remove());
+      row("github", ctx.github.hasName, () => ctx.github.edit(true), () => { ctx.github.remove(); ctx.clearGitHub?.(); });
       if (xs.enabled && (!xs.full || xs.data))
         row("x", !!(xs.data || xs.problem || xs.pending), xs.full || xs.pending ? null : ctx.editX, () => {
           xCompare.remove(ctx.x().data);

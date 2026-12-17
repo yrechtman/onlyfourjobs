@@ -32,11 +32,39 @@ function launch(feed, a, version) {
   return { ...answer, edits, sent };
 }
 
-// Replay the actual branching quiz. Persist only closed-set choices, never raw input.
+const channels = ["direct","x","linkedin","newsletter","reddit","hn","internal","other","share","copy","agent","replay"];
+const keys = new Set(["github","x","githubState","xState","entered","used","job","checking",
+  "prompt","caption","poster","channel","invite","parent","clicks","saved","shared"]);
+const token = v => typeof v === "string" && /^[a-f0-9]{16}$/.test(v);
+function validProfiles(p, s) {
+  if (s.v !== 6 || !p || typeof p !== "object" || Object.keys(p).some(k => !keys.has(k)) ||
+      !channels.includes(p.channel) || !token(p.invite) ||
+      (["share","copy"].includes(p.channel) ? !token(p.parent) || p.parent === p.invite : p.parent !== undefined) ||
+      !int(p.clicks, 63) || !int(p.entered, 3) || !int(p.used, 3) ||
+      typeof p.checking !== "boolean" || ![undefined, "profile-v1"].includes(p.prompt)) return false;
+  if (!int(p.saved, 1023) || !int(p.shared, 1023) ||
+      (p.saved & 31) !== s.saved || (p.shared & 31) !== s.shared ||
+      (!s.seen && (p.saved || p.shared))) return false;
+  for (const [key, bit, re] of [["github", 1, /^(?!.*--)[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i],
+    ["x", 2, /^[a-z0-9_]{1,15}$/i]]) {
+    const status = p[key + "State"], name = p[key];
+    if (!["skipped","removed","opt_out","pending","read","quiet","counts","failed"].includes(status)
+        && !(key === "x" && ["closed","full"].includes(status))) return false;
+    if (["skipped","removed","opt_out","closed"].includes(status)) {
+      if (name !== undefined) return false;
+    } else if (!(p.entered & bit) || typeof name !== "string" || !re.test(name)) return false;
+  }
+  if (!s.seen) return !p.used && !p.checking && [p.job,p.caption,p.poster,p.prompt].every(v => v === undefined);
+  return (p.job === "smooth" || role(p.job)) && ["quiz","profile"].includes(p.caption) &&
+    (p.poster === undefined || (["quiz","profile"].includes(p.poster) && ((s.saved | s.shared) & 1)));
+}
+
+// Replay the branching quiz. Other than submitted logins, persist closed-set fields only.
 function snapshot(s) {
   if (
     !s ||
     ![3, 4, 5, 6].includes(s.v) ||
+    (s.profiles !== undefined && !validProfiles(s.profiles, s)) ||
     (s.field !== undefined && s.field !== "declined" && !fields.includes(s.field)) ||
     typeof s.id !== "string" ||
     !uuid.test(s.id) ||
@@ -106,7 +134,8 @@ function snapshot(s) {
     s.replay,
     s.fault,
     s.field ?? null,
+    s.profiles ? JSON.stringify(s.profiles) : null,
   ];
 }
-const insert = `SELECT quiz.record_run_with_field($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`;
+const insert = `SELECT quiz.record_play($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`;
 module.exports = { snapshot, insert };

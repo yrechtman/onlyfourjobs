@@ -1,4 +1,5 @@
-// Hosted builds only. No stable player ID, cookies, free text or third-party tracker.
+// Hosted only. A separate random link key attributes downstream plays without
+// putting a handle, a run ID, answers or a user's referral URL in public links.
 window.startQuizStats = function (answers, signals) {
   if (
     !window.crypto?.randomUUID ||
@@ -9,12 +10,36 @@ window.startQuizStats = function (answers, signals) {
   let state, started, finished, last, queued;
   // A closed-set work field from /api/work, kept across replays. Never the typed text.
   let field = null;
+  function origin() {
+    const via = /[?&]via=(copy|share)-([0-9a-f]{16})(?:&|$)/.exec(window.location.search || "");
+    if (via) return { channel: via[1], parent: via[2] };
+    if (/[?&]via=agent(?:&|$)/.test(window.location.search || "")) return { channel: "agent" };
+    let host = "";
+    try { host = new URL(document.referrer).hostname; } catch {}
+    if (!host) return { channel: "direct" };
+    for (const [channel, names] of Object.entries({
+      x: ["x.com", "t.co", "twitter.com"], linkedin: ["linkedin.com", "lnkd.in"],
+      newsletter: ["substack.com", "substackcdn.com"], reddit: ["reddit.com", "redd.it"],
+      hn: ["news.ycombinator.com"], internal: ["onlyfourjobs.com"],
+    })) if (names.some(n => host === n || host.endsWith("." + n))) return { channel };
+    return { channel: "other" };
+  }
+  function schedule() {
+    clearTimeout(queued);
+    queued = setTimeout(send, 200);
+  }
   function reset() {
     started = Date.now();
     finished = last = null;
     state = {
       v: game.version,
       id: crypto.randomUUID(),
+      profiles: {
+        ...(state ? { channel: "replay" } : origin()),
+        invite: crypto.randomUUID().replaceAll("-", "").slice(-16),
+        githubState: "skipped", xState: "skipped", entered: 0, used: 0,
+        checking: false, clicks: 0, saved: 0, shared: 0,
+      },
       seen: false,
       saved: 0,
       shared: 0,
@@ -87,24 +112,52 @@ window.startQuizStats = function (answers, signals) {
         finished = null;
         state.seen = false;
         state.shared = state.saved = 0;
+        Object.assign(state.profiles, { job: undefined, caption: undefined, poster: undefined,
+          used: 0, saved: 0, shared: 0, checking: false, prompt: undefined });
       }
     },
-    reveal() {
+    xClosed() {
+      if (state.profiles.xState === "skipped") {
+        state.profiles.xState = "closed";
+        schedule();
+      }
+    },
+    source(key, status, handle) {
+      const p = state.profiles;
+      const bit = key === "github" ? 1 : 2;
+      if (handle) p.entered |= bit;
+      p[key] = handle || undefined;
+      p[key + "State"] = status || (p.entered & bit ? "removed" : "skipped");
+      schedule();
+    },
+    link(url, kind) {
+      return url + "?via=" + kind + "-" + state.profiles.invite;
+    },
+    click(action) {
+      state.profiles.clicks |= { agent: 1, prompt: 2, copy: 4, author: 8, subscribe: 16, post: 32 }[action];
+      schedule();
+    },
+    reveal(job, checking = false, used = 0, prompt, personal = false) {
       state.seen = true;
+      Object.assign(state.profiles, { job, checking, used, prompt, caption: personal ? "profile" : "quiz" });
       send();
     },
-    card(kind, page) {
-      // The optional GitHub comparison stays outside quiz analytics.
-      if (page >= 5) return;
-      state[kind] |= 1 << page;
-      clearTimeout(queued);
-      queued = setTimeout(send, 200);
+    personalized() {
+      if (!state.seen) return;
+      state.profiles.caption = "profile";
+      schedule();
+    },
+    card(kind, page, caption) {
+      if (!page) state.profiles.poster = caption || state.profiles.caption;
+      // Preserve the original five-bit masks for historical comparisons.
+      state.profiles[kind] |= 1 << page;
+      if (page < 5) state[kind] |= 1 << page;
+      schedule();
     },
     field(value) {
       if (!/^[a-z]{2,20}$/.test(value) || value === field) return;
       field = value;
-      clearTimeout(queued);
-      queued = setTimeout(send, 200);
+      schedule();
     },
     replay() {
       state.replay = true;

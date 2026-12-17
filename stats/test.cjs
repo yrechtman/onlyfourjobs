@@ -151,6 +151,9 @@ test("Real Postgres reports stay accurate after duplicate or reordered writes", 
   const schema = fs.readFileSync(__dirname + "/schema.sql", "utf8");
   await db.exec(schema);
   await db.exec(schema);
+  const tracking = fs.readFileSync(__dirname + "/tracking.sql", "utf8");
+  await db.exec(tracking);
+  await db.exec(tracking);
   const done = complete(),
     earlier = { ...payload(), id: done.id };
   for (const s of [
@@ -192,7 +195,7 @@ test("Real Postgres reports stay accurate after duplicate or reordered writes", 
   bad[16] = "arbitrary text";
   await assert.rejects(db.query(insert, bad), { code: "23514" });
   const old = snapshot({ ...withField, seq: 5 }).slice(0, 16);
-  await db.query(insert.replace("_with_field", "").replace(",$17", ""), old);
+  await db.query(insert.replace("record_play", "record_run").replace(",$17,$18", ""), old);
   assert.equal((await report("work_results")).length, 2);
   // Match was inserted in v3. The original deck ended at card four.
   const current = snapshot({ ...complete(), saved: 16, shared: 8 });
@@ -241,7 +244,7 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
     answers.push(a);
     stats.progress();
   }
-  stats.reveal();
+  stats.reveal(game.result(answers, signals).id);
   assert.equal(sent.at(-1).path.at(-1), "aaa");
   stats.card("saved", 1);
   stats.card("saved", 5);
@@ -1734,4 +1737,96 @@ test("One portrait per read, with no stale captions after editing or replay", as
   assert.equal(session.read(activity, show), undefined);
   session.reset();
   assert.equal(calls[3].options.signal.aborted, true);
+});
+
+function trackedPlay() {
+  return { ...complete(6), profiles: {
+    entered: 3, used: 3, github: "test-cat", x: "test_bird", githubState: "read", xState: "read",
+    job: "hot", checking: false, caption: "profile", poster: "quiz", prompt: "profile-v1",
+    channel: "share", invite: "1234567890abcdef", parent: "abcde01234567890",
+    clicks: 8, saved: 5, shared: 2,
+  } };
+}
+test("Profile snapshots validate handles, sources, outcomes, referral tokens and bit masks", () => {
+  const s = trackedPlay();
+  assert.deepEqual(JSON.parse(snapshot(s)[17]), s.profiles);
+  assert.equal(snapshot(complete(6))[17], null);
+  for (const change of [
+    { x: "a@b.com" }, { x: "@example" }, { x: "a".repeat(16) },
+    { github: "bad--handle" }, { github: "https://github.com/person" }, { github: ["alice"] },
+    { githubState: "removed" }, { xState: "skipped" }, { used: "3" }, { clicks: 64 },
+    { channel: "anything" }, { parent: "a full URL" }, { invite: 12345 }, { job: "god" },
+    { caption: "arbitrary text" }, { title: "private" }, { shared: 0 }, { saved: 1029 },
+  ]) assert.equal(snapshot({ ...s, profiles: { ...s.profiles, ...change } }), null);
+});
+test("A profile edit replaces the old handle, stale arrivals cannot restore it, and the writer cannot read", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("CREATE ROLE quiz_writer; CREATE ROLE stranger;");
+  await db.exec(fs.readFileSync(__dirname + "/schema.sql", "utf8"));
+  await db.exec("GRANT USAGE ON SCHEMA quiz TO quiz_writer, stranger;");
+  await db.exec(fs.readFileSync(__dirname + "/tracking.sql", "utf8"));
+  await db.exec("SET ROLE quiz_writer");
+  const start = trackedPlay(), final = { ...start, seq: 7, profiles: {
+    ...start.profiles, x: undefined, xState: "removed", github: "new-name", used: 1, job: "adult", caption: "quiz" } };
+  for (const play of [start, final, start, { ...start, seq: 7 }])
+    await db.query(insert, snapshot(play));
+  await db.query("SELECT quiz.record_agent('paste','claude','slop',true)");
+  for (const table of ["run_profiles","agent_results"])
+    await assert.rejects(db.query("SELECT * FROM quiz." + table), { code: "42501" });
+  await db.exec("RESET ROLE; SET ROLE stranger");
+  await assert.rejects(db.query(insert, snapshot(start)), { code: "42501" });
+  await db.exec("RESET ROLE");
+  const { rows: [p] } = await db.query("SELECT * FROM quiz.run_profiles");
+  assert.equal(p.github_handle, "new-name");
+  assert.equal(p.x_handle, null);
+  assert.equal(p.entered, 3);
+  assert.equal(p.used, 1);
+  assert.equal(p.shown, "adult");
+  assert.equal(p.caption, "quiz");
+  assert.equal(p.poster, "quiz");
+  assert.equal(p.revision, 7);
+  assert.equal((await db.query("SELECT agent FROM quiz.agent_results")).rows[0].agent, "claude");
+});
+test("Client sends submitted handles only, updates late captions and clears identifiers on replay", () => {
+  const events = {}, sent = [], a = complete(6).path;
+  const context = { document: { addEventListener() {}, referrer:"https://x.com/secret/path" }, game, crypto, URL,
+    location: { protocol:"https:", search:"?via=copy-0123456789abcdef&name=unknown" },
+    clearTimeout, setTimeout, addEventListener(k,f) { events[k]=f; },
+    fetch: async (url, options) => { sent.push(JSON.parse(options.body)); return { ok:true }; } };
+  context.window = context;
+  vm.runInNewContext(fs.readFileSync(__dirname + "/../prototype/telemetry.js", "utf8"),context);
+  const stats = context.startQuizStats(a, { ms:[], undos:0, nudged:0 });
+  const url = stats.link("https://onlyfourjobs.com/play","share");
+  stats.source("x","pending","sample_user");
+  stats.source("github","failed","test-cat");
+  stats.reveal("adult",true,0,"profile-v1");
+  stats.source("x","read","sample_user");
+  stats.reveal("sre",false,2,"profile-v1");
+  stats.card("saved",0,"quiz");
+  stats.personalized();
+  stats.card("shared",8);
+  stats.click("author");
+  events.pagehide();
+  const s = sent.at(-1);
+  assert.ok(sent.every(v=>snapshot(v)));
+  assert.equal(s.profiles.channel,"copy");
+  assert.equal(s.profiles.x,"sample_user");
+  assert.equal(s.profiles.job,"sre");
+  assert.equal(s.profiles.poster,"quiz");
+  assert.equal(s.profiles.caption,"profile");
+  assert.equal(s.profiles.shared,256);
+  assert.equal(s.shared,0);
+  assert.equal(s.profiles.clicks,8);
+  assert.ok(url.endsWith(s.profiles.invite));
+  assert.doesNotMatch(url,/sample_user|test-cat/);
+  assert.doesNotMatch(JSON.stringify(sent),/unknown|secret/);
+  stats.source("x",null);
+  stats.replay();
+  assert.equal(sent.at(-1).profiles.x,undefined);
+  a.length=0;
+  stats.reset();
+  assert.equal(sent.at(-1).profiles.channel,"replay");
+  assert.notEqual(sent.at(-1).profiles.invite,s.profiles.invite);
+  assert.doesNotMatch(JSON.stringify(sent.at(-1)),/sample_user|test-cat/);
 });

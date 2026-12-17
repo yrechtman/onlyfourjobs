@@ -954,9 +954,9 @@ function renderAgentCard(canvas, report, format = "card", art, mark, caption) {
     if (report.evidence?.portrait) stampPortrait(c, role, report.evidence.portrait);
     rect(0, 1265, 1080, 85, bg);
   }
-  text("onlyfourjobs.com/agent", 48, 1320, 39, "800 Inter", fg, 448);
+  text("onlyfourjobs.com/agent  ·  @yrechtman", 48, 1320, 36, "800 Inter", fg, 610);
   const footer = byline ? "ONLY FOUR JOBS" : agentSubtitle(report).toUpperCase();
-  text(footer, 1032, 1320, 37, "800 Inter", fg, 510, "right");
+  text(footer, 1032, 1320, 37, "800 Inter", fg, 345, "right");
 }
 if (typeof module !== "undefined") module.exports = {
   agentPages, cardNames, agentSubtitle, agentWords,

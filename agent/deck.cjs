@@ -48,6 +48,8 @@ main.result{max-width:970px;display:grid;grid-template-columns:minmax(0,1.18fr) 
 .round small{color:#56544e;display:block;font-size:14px}
 .round strong{font-size:13px;text-transform:uppercase}
 .result .action{margin-top:10px}
+.creator{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px;margin:16px 0}
+.creator a{color:inherit;text-underline-offset:3px}
 @media(max-width:760px){
   main.result{display:block;max-width:512px;padding:14px 16px 34px}
   .summary{margin-top:26px}
@@ -221,15 +223,17 @@ function shareBody(r) {
     <div class="tools"><a href="${base}${imagePath("card")}" download="only-four-jobs-card.png">Save PNG</a><button type="button" id="share" aria-live="polite" hidden>Share image</button></div>
     </section>
     <section class="summary">
-      <div class="heading"><a href="/">Only Four Jobs</a><span>${logo}${escape(r.agentName)}</span></div>
+      <div class="heading"><a href="/?via=agent">Only Four Jobs</a><span>${logo}${escape(r.agentName)}</span></div>
       <h1>Why ${escape(r.title)}?</h1>
       <p>${escape(explanation(r))}</p>
       <div class="scores">${scores}</div>
       <details><summary>What ${escape(r.agentName)} picked</summary>
         ${r.id === "smooth" ? `<p>Smooth means every job scored at least ${game.smoothFloor} and the four scores are within ${game.smoothSpread} points of each other.</p>` : ""}
         ${picks}</details>
-      <a class="action" href="/">Take the quiz</a>
+      <a class="action" href="/?via=agent">Take the quiz</a>
       <a class="action light" href="/agent">Let my agent take it</a>
+      <div class="creator"><a href="https://x.com/yrechtman" rel="noreferrer">Follow @yrechtman</a>
+        <a href="https://99d.substack.com/subscribe" rel="noreferrer">Subscribe to 99% Derisible</a></div>
     </section>${controls}`;
 }
 module.exports = { css, escape, explanation, shareBody };

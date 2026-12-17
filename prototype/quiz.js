@@ -23,8 +23,18 @@
     xPending = xReceipt = null;
     xProblem = xHandle = "";
   }
+  function trackX(status, handle) {
+    stats?.source("x", status, handle);
+  }
+  function xStatus(data) {
+    if (!data) return xCompare.full ? "full" : "failed";
+    if (data.mode === "sparse") return "quiet";
+    if (data.mode === "ai") return "read";
+    return data.mode === "unavailable" && !data.signals ? "failed" : "counts";
+  }
   async function startX(handle) {
     resetX();
+    trackX("pending", handle);
     const request = (xPending = new AbortController());
     const result = await xCompare.read(handle, request);
     if (request !== xPending) return;
@@ -32,6 +42,7 @@
     xReceipt = result.data || null;
     xProblem = result.error || "";
     if (xReceipt) xHandle = handle;
+    trackX(xStatus(xReceipt), handle);
     // Keep the current question, timers and result page intact.
     if (document.body.classList.contains("result")) render();
   }
@@ -54,6 +65,10 @@
     typeof github === "undefined"
       ? null
       : github.create((jump) => {
+          const status = profile.pending ? "pending" : !profile.hasName ? null :
+            profile.state === "stealth" ? "quiet" :
+            ["read", "counts"].includes(profile.state) ? profile.state : "failed";
+          stats?.source("github", status, profile.submittedLogin);
           const trigger = $("github-start");
           if (trigger) trigger.textContent = profile.label;
           if (!document.body.classList.contains("result")) return;
@@ -72,9 +87,11 @@
               resetX();
               xReceipt = result;
               if (result) xHandle = handle || "";
+              trackX(result ? xStatus(result) : null, handle);
               render();
-            }, xProblem, xFull),
-          clearX: resetX,
+            }, xProblem, xFull, trackX),
+          clearX: () => { resetX(); trackX(null); },
+          clearGitHub: () => stats?.source("github", null),
           render: () => render(),
           add,
           button,
@@ -280,6 +297,7 @@
     dialog.showModal();
     try {
       await navigator.clipboard.writeText(agentPrompt);
+      stats?.click("prompt");
       title.textContent = "Prompt copied.";
     } catch {
       if (!dialog.isConnected) return;
@@ -618,7 +636,8 @@
     }
     if (profile) {
       const box = add(form, "div", "intro-github");
-      add(box, "p", "optional", "Personalize your result (optional)");
+      add(box, "p", "optional", "For best results");
+      add(box, "p", "profile-invite", "Optional. Yoni can see your handles and quiz answers.");
       const fields = add(box, "div", "profile-fields");
       function account(id, name, placeholder) {
         const label = add(fields, "label", "profile-field");
@@ -637,6 +656,7 @@
       if (xField && /^https?:$/.test(window.location?.protocol))
         xCompare.checkAvailability().then(available => {
           if (available) return;
+          stats?.xClosed();
           // Don't steal focus, erase typed input or interrupt a round in progress.
           if (opening && !xField.value && document.activeElement !== xField) {
             xField.parentElement.remove();
@@ -657,17 +677,24 @@
     const go = add(form, "button", "action dark", "Take the quiz");
     add(go, "span", "duration", "2 min");
     go.type = "submit";
-    if (asks) add(form, "a", "agent-link", "Let my agent take it").href = "/agent";
-    const tools = add(scene, "div", "intro-tools");
-    credit(tools, "Original post by @yrechtman", "https://99d.substack.com/p/there-will-only-be-four-jobs");
     if (asks) {
-      // Copy just the public address, without a share-sheet preview or player data.
-      const url = document.querySelector('link[rel="canonical"]').href;
+      const agent = add(form, "a", "agent-link", "Let my agent take it");
+      agent.href = "/agent";
+      agent.addEventListener("click", () => stats?.click("agent"));
+    }
+    const tools = add(scene, "div", "intro-tools");
+    credit(tools, "Original post by @yrechtman", "https://99d.substack.com/p/there-will-only-be-four-jobs")
+      .addEventListener("click", () => stats?.click("post"));
+    if (asks) {
+      // Public address with a random per-play referral key.
+      const canonical = document.querySelector('link[rel="canonical"]').href;
+      const url = stats?.link(canonical, "copy") || canonical;
       let reset;
       const copy = button(tools, "copy-link", "Copy link", async () => {
         window.clearTimeout(reset);
         try {
           await navigator.clipboard.writeText(url);
+          stats?.click("copy");
           copy.textContent = "Copied!";
           reset = window.setTimeout(() => { copy.textContent = "Copy link"; }, 2000);
         } catch {
@@ -696,6 +723,7 @@
         return;
       }
       opening = false;
+      if (xEnabled && xCompare.full) stats?.xClosed();
       if (login) profile.start(login, false);
       if (handle) startX(handle);
       render();
@@ -1077,7 +1105,6 @@
     if (combined === false) return;
     // After the initial hold, allow browsing, but only export a settled verdict.
     const checking = !!receipts?.checking;
-    stats?.reveal();
     const report = game.result(answers, signals, combined?.combined);
     // While rescoring, or after a failed score, the unified deck is quiz-only.
     const ghRead = !receipts || combined?.bySource?.github ? profile?.receipt : null;
@@ -1100,13 +1127,21 @@
       if (xReceipt && !receipts) pages.push(xPage);
       if (!pages.includes(page)) page = 0;
       const deck = (cards = []);
+      let caption = "quiz";
       const lines = captions?.read(captionInput(report, report.evidence), (personal) => {
         if (cards !== deck) return;
         report.evidence.portrait = personal;
+        caption = "profile";
+        stats?.personalized();
         delete deck[0];
         if (page === 0) go(0);
       });
-      if (lines) report.evidence.portrait = lines;
+      if (lines) {
+        report.evidence.portrait = lines;
+        caption = "profile";
+      }
+      const used = (combined?.bySource?.github ? 1 : 0) | (combined?.bySource?.x ? 2 : 0);
+      stats?.reveal(report.id, checking, used, receipts ? receiptsProfile.version : undefined, !!lines);
       // Counts-only X outages, quiet accounts and failed reads don't sign the deck.
       const xPlayer = xRead?.mode === "ai" && ids.includes(xRead.id) && xHandle;
       const player = xPlayer
@@ -1169,6 +1204,7 @@
           xLink = button(bar, "github-link x-link", "", () => {
             if (xPending) {
               resetX();
+              trackX(null);
               render();
               return;
             }
@@ -1176,6 +1212,7 @@
             if (xCompare.full) {
               xCompare.remove(xReceipt);
               resetX();
+              trackX(null);
               render();
               return;
             }
@@ -1183,9 +1220,10 @@
               resetX();
               xReceipt = result;
               if (result) xHandle = handle || "";
+              trackX(result ? xStatus(result) : null, handle);
               page = result ? xPage : 0;
               render();
-            }, xProblem, xFull);
+            }, xProblem, xFull, trackX);
           });
       }
       if (xLink) {
@@ -1240,27 +1278,28 @@
       }
       save.addEventListener("click", async (event) => {
         if (checking || getCard(page).preparing) return event.preventDefault();
-        const saving = page;
+        const saving = page, savedCaption = caption;
         if (!toPhotos) {
-          stats?.card("saved", saving);
+          stats?.card("saved", saving, savedCaption);
           return;
         }
         event.preventDefault();
         if (save.getAttribute("aria-disabled") === "true") return;
         const done = await sheet();
         if (done === false) download();
-        if (done !== null) stats?.card("saved", saving);
+        if (done !== null) stats?.card("saved", saving, savedCaption);
       });
       const share = canShare && button(actions, "action dark", "Share", async () => {
         if (checking) return;
-        const sharing = page;
+        const sharing = page, sharedCaption = caption;
+        const url = "https://onlyfourjobs.com/play";
         const done = await sheet(
           "I’m " +
             (report.id === "smooth" ? "" : report.id === "sre" || report.id === "adult" ? "an " : "a ") +
             role.title +
-            ". Which job are you? https://onlyfourjobs.com/play via @yrechtman",
+            ". Which job are you? " + (stats?.link(url, "share") || url) + " via @yrechtman",
         );
-        if (done) stats?.card("shared", sharing);
+        if (done) stats?.card("shared", sharing, sharedCaption);
         else if (done === false) download();
       });
       function updateShare() {
@@ -1359,6 +1398,13 @@
       });
       swipe(img, (d) => go(-d));
       go(0);
+      if (profile) {
+        const links = add(scene, "div", "creator-links");
+        credit(links, "Follow @yrechtman", "https://x.com/yrechtman")
+          .addEventListener("click", () => stats?.click("author"));
+        credit(links, "Subscribe to 99% Derisible", "https://99d.substack.com/subscribe")
+          .addEventListener("click", () => stats?.click("subscribe"));
+      }
     } else {
       add(scene, "p", "", report.evidence.pick.headline + " " + report.evidence.lines.join(" "));
       add(scene, "p", "", report.subtype + " · " + report.mix);

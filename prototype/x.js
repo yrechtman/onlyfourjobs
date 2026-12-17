@@ -1,5 +1,5 @@
-// The visit nonce is unrelated to the quiz run. Handles are sent only to the X
-// endpoint. A finished read stays on this device for a week under a hashed key,
+// The visit nonce is unrelated to the quiz run. Submitted handles also accompany the private
+// quiz record. A finished read stays on this device for a week under a hashed key,
 // so a replay doesn't spend another of the pilot's lookups.
 const xCompare = (() => {
   let visit;
@@ -92,7 +92,7 @@ const xCompare = (() => {
   function remove(data) {
     local()?.remove(data);
   }
-  function edit(existing, onChange, problem = "", onFull) {
+  function edit(existing, onChange, problem = "", onFull, onAttempt) {
     if (full) return;
     const unified = typeof receiptsProfile !== "undefined";
     const action = unified ? "Use my posts →" : "Compare my posts →";
@@ -102,7 +102,7 @@ const xCompare = (() => {
     dialog.innerHTML = `<form>
       <div class="gh-top"><span>${unified ? "Your receipts" : "Bonus card"}</span><button class="gh-close" type="button" aria-label="Close">×</button></div>
       <h2 id="x-heading" class="big">Your timeline, decoded</h2>
-      <p>Use your public posts to personalize your results.</p>
+      <p>Personalize your result with public posts. Yoni can see your handle and answers.</p>
       <label for="x-user">Your X handle</label>
       <input id="x-user" placeholder="@username" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" required>
       <p class="gh-error" role="alert"></p>
@@ -119,6 +119,7 @@ const xCompare = (() => {
       closed = false;
     function close() {
       closed = true;
+      if (pending && !existing) onAttempt?.(null);
       pending?.abort();
       field.value = "";
       dialog.close();
@@ -147,8 +148,11 @@ const xCompare = (() => {
       submit.disabled = field.disabled = true;
       submit.textContent = "Reading your posts…";
       error.textContent = "";
+      const submitted = pending;
+      if (!existing) onAttempt?.("pending", handle);
       const result = await read(handle, pending);
-      if (closed) return;
+      if (closed || submitted !== pending) return;
+      if (!existing && !result.data) onAttempt?.(full ? "full" : "failed", handle);
       pending = null;
       if (result.data) {
         close();
