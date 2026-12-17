@@ -79,11 +79,9 @@ function headline(str, x, y, width, height) {
   return `<path d="${outline.toPathData(2)}" transform="${transform}" fill="${paper}"/>`;
 }
 
-// 1200 × 630: the full phrase and a four-color plot, with no result spoilers.
-function preview() {
-  const W = 1200,
-    H = 630,
-    cx = 955,
+// Keep the same headline and plot centered on both social canvases.
+function preview(W, H, scale) {
+  const cx = 955,
     cy = 315,
     rx = 185,
     ry = 211;
@@ -114,13 +112,13 @@ function preview() {
   });
   // Messages crops the sides. Scale the entire composition about its center
   // so both the first letter and the last point fit even in a 4:3 frame.
-  const scale = 0.72;
-  const inset = (1 - scale) / 2;
+  const left = (W - 1200 * scale) / 2;
+  const top = (H - 630 * scale) / 2;
   return svg(
     W,
     H,
     `<rect width="${W}" height="${H}" fill="${night}"/>` +
-      `<g transform="translate(${W * inset} ${H * inset}) scale(${scale})">` +
+      `<g transform="translate(${left} ${top}) scale(${scale})">` +
       headline("THERE ARE ONLY", 61, 151, 424, 62) +
       headline("FOUR JOBS.", 56, 237, 658, 181) +
       plot +
@@ -158,13 +156,15 @@ function ico(image) {
 // Fixed names at the site root: unfurlers and browsers look for these.
 function buildBrand(dir) {
   const small = png(icon(32, 7));
-  const wide = png(preview());
+  const wide = png(preview(1200, 630, 0.72));
+  // Match the 14:9 image frame observed in X Chat on iPhone.
+  const chat = png(preview(1120, 720, 0.8));
   fs.writeFileSync(path.join(dir, "favicon.svg"), icon(64, 14));
   fs.writeFileSync(path.join(dir, "favicon-32.png"), small);
   fs.writeFileSync(path.join(dir, "favicon.ico"), ico(small));
   fs.writeFileSync(path.join(dir, "apple-touch-icon.png"), png(icon(180)));
   fs.writeFileSync(path.join(dir, "og.png"), wide);
   fs.writeFileSync(path.join(dir, "og-square.png"), png(squarePreview()));
-  return wide;
+  return { wide, chat };
 }
 module.exports = buildBrand;

@@ -811,25 +811,52 @@ test("The homepage advertises a single link preview before JavaScript runs", () 
   assert.deepEqual(size, [+meta("og:image:width"), +meta("og:image:height")]);
 });
 
-test("Messages can center-crop the homepage image without clipping the headline or plot", async () => {
-  const { createCanvas, loadImage } = require("@napi-rs/canvas");
-  const image = await loadImage(fs.readFileSync("dist/web/og.png"));
-  const { width, height } = image;
-  const ctx = createCanvas(width, height).getContext("2d");
-  ctx.drawImage(image, 0, 0);
-  const { data } = ctx.getImageData(0, 0, width, height);
-  const pixels = new Uint32Array(data.buffer, data.byteOffset, width * height);
-  let left = width, right = -1;
-  for (let i = 0; i < pixels.length; i++) {
-    if (pixels[i] === pixels[0]) continue;
-    left = Math.min(left, i % width);
-    right = Math.max(right, i % width);
-  }
-  // The observed 840 × 540 bubble is wider than 4:3. Protect the narrower crop too.
-  const margin = (width - height * 4 / 3) / 2 + 20;
-  assert.ok(left < right, "Missing preview artwork");
-  assert.ok(left >= margin && right < width - margin, `Artwork spans x=${left}–${right}`);
+test("Chat shares open the same quiz directly with their own URL and preview", () => {
+  const html = fs.readFileSync("dist/web/play.html", "utf8");
+  const home = fs.readFileSync("dist/web/index.html", "utf8");
+  assert.equal(html.slice(html.indexOf("<body>")), home.slice(home.indexOf("<body>")));
+  const { head } = parseHTML(html).document;
+  const url = "https://onlyfourjobs.com/play";
+  assert.equal(head.querySelector('link[rel="canonical"]').getAttribute("href"), url);
+  assert.equal(head.querySelector('[property="og:url"]').content, url);
+  assert.equal(head.querySelectorAll('[property="og:image"]').length, 1);
+  const src = head.querySelector('[property="og:image"]').content;
+  assert.equal(head.querySelector('[name="twitter:image"]').content, src);
+  assert.equal(head.querySelector('[property="og:image:secure_url"]').content, src);
+  assert.equal(head.querySelector('[property="og:image:width"]').content, "1120");
+  assert.equal(head.querySelector('[property="og:image:height"]').content, "720");
+  assert.equal(head.querySelector('[name="twitter:title"]').content, "There Are Only Four Jobs");
+  const data = fs.readFileSync("dist/web" + new URL(src).pathname);
+  const hash = require("node:crypto").createHash("sha256").update(data).digest("hex").slice(0, 12);
+  assert.equal(src, "https://onlyfourjobs.com/assets/only-four-jobs-play-" + hash + ".png");
+  assert.deepEqual([data.readUInt32BE(16), data.readUInt32BE(20)], [1120, 720]);
+  assert.ok(require("../vercel.json").rewrites.some(r =>
+    r.source === "/play" && r.destination === "/play.html"));
 });
+
+for (const file of ["index.html", "play.html"]) {
+  test(`A chat crop of ${file} keeps the entire headline and plot`, async () => {
+    const { createCanvas, loadImage } = require("@napi-rs/canvas");
+    const { head } = parseHTML(fs.readFileSync("dist/web/" + file, "utf8")).document;
+    const src = head.querySelector('[property="og:image"]').content;
+    const image = await loadImage(fs.readFileSync("dist/web" + new URL(src).pathname));
+    const { width, height } = image;
+    const ctx = createCanvas(width, height).getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(0, 0, width, height);
+    const pixels = new Uint32Array(data.buffer, data.byteOffset, width * height);
+    let left = width, right = -1;
+    for (let i = 0; i < pixels.length; i++) {
+      if (pixels[i] === pixels[0]) continue;
+      left = Math.min(left, i % width);
+      right = Math.max(right, i % width);
+    }
+    // The observed 840 × 540 bubble is wider than 4:3. Protect the narrower crop too.
+    const margin = (width - height * 4 / 3) / 2 + 20;
+    assert.ok(left < right, "Missing preview artwork");
+    assert.ok(left >= margin && right < width - margin, `Artwork spans x=${left}–${right}`);
+  });
+}
 
 test("The site ships icons, a root favicon and a public crawler policy", () => {
   const html = fs.readFileSync("dist/web/index.html", "utf8");
@@ -996,7 +1023,7 @@ test("iPhone export recovers after a failed or stalled card download", async () 
   await settle();
   assert.equal(shared.length, 2);
   assert.equal(shared[0].text, undefined);
-  assert.match(shared[1].text, /onlyfourjobs\.com/);
+  assert.ok(shared[1].text.includes("https://onlyfourjobs.com/play"));
   for (const { files } of shared) {
     assert.equal(files[0].name, save.download);
     assert.doesNotMatch(files[0].name, /-(read|split|match|blind-spot)\.png$/);

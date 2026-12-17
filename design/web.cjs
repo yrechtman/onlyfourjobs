@@ -61,14 +61,24 @@ function buildWeb(dest, posters, fontFiles, quizPage) {
     Object.entries(webPosters).map(([title, { url, caption }]) => [title, { url, caption }]),
   );
   fs.writeFileSync(path.join(dest, "agent-art.json"), JSON.stringify({ covers, matches }));
-  // A new preview gets a new URL on the next crawl. Keep /og.png for old links.
-  const wide = require("./brand.cjs")(dir);
-  const preview = asset("only-four-jobs", "png", wide);
+  const { wide, chat } = require("./brand.cjs")(dir);
   const html = quizPage(webPosters, faces, track, true, matches);
-  fs.writeFileSync(
-    path.join(dir, "index.html"),
-    html.replaceAll("https://onlyfourjobs.com/og.png", "https://onlyfourjobs.com/" + preview),
-  );
+  // A query string still advertises the homepage's canonical URL. Give chat
+  // shares their own page and image without redirecting or changing the quiz.
+  const home = "https://onlyfourjobs.com/";
+  function writePage(file, slug, title, image) {
+    const imageUrl = home + asset("only-four-jobs" + (slug ? "-" + slug : ""), "png", image);
+    const page = html.replace(/<head>[\s\S]*?<\/head>/, head => head
+      .replaceAll('"' + home + '"', '"' + home + slug + '"')
+      .replaceAll("Only Four Jobs</title>", title + "</title>")
+      .replaceAll(/((?:og|twitter):title" content=")Only Four Jobs"/g, '$1' + title + '"')
+      .replaceAll(home + "og.png", imageUrl)
+      .replace(/(og:image:width" content=")\d+/, (_, prefix) => prefix + image.readUInt32BE(16))
+      .replace(/(og:image:height" content=")\d+/, (_, prefix) => prefix + image.readUInt32BE(20)));
+    fs.writeFileSync(path.join(dir, file), page);
+  }
+  writePage("index.html", "", "Only Four Jobs", wide);
+  writePage("play.html", "play", "There Are Only Four Jobs", chat);
   fs.writeFileSync(path.join(dir, "robots.txt"), "User-agent: *\nAllow: /\n");
 }
 module.exports = buildWeb;

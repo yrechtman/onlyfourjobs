@@ -12,7 +12,18 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/assets/only-four-jobs-ef5566aeb26a.png",
+      "destination": "/og.png",
+      "permanent": false
+    }
+  ],
   "rewrites": [
+    {
+      "source": "/play",
+      "destination": "/play.html"
+    },
     {
       "source": "/mcp",
       "destination": "/api/mcp"

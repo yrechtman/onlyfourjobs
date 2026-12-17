@@ -1268,7 +1268,7 @@
           "I’m " +
             (/^[AEIOU]/.test(role.title) ? "an " : "a ") +
             role.title +
-            ". Which job are you? onlyfourjobs.com via @yrechtman",
+            ". Which job are you? https://onlyfourjobs.com/play via @yrechtman",
         );
         if (done) stats?.card("shared", sharing);
         else if (done === false) download();
