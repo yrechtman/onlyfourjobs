@@ -112,13 +112,19 @@ function preview() {
     const [x, y] = at(axis, shapes[i][i]);
     plot += `<circle cx="${x}" cy="${y}" r="9" fill="${axis[3]}"/>`;
   });
+  // Messages crops the sides. Scale the entire composition about its center
+  // so both the first letter and the last point fit even in a 4:3 frame.
+  const scale = 0.72;
+  const inset = (1 - scale) / 2;
   return svg(
     W,
     H,
     `<rect width="${W}" height="${H}" fill="${night}"/>` +
+      `<g transform="translate(${W * inset} ${H * inset}) scale(${scale})">` +
       headline("THERE ARE ONLY", 61, 151, 424, 62) +
       headline("FOUR JOBS.", 56, 237, 658, 181) +
-      plot,
+      plot +
+      "</g>",
   );
 }
 
