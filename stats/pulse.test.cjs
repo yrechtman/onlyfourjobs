@@ -65,9 +65,31 @@ test("Read-only smoke checks catch a tiled preview, a broken API and a timeout",
     '<script>window.startQuizStats = function(){return "/api/runs"}</script>' +
     '<meta property="og:image" content="https://onlyfourjobs.com/assets/only-four-jobs-aaaaaaaaaaaa.png">'.repeat(2);
   const checks = await probe(async url => {
+    if (url.endsWith("/play")) return new Response("", { status: 404 });
     if (url.endsWith("/mcp")) throw new DOMException("Timed out", "TimeoutError");
     if (url.endsWith("/api/runs")) return new Response("", { status: 503 });
     return new Response(page);
   });
-  assert.deepEqual(checks.map(x => x.error), ["Preview metadata", "Unexpected HTTP 503", "Timeout"]);
+  assert.deepEqual(checks.map(x => x.error), ["Preview metadata", "HTTP 404", "Unexpected HTTP 503", "Timeout"]);
+});
+
+test("Chat probe rejects a homepage alias or a different image at the advertised URL", async () => {
+  const html = fs.readFileSync("dist/web/play.html", "utf8");
+  // Local builds omit analytics unless production tracking is enabled.
+  const page = html.replace(/<script>[\s\S]*?<\/script>/,
+    '<script>window.startQuizStats = function(){return "/api/runs"}</script>');
+  async function check(body, wrongImage = false) {
+    const results = await probe(async url => {
+      const path = new URL(url).pathname;
+      if (path === "/play") return new Response(body);
+      if (path.startsWith("/assets/"))
+        return new Response(fs.readFileSync("dist/web" + (wrongImage ? "/og.png" : path)));
+      return new Response("", { status: 503 });
+    });
+    return results.find(c => c.name === "Chat preview").error;
+  }
+  assert.equal(await check(page), null);
+  assert.equal(await check(page.replace('rel="canonical" href="https://onlyfourjobs.com/play"',
+    'rel="canonical" href="https://onlyfourjobs.com/"')), "Preview metadata");
+  assert.equal(await check(page, true), "Preview mismatch");
 });

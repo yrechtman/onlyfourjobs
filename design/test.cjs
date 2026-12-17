@@ -2723,3 +2723,11 @@ test("The source table shows the actual split and the browser rejects inconsiste
   assert.equal(bad.$(".source-scores"), null);
   assert.ok(bad.$(".retry-score"));
 });
+
+test("Saved A2 cards can fetch the corrected PNG without following a redirect", () => {
+  const legacy = "/assets/only-four-jobs-ef5566aeb26a.png";
+  assert.deepEqual(fs.readFileSync("dist/web" + legacy), fs.readFileSync("dist/web/og.png"));
+  const config = require("../vercel.json");
+  assert.ok(!config.redirects.some(r => r.source === legacy));
+  assert.ok(config.redirects.some(r => r.source === "/play/" && r.destination === "/play"));
+});

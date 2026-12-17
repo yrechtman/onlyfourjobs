@@ -7,29 +7,35 @@ async function probe(request = fetch) {
   const get = (path, init) => request(origin + path, {
     signal: AbortSignal.timeout(12000), redirect: "error", ...init,
   });
+  async function checkPage(path, title, width, height, filename) {
+    const response = await get(path);
+    if (!response.ok) return "HTTP " + response.status;
+    const html = await response.text();
+    if (!html.includes(`<title>${title}</title>`) || !html.includes('id="stage"'))
+      return "Quiz missing";
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+    if (!script?.includes("window.startQuizStats = function") || !script.includes("/api/runs"))
+      return "Recorder missing";
+    // Parse the shipped bundle without running downloaded JavaScript.
+    new Script(script);
+    const images = [...html.matchAll(/property="og:image" content="([^"]+)"/g)];
+    const url = images[0]?.[1];
+    const hash = url?.match(/-([a-f0-9]{12})\.png$/)?.[1];
+    if (images.length !== 1 || !hash || url !== origin + "/assets/" + filename + "-" + hash + ".png" ||
+        !html.includes(`name="twitter:image" content="${url}"`) ||
+        !html.includes(`property="og:url" content="${origin + path}"`) ||
+        !html.includes(`rel="canonical" href="${origin + path}"`))
+      return "Preview metadata";
+    const image = await get(new URL(url).pathname);
+    if (!image.ok) return "Preview HTTP " + image.status;
+    const png = Buffer.from(await image.arrayBuffer());
+    if (png.length < 24 || png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height ||
+        createHash("sha256").update(png).digest("hex").slice(0, 12) !== hash)
+      return "Preview mismatch";
+  }
   const checks = {
-    async Homepage() {
-      const response = await get("/");
-      if (!response.ok) return "HTTP " + response.status;
-      const html = await response.text();
-      if (!html.includes("<title>Only Four Jobs</title>") || !html.includes('id="stage"'))
-        return "Quiz missing";
-      const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
-      if (!script?.includes("window.startQuizStats = function") || !script.includes("/api/runs"))
-        return "Recorder missing";
-      // Parse the shipped bundle without running downloaded JavaScript.
-      new Script(script);
-      const images = [...html.matchAll(/property="og:image" content="([^"]+)"/g)];
-      const url = images[0]?.[1];
-      const hash = url?.match(/^https:\/\/onlyfourjobs\.com\/assets\/only-four-jobs-([a-f0-9]{12})\.png$/)?.[1];
-      if (images.length !== 1 || !hash) return "Preview metadata";
-      const image = await get(new URL(url).pathname);
-      if (!image.ok) return "Preview HTTP " + image.status;
-      const png = Buffer.from(await image.arrayBuffer());
-      if (png.length < 24 || png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630 ||
-          createHash("sha256").update(png).digest("hex").slice(0, 12) !== hash)
-        return "Preview mismatch";
-    },
+    Homepage: () => checkPage("/", "Only Four Jobs", 1200, 630, "only-four-jobs"),
+    "Chat preview": () => checkPage("/play", "There Are Only Four Jobs", 1120, 720, "only-four-jobs-play"),
     async "Quiz API"() {
       // GET should reach the POST-only handler without writing an analytics row.
       const r = await get("/api/runs");

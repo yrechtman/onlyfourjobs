@@ -62,6 +62,9 @@ function buildWeb(dest, posters, fontFiles, quizPage) {
   );
   fs.writeFileSync(path.join(dest, "agent-art.json"), JSON.stringify({ covers, matches }));
   const { wide, chat } = require("./brand.cjs")(dir);
+  // A saved card can request the first, tightly cropped A2 image directly.
+  // Serve the safe wide image even if the client won't follow image redirects.
+  fs.writeFileSync(path.join(assets, "only-four-jobs-ef5566aeb26a.png"), wide);
   const html = quizPage(webPosters, faces, track, true, matches);
   // A query string still advertises the homepage's canonical URL. Give chat
   // shares their own page and image without redirecting or changing the quiz.
