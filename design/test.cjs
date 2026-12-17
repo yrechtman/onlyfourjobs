@@ -2163,12 +2163,14 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
   $(".x-link").click();
   $(".x-dialog .gh-clear").click();
   assert.equal($(".card").alt, original);
-  const enabled = fs.readFileSync("dist/web/index.html", "utf8").includes("/api/portrait");
+  const job = game.ids.find(k => game.roles[k].title === $("#scene h2").textContent) || "smooth";
+  const enabled = fs.readFileSync("dist/web/index.html", "utf8").includes("/api/portrait") &&
+    (job === "adult" || job === "smooth");
   assert.equal(requests.length, enabled ? 2 : 1);
   if (enabled) {
     assert.equal(requests[1][0], "/api/portrait");
     assert.deepEqual(requests[1][1], {
-      job: game.ids.find(k => game.roles[k].title === $("#scene h2").textContent) || "smooth",
+      job,
       x: ["You ask who gets left behind.", "You consider how the new shift affects drivers."],
     });
     captionReply(Response.json(["you check the shift.", "drivers get a veto."]));

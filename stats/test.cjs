@@ -1623,13 +1623,18 @@ const activity = {
 test("Portrait copy accepts only supported public observations and the final job", () => {
   const { job, github, x } = activity;
   const facts = [
-    { source: "GitHub", text: github, url: "https://example.org", title: "private" },
-    ...x.map(text => ({ source: "X", text, post: 1 })),
+    { source: "GitHub", role: job, text: github, url: "https://example.org", title: "private" },
+    ...x.map(text => ({ source: "X", role: job, text, post: 1 })),
   ];
   assert.deepEqual(portrait.select(job, facts, ["sample"]), activity);
   assert.deepEqual(portrait.select(job, facts, ["Karaoke"]), { job, x });
   assert.deepEqual(portrait.select(job, facts.slice(0, 2), []), { job, github });
   assert.equal(portrait.select(job, [], []), null);
+  assert.equal(portrait.select("sre", facts, []), null);
+  const mixed = [{ ...facts[0], role: "sre" }, ...facts.slice(1)];
+  assert.deepEqual(portrait.select(job, mixed, []), { job, x });
+  assert.deepEqual(portrait.select("sre", mixed, []), { job: "sre", github });
+  assert.deepEqual(portrait.select("smooth", mixed, []), { ...activity, job: "smooth" });
   for (const body of [
     {}, { job }, { job: "CEO", github }, { ...activity, login: "foo" },
     { job, github: "See https://example.com" }, { job, x: [x[0], x[0]] },
@@ -1638,23 +1643,53 @@ test("Portrait copy accepts only supported public observations and the final job
   ]) assert.equal(portraitModel.input(body), null);
 });
 test("Portrait model receives a capped request and returns only grounded, short copy", async () => {
-  const good = { detail: "karaoke", setup: "you built karaoke for notes", punchline: "even the minutes have a chorus" };
+  const good = { detail: "meeting notes into karaoke lyrics", setup: "you built karaoke for notes", punchline: "even the minutes have a chorus" };
+  let calls = 0, signal;
   const result = await portraitModel.analyze(activity, "mock", async (url, options) => {
     const request = JSON.parse(options.body);
     assert.equal(request.store, false);
     assert.equal(request.providerOptions.gateway.zeroDataRetention, true);
-    assert.ok(request.max_completion_tokens <= 1050);
-    assert.deepEqual(JSON.parse(request.messages[1].content), activity);
-    return Response.json({ choices: [{ message: { content: JSON.stringify(good) } }] });
+    const review = ++calls === 2;
+    assert.ok(request.max_tokens <= (review ? 180 : 680));
+    signal ??= options.signal;
+    assert.equal(options.signal, signal);
+    const payload = JSON.parse(request.messages[1].content);
+    assert.deepEqual(payload, review
+      ? { ...activity, caption: good.setup + " " + good.punchline } : activity);
+    const content = JSON.stringify(review ? { keep: true, problem: "" } : good);
+    return Response.json({ choices: [{ message: { content } }] });
   });
+  assert.equal(calls, 2);
   assert.deepEqual(result, [good.setup, good.punchline]);
   for (const bad of [null, {}, { setup: "you ship fast", punchline: "you break things" },
     { ...good, detail: "unicorn", setup: "you built a unicorn" },
     { ...good, detail: "lyrics" }, { ...good, detail: "built" },
+    { ...good, detail: "karaoke lyrics you describe" }, // crosses sources
+    { ...good, detail: "karaoke lyrics in meetings" }, // invented phrase
+    { ...good, detail: "you ask for ideas" }, // unrelated evidence
+    { ...good, detail: "notes into karaoke", setup: "you like karaokebars" },
     { ...good, detail: "karaoke", setup: "you like karaokebars" },
     ...["", "hello\nthere", "@who", "go to site.com", "x".repeat(35), "42 commits"]
       .map(punchline => ({ ...good, punchline }))])
     assert.equal(portraitModel.check(activity, bad), null);
+});
+test("Unsupported stories stop before review, and a veto keeps the quiz line", async () => {
+  const draft = { detail: "meeting notes into karaoke lyrics", setup: "you built karaoke for notes",
+    punchline: "even the minutes have a chorus" };
+  for (const [candidate, verdict, expected] of [
+    [{ ...draft, detail: "notes about the budget" }, null, 1],
+    [{ detail: "", setup: "", punchline: "" }, null, 1],
+    [draft, { keep: false, problem: "unsupported action" }, 2],
+    [draft, { keep: "true" }, 2],
+  ]) {
+    let calls = 0;
+    const result = await portraitModel.analyze(activity, "mock", async () => {
+      const content = JSON.stringify(++calls === 1 ? candidate : verdict);
+      return Response.json({ choices: [{ message: { content } }] });
+    });
+    assert.equal(result, null);
+    assert.equal(calls, expected);
+  }
 });
 test("One portrait per read, with no stale captions after editing or replay", async () => {
   const calls = [], shown = [];

@@ -16,7 +16,10 @@ const portraitCopy = (() => {
     return github || x ? { job, ...(github && { github }), ...(x && { x }) } : null;
   }
   function select(job, facts, handles) {
-    const usable = facts.filter(f => safe(f.text) && !handles.some(h => h &&
+    // The subject of the public work can disagree with the winning job.
+    // Don't ask a writer to turn unrelated evidence into a story about it.
+    const usable = facts.filter(f => (job === "smooth" || f.role === job) &&
+      safe(f.text) && !handles.some(h => h &&
       f.text.toLowerCase().split(/[^a-z0-9_-]+/).includes(h.toLowerCase())));
     const github = usable.find(f => f.source === "GitHub")?.text;
     const x = usable.filter(f => f.source === "X").slice(0, 2).map(f => f.text);
