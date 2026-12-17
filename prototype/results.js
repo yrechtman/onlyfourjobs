@@ -159,7 +159,7 @@ function loadedCard(url, notify, fallback) {
   if (notify && !entry.done && entry.image.complete === false) entry.waiting.add(notify);
   return null;
 }
-// The player's handle replaces the page counter, top right, in the header's type.
+// Use the top right of the header for the player's handle.
 function stampHandle(c, player, color) {
   c.fillStyle = color;
   c.font = "800 41px Inter";
@@ -271,18 +271,6 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     text("ONLY FOUR JOBS", 48, 80, 43);
     if (credit) stampAgentCredit(c, report, mark, ink);
     else if (player) stampHandle(c, player, ink);
-    else text(
-      i >= githubPage
-        ? "BONUS"
-        : "0" + (i + 1) + " / " + String(githubPage).padStart(2, "0"),
-      1032,
-      80,
-      41,
-      "800 Inter",
-      ink,
-      330,
-      "right",
-    );
     rect(48, 108, 984, 6);
     // Shrink a long label rather than squeeze it.
     let size = 38;

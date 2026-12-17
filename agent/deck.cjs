@@ -19,12 +19,12 @@ main.result{max-width:970px;display:grid;grid-template-columns:minmax(0,1.18fr) 
 .deck figure{flex:0 0 100%;margin:0;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
 .deck img{margin:0;aspect-ratio:4/5;background:#eae8dd}
 .pager,.tools,.heading,.score{display:flex;align-items:center;gap:10px}
-.pager{margin:12px 0}
+.pager{margin:2px 0 6px}
 .pager button,.tools button,.tools a{display:flex;justify-content:center;align-items:center;color:inherit;min-height:46px;border:2px solid;background:transparent;cursor:pointer;font:800 16px Inter,system-ui,sans-serif;text-decoration:none}
-.pager button{min-width:48px;padding:0;font-size:25px}
+.pager button{min-width:48px;padding:0;font-size:25px;border:0}
 .pager button:disabled{opacity:.32;cursor:default}
-.pager .position{flex:1;text-align:center;font-weight:800;line-height:1.3}
-#counter{display:block;color:#5d5b56;font-size:13px;font-variant-numeric:tabular-nums}
+.pager .position{flex:1;text-align:center;font-weight:600;line-height:1.3;font-size:15px}
+#counter{margin-left:10px;color:#5d5b56;font-size:13px;font-variant-numeric:tabular-nums}
 .tools>*{flex:1}
 .tools a{color:#f8f7ef;background:#131311;border-color:#131311;padding:12px 4px}
 .tools [hidden]{display:none}
@@ -180,7 +180,7 @@ function shareBody(r) {
       <div class="position" aria-live="polite" aria-atomic="true"><span id="card-title">${escape(cards[0].label)}</span><span id="counter">1 / ${cards.length}</span></div>
       <button type="button" aria-label="Next card">→</button>
     </div>
-    <div class="tools"><a href="${base}${imagePath("card")}" download="only-four-jobs-card.png">Save card ↓</a><button type="button" id="share" hidden>Share card</button></div>
+    <div class="tools"><a href="${base}${imagePath("card")}" download="only-four-jobs-card.png">Save PNG</a><button type="button" id="share" hidden>Share</button></div>
     </section>
     <section class="summary">
       <div class="heading"><a href="/">Only Four Jobs</a><span>${logo}${escape(r.agentName)}</span></div>
@@ -190,8 +190,8 @@ function shareBody(r) {
       <details><summary>What ${escape(r.agentName)} picked</summary>
         ${r.id === "smooth" ? `<p>Smooth means every job scored at least ${game.smoothFloor} and the four scores are within ${game.smoothSpread} points of each other.</p>` : ""}
         ${picks}</details>
-      <a class="action" href="/">Take it yourself →</a>
-      <a class="action light" href="/agent">Have your agent take it</a>
+      <a class="action" href="/">Take the quiz</a>
+      <a class="action light" href="/agent">Let my agent take it</a>
     </section>${controls}`;
 }
 module.exports = { css, escape, explanation, shareBody };

@@ -115,11 +115,11 @@ header .github-link {
   text-decoration: underline;
 }
 .result:has(.github-bar) main {
-  width: min(92vw, 465px, calc((100svh - 237px) * 0.8));
+  width: min(92vw, 465px, calc((100svh - 202px) * 0.8));
 }
 @media (min-width: 761px) {
   .result:has(.github-bar) main {
-    width: min(465px, calc((100svh - 265px) * 0.8));
+    width: min(465px, calc((100svh - 232px) * 0.8));
   }
 }
 @media (max-width: 365px) {

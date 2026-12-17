@@ -26,9 +26,9 @@ const faces = [
   .join("");
 const style = faces + `*{box-sizing:border-box}body{margin:0;background:#f8f7ef;color:#131311;font:500 16px/1.45 Inter,system-ui,-apple-system,sans-serif}
 main{max-width:560px;margin:0 auto;padding:28px 20px 48px}
-.brand{font-weight:800;letter-spacing:-.02em;border-bottom:4px solid #131311;padding-bottom:10px;display:flex;justify-content:space-between}
+.brand{font-weight:800;letter-spacing:-.02em;border-bottom:4px solid #131311;padding-bottom:10px}
 .brand a{color:inherit;text-decoration:none}
-h1{font:400 44px/1 Anton,Impact,sans-serif;text-transform:uppercase;margin:22px 0 10px}
+h1{font:400 clamp(44px,11vw,68px)/1.05 Anton,Impact,sans-serif;text-transform:uppercase;text-wrap:balance;margin:22px 0 10px}
 h2{font-size:15px;font-weight:800;margin:26px 0 8px}
 p{margin:0 0 10px}small,.gray{color:#5d5b56}
 .copy{display:flex;border:1.5px solid #131311;background:white;margin-bottom:8px}
@@ -37,8 +37,8 @@ p{margin:0 0 10px}small,.gray{color:#5d5b56}
 .action{display:block;text-align:center;background:#131311;color:#f8f7ef;font-weight:800;padding:15px;text-decoration:none;margin-top:18px}
 .action.light{background:none;color:#131311;border:1.5px solid #131311;margin-top:10px}
 button.action{width:100%;border:0;font:800 17px Inter,system-ui,sans-serif;cursor:pointer}
-.hint{margin-top:8px;text-align:center}
-.notice{margin-top:22px;font-size:14px}
+.return{display:block;text-align:center;color:inherit;margin-top:26px;padding:12px 0;text-underline-offset:3px}
+.notice{margin:12px 0 30px;font-size:14px;color:#5d5b56}
 details{margin-top:26px;border-top:1px solid #c9c7bd;padding-top:14px}
 summary{font-weight:800;cursor:pointer}
 details h2{margin-top:16px}
@@ -86,7 +86,7 @@ function page({ title, description, image, url, body, brand = true }) {
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@yrechtman">
 <meta name="twitter:title" content="${escape(title)}"><meta name="twitter:description" content="${escape(description)}">
 <meta name="twitter:image" content="${escape(image)}"><style>${style}${brand ? "" : css}</style></head>
-<body><main${brand ? "" : ' class="result"'}>${brand ? '<div class="brand"><a href="/">ONLY FOUR JOBS</a><span>AGENT MODE</span></div>' : ""}${body}</main>${brand ? script : ""}</body></html>`;
+<body><main${brand ? "" : ' class="result"'}>${brand ? '<div class="brand"><a href="/">ONLY FOUR JOBS</a></div>' : ""}${body}</main>${brand ? script : ""}</body></html>`;
 }
 
 function setup() {
@@ -101,21 +101,20 @@ function setup() {
     description: "Skip the quiz. Your agent has seen how you work. Let it answer for you.",
     image: site + "/og.png",
     url: site + "/agent",
-    body: `<h1>Skip the quiz. Your agent takes it.</h1>
-<p>It's seen your 2am prompts. Paste one prompt into ChatGPT, Claude, Gemini or any agent. It plays launch week as you and sends back six cards. It gets to roast you on the cover.</p>
+    body: `<h1>How well does your agent know you?</h1>
+<p>Paste the prompt into ChatGPT, Claude or your usual agent. It’ll answer as you and send a link to six cards. It might roast you on the cover.</p>
 <button type="button" class="action" data-copy="${escape(paste)}" data-done="Copied. Now paste it into your agent.">Copy the prompt</button>
-<p class="hint"><small>Your agent writes the link. You open it to see the cards.</small></p>
-<p class="notice"><strong>Before you share</strong> · ${escape(agent.shareNotice)}</p>
-<h2>Use Claude Code? One command.</h2>
+<p class="notice">Anyone with the link can see every answer, including the confessions. Share just the PNG to keep the rest private.</p>
+<details><summary>Run once in Claude Code</summary>
 ${copyBox(oneCommand)}
 <p><small>This approves the two quiz tools for one run.</small></p>
-<details><summary>Add it as an MCP server instead</summary>
+</details>
+<details><summary>Connect via MCP</summary>
 <h2>Claude Code</h2>${copyBox("claude mcp add --transport http onlyfourjobs " + mcpUrl)}
 <h2>Claude, ChatGPT, Cursor or anything else</h2><p class="gray">Add a custom connector or MCP server with this URL.</p>${copyBox(mcpUrl)}
 <h2>Then ask it</h2>${copyBox(ask)}
 </details>
-<p class="notice"><small>No sign-in. We log the job and agent type for usage counts.</small></p>
-<a class="action" href="/">Or take it yourself →</a>`,
+<a class="return" href="/">Take the quiz yourself</a>`,
   });
 }
 
@@ -127,7 +126,7 @@ function mistake(errors) {
     image: site + "/og.png",
     url: site + "/agent",
     body: `<h1>Your agent fumbled the link.</h1>
-<p>Paste this back to it and ask for a fixed link:</p>
+<p>Send these errors to your agent for a new link.</p>
 <ul class="errors">${errors.map((e) => "<li>" + escape(e) + "</li>").join("")}</ul>
 <a class="action" href="/agent">Start over</a>`,
   });

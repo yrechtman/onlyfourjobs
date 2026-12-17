@@ -256,7 +256,7 @@ test("Share page, card and link preview rebuild from the code alone", async () =
   const get = (url) => call(page, { method: "GET", url });
   const setup = await get("/api/agent");
   assert.equal(setup.status, 200);
-  assert.match(setup.body, /Anyone with the link can recover every answer .*including the confessions/);
+  assert.match(setup.body, /Anyone with the link can see every answer, including the confessions/);
   assert.match(setup.body, /Share just the PNG/);
   assert.doesNotMatch(setup.body, /we keep nothing/i);
   assert.match(setup.body, /claude mcp add --transport http onlyfourjobs https:\/\/onlyfourjobs.com\/mcp/);
@@ -444,12 +444,13 @@ test("A pasted link redirects to its card; a broken one says what to fix", async
   assert.equal((await get("/api/agent?c=new&f=card&monday=a")).status, 404);
 });
 
-test("The setup page leads with one copy button, then one command", async () => {
+test("The setup page keeps commands inside optional instructions", async () => {
   const { body } = await call(page, { method: "GET", url: "/api/agent" });
   const button = body.indexOf(">Copy the prompt</button>");
   const command = body.indexOf("claude --mcp-config");
-  const more = body.indexOf("<details>");
-  assert.ok(button > 0 && command > button && more > command);
+  const more = body.indexOf("<details><summary>Run once in Claude Code");
+  assert.ok(button > 0 && more > button && command > more && command < body.indexOf("</details>"));
+  assert.ok(body.includes("<details><summary>Connect via MCP"));
   // The button copies the whole prompt, escaped into the attribute.
   const copied = body.match(/data-copy="([^"]+)" data-done=/)[1];
   const unescaped = copied.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");

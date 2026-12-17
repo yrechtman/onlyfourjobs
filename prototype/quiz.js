@@ -14,7 +14,6 @@
     opening = true,
     locked = false,
     page = 0,
-    extras = false,
     cards = null,
     undoStep = null;
   // xHandle is kept in memory only, to print on the player's own cards.
@@ -167,7 +166,6 @@
       outro = 0;
       locked = false;
       page = 0;
-      extras = false;
       cards = null;
       render();
     };
@@ -251,7 +249,7 @@
     const title = add(dialog, "h2", "big", "Copying prompt…");
     title.id = "handoff-title";
     title.setAttribute("aria-live", "polite");
-    add(dialog, "p", "", "Paste it into ChatGPT, Claude or your agent. It’ll take the quiz as you and send back a link. It might roast you on the cover.");
+    add(dialog, "p", "", "Paste it into ChatGPT, Claude or your agent. It’ll take the quiz for you and reply with a link.");
     const play = button(dialog, "action dark", "Keep playing", () => dialog.close());
     dialog.onclose = () => {
       dialog.remove();
@@ -279,6 +277,11 @@
     return add(scene, "div", "chat");
   }
   function message(chat, [name, text], lead) {
+    const last = chat.lastElementChild;
+    if (last?.querySelector(".avatar." + name.toLowerCase())) {
+      add(last.querySelector(".incoming"), "p", "msg", text);
+      return;
+    }
     const row = add(chat, "div", "bubble");
     add(row, "span", "avatar " + name.toLowerCase(), name[0]).setAttribute(
       "aria-hidden",
@@ -454,8 +457,6 @@
         calendarDrag(b, bin, id);
       }
       if (q.kind === "screen") miniScreen(b, id);
-      if (q.kind === "review")
-        add(b, "span", "quote", "“").setAttribute("aria-hidden", "true");
       add(b, "span", "", text);
     });
   }
@@ -561,7 +562,6 @@
           render(next);
         }, 200);
       });
-      add(b, "span", "", "→").setAttribute("aria-hidden", "true");
     });
     undoStep = () => {
       if (!path) return false;
@@ -574,27 +574,16 @@
     add(scene, "h2", "big", "Which one are you?");
     const list = add(scene, "ul", "jobs");
     const lines = {
-      hot: ["Got us the meeting.", "Knows the host. And the buyer."],
-      slop: ["Already shipped it.", "Built it during the pitch."],
-      sre: ["Kept it running.", "Fixed it before you woke up."],
-      adult: ["Saw it coming.", "Killed it before it cost us."],
+      hot: "Got us the meeting.",
+      slop: "Already shipped it.",
+      sre: "Kept it running.",
+      adult: "Saw it coming.",
     };
-    // The sequence matches the four bands of the wordmark on every screen.
     for (const key of ids) {
-      const row = add(list, "li");
-      const flip = button(row, "job", "", () => {
-        const next = flip.getAttribute("aria-pressed") !== "true";
-        flip.setAttribute("aria-pressed", String(next));
-        copy.textContent = lines[key][Number(next)];
-      });
-      flip.setAttribute("aria-pressed", "false");
-      flip.setAttribute("aria-label", roles[key].title);
-      const tag = add(flip, "b", "", roles[key].title);
-      tag.style.background = roles[key].color;
-      tag.style.color = roles[key].ink;
-      const copy = add(flip, "span", "", lines[key][0]);
-      copy.id = "example-" + key;
-      flip.setAttribute("aria-describedby", copy.id);
+      const row = add(list, "li", "job");
+      row.style.borderColor = roles[key].color;
+      add(row, "b", "", roles[key].title);
+      add(row, "span", "", lines[key]);
     }
     const form = add(scene, "form");
     let field, xField, error;
@@ -636,11 +625,13 @@
       field.addEventListener("input", edited);
       xField?.addEventListener("input", edited);
     }
-    const go = add(form, "button", "action dark", "Take the quiz →");
+    const go = add(form, "button", "action dark", "Take the quiz");
+    add(go, "span", "duration", "2 min");
     go.type = "submit";
+    if (asks) add(form, "a", "agent-link", "Let my agent take it").href = "/agent";
+    const tools = add(scene, "div", "intro-tools");
+    credit(tools, "Original post by @yrechtman", "https://99d.substack.com/p/there-will-only-be-four-jobs");
     if (asks) {
-      const tools = add(form, "div", "intro-tools");
-      add(tools, "a", "agent-link", "Let my AI agent take it").href = "/agent";
       // Copy just the public address, without a share-sheet preview or player data.
       const url = document.querySelector('link[rel="canonical"]').href;
       let reset;
@@ -663,10 +654,6 @@
       });
       copy.setAttribute("aria-live", "polite");
     }
-    const byline = add(scene, "p", "pitch", "2 min · Based on ");
-    credit(byline, "a post", links.post);
-    byline.append(" by ");
-    credit(byline, "@yrechtman", links.x);
     form.onsubmit = (e) => {
       e.preventDefault();
       if (!opening) return;
@@ -729,7 +716,7 @@
       showResult(scene);
       return;
     }
-    if (agentPrompt && !opening) {
+    if (agentPrompt && !opening && i < total) {
       const copy = button(info, "prompt-link", "Copy agent prompt", copyAgentPrompt);
       copy.setAttribute("aria-haspopup", "dialog");
     }
@@ -785,6 +772,7 @@
     // Reuse its modal and Done button so focus and scroll survive the refresh.
     const dialog = openDialog || add(document.body, "dialog", "breakdown");
     const scroll = dialog.scrollTop;
+    const expanded = Array.from(dialog.querySelectorAll("details[open]"), el => el.className);
     let head = dialog.firstElementChild;
     if (!head) {
       dialog.setAttribute("aria-labelledby", "review-title");
@@ -797,10 +785,13 @@
       };
     }
     while (dialog.lastElementChild !== head) dialog.lastElementChild.remove();
-    head.firstChild.textContent = "Your answers";
+    head.firstChild.textContent = "Why this result?";
     fillExplanation(dialog, head, report, view);
-    if (openDialog) dialog.scrollTop = scroll;
-    else dialog.showModal();
+    if (openDialog) {
+      for (const el of dialog.querySelectorAll("details"))
+        if (expanded.includes(el.className)) el.open = true;
+      dialog.scrollTop = scroll;
+    } else dialog.showModal();
   }
   function fillExplanation(dialog, head, report, view) {
     const bonus = profile?.receipt;
@@ -924,17 +915,10 @@
           " points between highest and lowest. Smooth needs a gap of " +
           game.smoothSpread +
           " or less."
-        : report.subtype +
-          " · " +
-          roles[leader].title +
-          " + " +
-          roles[runner].title +
-          ". " +
-          (gap
-            ? "You led by " + gap + " point" + (gap === 1 ? "" : "s") + "."
-            : "Your last choice broke the tie.") +
-          " " +
-          report.mix;
+        : gap
+          ? roles[leader].title + " beat " + roles[runner].title + " by " + gap +
+            (gap === 1 ? " point." : " points.")
+          : "Your last choice broke the tie with " + roles[runner].title + ".";
     add(dialog, "p", "summary", summary);
     const evidence = report.evidence;
     add(dialog, "h3", "", "What gave you away");
@@ -944,29 +928,6 @@
       const { source, text } = evidence.extra;
       add(dialog, "p", "summary", source + " · " + text);
     }
-    const { comp } = report;
-    add(
-      dialog,
-      "p",
-      "summary",
-      "Same shape as " + comp.name + " (" + comp.from + "). " + comp.why,
-    );
-    // The card has room for three. Everyone else in the type is here.
-    const crew = game.cluster(comp);
-    if (crew.length)
-      add(
-        dialog,
-        "p",
-        "summary",
-        (comp.type === "smooth"
-          ? "Also Smooth: "
-          : "Also " + game.typeName(comp.type) + ": ") +
-          crew.map((o) => o.name + " (" + o.from + ")").join(", ") +
-          ".",
-      );
-    // The roast took the experiment's place on the blind-spot card.
-    if (report.work?.roasts?.[report.id] && report.experiment)
-      add(dialog, "p", "summary", report.blind + " " + report.experiment);
     if (!report.combined) {
       const grid = add(dialog, "div", "scores");
       report.order.forEach((key) => {
@@ -980,15 +941,11 @@
       add(dialog, "p", "summary", report.quiz.order
         .map((key) => roles[key].title + " " + report.quiz.points[key]).join(" · "));
     }
-    add(
-      dialog,
-      "p",
-      "guide",
-      "Guilty adds 3. Not me costs 1. Canceling a meeting costs 2. Your Hacker News reply adds 1 to each of two jobs. The laptop adds 1. Speed picks add 1 each, up to 2 per job. The final call adds 3. The three party decisions add 1, 1 and 2 points in order. The plot stops at zero.",
-    );
+    const rounds = add(dialog, "details", "rounds");
+    add(rounds, "summary", "", "Points by answer");
     answers.forEach((answer, i) => {
       const q = game.current(answers.slice(0, i));
-      const row = add(dialog, "div", "decision");
+      const row = add(rounds, "div", "decision");
       add(
         row,
         "small",
@@ -1022,7 +979,7 @@
       );
     });
     if (report.habits.length) {
-      const row = add(dialog, "div", "decision");
+      const row = add(rounds, "div", "decision");
       add(row, "small", "", "How you played");
       add(
         row,
@@ -1032,6 +989,13 @@
           .map(([key, n]) => "+" + n + " " + roles[key].title)
           .join("  ·  "),
       );
+    }
+    const { comp } = report;
+    const crew = game.cluster(comp);
+    if (crew.length) {
+      const matches = add(dialog, "details", "matches");
+      add(matches, "summary", "", "More matches like " + comp.name);
+      for (const other of crew) add(matches, "p", "summary", other.name + " · " + other.from);
     }
   }
   // Hosted cards must be in memory before the tap: iOS only opens the share
@@ -1069,24 +1033,12 @@
     const entry = !card.url.startsWith("data:") && fetched.get(card.url);
     return !!entry && !entry.blob && !entry.failed;
   }
-  // Credit for the idea: the post, the newsletter and the author.
-  const links = {
-    post: "https://99d.substack.com/p/there-will-only-be-four-jobs",
-    subscribe: "https://99d.substack.com/subscribe",
-    x: "https://x.com/yrechtman",
-  };
   function credit(parent, text, href, cls = "") {
     const a = add(parent, "a", cls, text);
     a.href = href;
     a.target = "_blank";
     a.rel = "noopener";
     return a;
-  }
-  function credits(scene) {
-    const box = add(scene, "div", "credit");
-    credit(box, "Original post", links.post);
-    credit(box, "Subscribe", links.subscribe);
-    credit(box, "@yrechtman", links.x);
   }
   function showResult(scene) {
     const combined = receipts?.prepare(scene, game.standings(answers, signals).points);
@@ -1148,20 +1100,13 @@
       img.width = 1080;
       img.height = 1350;
       img.draggable = false;
-      const actions = add(scene, "div", "actions");
-      const more = button(scene, "more-cards", "", () => {
-        extras = !extras;
-        go(0, extras ? 1 : 0);
-      });
-      more.setAttribute("aria-controls", "extra-cards");
       const controls = add(scene, "div", "controls");
-      controls.id = "extra-cards";
       const prev = button(controls, "", "←", () => go(-1));
       prev.setAttribute("aria-label", "Previous card");
       const dots = add(controls, "div", "dots");
       const next = button(controls, "", "→", () => go(1));
       next.setAttribute("aria-label", "Next card");
-      // Keep the card and its own controls together, ahead of optional profiles.
+      const actions = add(scene, "div", "actions");
       let compare, xLink;
       if (receipts) receipts.bar(scene);
       else if (profile) {
@@ -1205,7 +1150,7 @@
         xLink.setAttribute("aria-live", "polite");
         if (xPending) xLink.setAttribute("aria-label", "Reading X posts. Cancel lookup");
       }
-      const save = add(actions, "a", "action", "Save PNG ↓");
+      const save = add(actions, "a", "action", "Save PNG");
       // Sharing a PNG works on phones. On iPhone that sheet is also the only
       // way into Photos, so Save opens it with the image alone.
       const canShare = !!(
@@ -1219,7 +1164,7 @@
         /iP(hone|ad|od)/.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       const toPhotos = canShare && ios;
-      if (toPhotos) save.textContent = "Save image ↓";
+      if (toPhotos) save.textContent = "Save image";
       const cover = posters[role.title];
       function file() {
         const data = cardData(getCard(page));
@@ -1264,7 +1209,7 @@
         if (done === false) download();
         if (done !== null) stats?.card("saved", saving);
       });
-      const share = canShare && button(actions, "action dark", "Share ↗", async () => {
+      const share = canShare && button(actions, "action dark", "Share", async () => {
         const sharing = page;
         const done = await sheet(
           "I’m " +
@@ -1279,7 +1224,7 @@
         if (!canShare) return;
         const waiting = getCard(page).preparing || pending(getCard(page));
         share.disabled = waiting;
-        share.textContent = waiting ? "Preparing…" : "Share ↗";
+        share.textContent = waiting ? "Preparing…" : "Share";
         if (toPhotos) save.setAttribute("aria-disabled", String(waiting));
       }
       if (!canShare) save.classList.add("dark");
@@ -1288,10 +1233,6 @@
           (Math.max(0, pages.indexOf(target)) + step + pages.length) %
           pages.length;
         page = pages[position];
-        if (page !== 0) extras = true;
-        controls.hidden = !extras;
-        more.setAttribute("aria-expanded", String(extras));
-        more.textContent = extras ? "Back to my poster" : "Explore my results →";
         if (xLink)
           xLink.textContent = xPending
             ? "Reading X… ×"
@@ -1328,7 +1269,7 @@
           };
           img.src = cover.preview;
         } else img.src = card.url;
-        img.alt = extras ? position + 1 + " of " + pages.length + ". " + card.alt : card.alt;
+        img.alt = position + 1 + " of " + pages.length + ". " + card.alt;
         if (canShare && !card.preparing) {
           const shown = deck;
           prepareShare(card)?.then(() => {
@@ -1372,7 +1313,7 @@
         );
         add(b, "i");
       });
-      swipe(img, (d) => { if (extras) go(-d); });
+      swipe(img, (d) => go(-d));
       go(0);
     } else {
       add(scene, "p", "", report.evidence.pick.headline + " " + report.evidence.lines.join(" "));
@@ -1380,7 +1321,6 @@
       add(scene, "p", "", "Same shape as " + report.comp.name + ".");
       add(scene, "p", "", report.blind + " " + report.experiment);
     }
-    credits(scene);
     const why = button(
       back.parentElement,
       "why",
@@ -1393,7 +1333,7 @@
     back.after(why);
     const openDialog = document.querySelector("dialog.breakdown[open]");
     if (openDialog) explain(report, view, openDialog);
-    button(info, "", "Play again ↻", () => {
+    button(info, "", "Play again", () => {
       stats?.replay();
       captions?.reset();
       receipts?.reset();
@@ -1406,7 +1346,6 @@
       stats?.reset();
       outro = 0;
       cards = null;
-      extras = false;
       page = 0;
       render();
     });
@@ -1450,7 +1389,7 @@
     }
     const arrows = ["ArrowLeft", "ArrowRight"];
     const idx = arrows.indexOf(e.key);
-    if (idx !== -1 && (q ? ["confess", "final", "speed"].includes(q.kind) : extras)) {
+    if (idx !== -1 && (!q || ["confess", "final", "speed"].includes(q.kind))) {
       const buttons = body.querySelectorAll(
         q ? ".actions button, .versus" : ".controls > button",
       );

@@ -65,6 +65,18 @@ main {
   border: 2px solid;
   box-shadow: 7px 7px var(--ink);
 }
+/* The four bands introduce the jobs. During play, give the stage the page. */
+main:not(:has(.intro)) aside {
+  display: none;
+}
+@media (min-width: 761px) {
+  body:not(.result) main:not(:has(.intro)) {
+    display: block;
+    width: min(94vw, 600px);
+    box-shadow: none;
+  }
+  main:not(:has(.intro)) #stage { border: 0; }
+}
 aside {
   position: relative;
   overflow: hidden;
@@ -199,8 +211,8 @@ header {
 }
 .prompt-link {
   flex: none;
-  color: var(--blue);
-  font-weight: 600;
+  color: var(--gray);
+  font-weight: 500;
   letter-spacing: -.025em;
 }
 .prompt-link:hover { text-decoration: underline; }
@@ -296,10 +308,6 @@ body:has(.agent-copy[open]) .timer i { animation-play-state: paused; }
   font-size: clamp(19px, 1.7vw, 24px);
   min-height: 72px;
 }
-.bigarrow {
-  font-weight: 500;
-  font-size: 23px;
-}
 .versus {
   font-size: clamp(22px, 1.9vw, 28px);
   line-height: 1.12;
@@ -334,7 +342,6 @@ button:active,
   margin: 10px auto;
   width: min(93%, 465px, calc((100svh - 215px) * 0.8));
 }
-.result aside,
 .result #track {
   display: none;
 }
@@ -354,11 +361,8 @@ button:active,
   user-select: none;
   touch-action: pan-y;
 }
-.result .actions { margin-top: 12px; }
-.more-cards { color: var(--blue); }
-.controls[hidden] { display: none; }
 .controls {
-  min-height: 52px;
+  min-height: 50px;
 }
 .controls button {
   min-height: 46px;
@@ -457,10 +461,6 @@ button:active,
   }
   #scene {
     padding: clamp(18px, 3.65svh, 34px) 0 14px;
-  }
-  /* Only the opening screen needs the wordmark on a phone. */
-  main:not(:has(.intro)) aside {
-    display: none;
   }
   body:not(.result) #stage:not(:has(.intro)) {
     padding-top: max(6px, env(safe-area-inset-top));
@@ -600,6 +600,8 @@ div.chat {
 .incoming {
   max-width: 83%;
 }
+.msg + .msg { margin-top: 3px; }
+.msg:not(:last-child)::before, .msg:not(:last-child)::after { display: none; }
 .who {
   color: #6e6e73;
   font-size: 13px;
@@ -846,6 +848,14 @@ div.chat {
 .guide {
   margin-bottom: 18px;
 }
+.breakdown details { margin-top: 12px; }
+.breakdown details + details { margin-top: 0; }
+.breakdown details > summary {
+  border-top: 1px solid var(--rule);
+  padding: 14px 0;
+  font-weight: 800;
+  cursor: pointer;
+}
 .decision {
   border-top: 1px solid var(--rule);
   padding: 12px 0;
@@ -991,8 +1001,7 @@ div.chat {
 .feedback {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px 14px 13px;
+  padding: 14px 16px;
   border: 1.5px solid;
   background: #fffefa;
   font-size: clamp(18px, 1.6vw, 23px);
@@ -1000,12 +1009,6 @@ div.chat {
   letter-spacing: -0.04em;
   line-height: 1.13;
   min-height: 75px;
-}
-.quote {
-  font: 400 47px/0.7 var(--display);
-  color: var(--blue);
-  align-self: flex-start;
-  margin-top: 5px;
 }
 .screen .choices {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1342,10 +1345,6 @@ div.chat {
   letter-spacing: -.045em;
   line-height: 1.12;
 }
-.party-pick span {
-  color: var(--blue);
-  font-size: 1.25em;
-}
 @media (hover: hover) {
   .party-pick:hover { background: #e7edff; }
 }
@@ -1426,21 +1425,6 @@ div.chat {
   }
 }
 
-.credit {
-  display: flex;
-  justify-content: space-evenly;
-  gap: 8px;
-  margin-top: 0;
-  font-size: 13px;
-  color: var(--gray);
-}
-.credit a, .pitch a, .agent-link {
-  text-underline-offset: 3px;
-}
-.credit a {
-  padding-block: 10px;
-}
-
 /* The four jobs, then one way into the quiz. */
 #content:has(.intro) {
   container-type: inline-size;
@@ -1462,55 +1446,45 @@ div.chat {
   display: grid;
   gap: clamp(8px, 1.6svh, 14px);
 }
-.jobs .job {
-  width: 100%;
-  min-height: 44px;
+.job {
   display: grid;
-  grid-template-columns: 35% 1fr;
+  grid-template-columns: 38% 1fr;
   align-items: center;
-  gap: 4cqi;
-  line-height: 1.1;
+  min-height: 42px;
+  border-left: 9px solid;
+  padding-left: 4cqi;
   font-size: clamp(15px, 4.7cqi, 20px);
   letter-spacing: -.03em;
 }
-.jobs b {
-  font: 400 clamp(16px, 5.6cqi, 24px)/1.12 var(--display);
+.job b {
+  font: 400 clamp(18px, 6.4cqi, 28px)/1.12 var(--display);
   text-transform: uppercase;
-  padding: 9px 4px;
-  text-align: center;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .job b { animation: print-in .24s backwards; }
-  .jobs li:nth-child(2) b { animation-delay: 60ms; }
-  .jobs li:nth-child(3) b { animation-delay: 120ms; }
-  .jobs li:nth-child(4) b { animation-delay: 180ms; }
-  @keyframes print-in {
-    from { opacity: 0; transform: scale(1.35) rotate(-5deg); }
-    75% { opacity: 1; transform: scale(.95); }
-  }
-}
-.job[aria-pressed=true] b, .job:active b {
-  transform: rotate(-3deg);
-  box-shadow: 3px 3px var(--ink);
-}
-.job[aria-pressed=true] span {
-  font-weight: 800;
-  font-size: .9em;
-}
-@media (hover: hover) {
-  .job:hover b { box-shadow: 3px 3px var(--ink); }
 }
 #scene.intro form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
+.duration {
+  font-weight: 500;
+  font-size: 15px;
+  color: #d2d1cc;
+  border-left: 1px solid #777;
+  padding-left: 11px;
+}
 .intro-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  column-gap: clamp(14px, 6cqi, 26px);
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--gray);
+}
+.intro-tools a, .copy-link, .agent-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  text-underline-offset: 3px;
 }
 .intro-tools input {
   width: 100%;
@@ -1518,21 +1492,12 @@ div.chat {
   font: 16px Inter, sans-serif;
   text-align: center;
 }
-.copy-link {
-  min-width: 4.5em;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.agent-link, .copy-link, .more-cards {
-  display: flex;
-  align-items: center;
+.copy-link { text-decoration: underline; }
+.agent-link {
   justify-content: center;
-  min-height: 44px;
-  gap: 6px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
-  letter-spacing: -.02em;
-  cursor: pointer;
+  letter-spacing: -.025em;
 }
 .optional {
   color: var(--gray);
@@ -1588,19 +1553,12 @@ div.chat {
 .intro-github .gh-error:empty {
   display: none;
 }
-.pitch {
-  font-size: 14px;
-  color: var(--gray);
-  text-align: center;
-}
 @container (max-width: 19em) {
   .profile-field {
     gap: 4px;
     padding-inline: 5px 2px;
   }
-  .pitch {
-    font-size: 13px;
-  }
+  .intro-tools { font-size: 12px; }
 }
 @container (max-width: 17em) {
   .profile-fields {
@@ -1609,7 +1567,7 @@ div.chat {
 }
 @media (max-height: 760px), (min-width: 761px) and (max-height: 880px) {
   #scene.intro {
-    gap: 18px;
+    gap: 15px;
     padding-block: 6px;
   }
   #scene.intro h2.big {
@@ -1618,9 +1576,7 @@ div.chat {
   .jobs {
     gap: 8px;
   }
-  .jobs b {
-    padding-block: 7px;
-  }
+  .job { min-height: 38px; }
 }
 @media (max-height: 620px) {
   #scene.intro {
@@ -1629,10 +1585,7 @@ div.chat {
   #scene.intro h2.big {
     font-size: 40px;
   }
-  .jobs .job { min-height: 36px; }
-  .jobs b {
-    padding-block: 5px;
-  }
+  .job { min-height: 31px; }
   #scene.intro .action {
     min-height: 48px;
   }

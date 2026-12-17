@@ -329,7 +329,6 @@ function matchCard(comp) {
   let s =
     rect(0, 0, 1080, 1350, paper) +
     words("ONLY FOUR JOBS", heavy, 48, 80, 43, ink) +
-    words("04 / 05", heavy, 1032, 80, 41, ink, "right") +
     rect(48, 108, 984, 6, ink) +
     words("YOUR MATCH  ·  " + type, heavy, 48, 184, 38, ink) +
     picture(comp, 60, 226, 432, 540, "hero", 12, 0.34) +

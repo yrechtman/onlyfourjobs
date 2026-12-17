@@ -336,11 +336,9 @@ test("The match card shows the three closest in its type, and Why lists the rest
   // The card's alt text names only the tiles it shows.
   for (const o of crew) assert.equal(alt.includes(o.name), crew.indexOf(o) < 3, o.name);
   $("#why").click();
-  const line = $$("dialog p.summary")
-    .map((p) => p.textContent)
-    .find((t) => t.startsWith("Also "));
-  if (!crew.length) return assert.equal(line, undefined);
-  for (const o of crew) assert.ok(line.includes(o.name + " (" + o.from + ")"), o.name);
+  assert.deepEqual($$(".matches p").map(p => p.textContent),
+    crew.map(o => o.name + " · " + o.from));
+  if (crew.length) assert.equal($(".matches").hasAttribute("open"), false);
 });
 
 test("How you play adds a hidden point or two", () => {
@@ -873,8 +871,6 @@ test("The site ships icons, a root favicon and a public crawler policy", () => {
     'rel="apple-touch-icon" href="/apple-touch-icon.png"',
     'name="twitter:creator" content="@yrechtman"',
     "https://99d.substack.com/p/there-will-only-be-four-jobs",
-    "https://99d.substack.com/subscribe",
-    "https://x.com/yrechtman",
   ])
     assert.ok(html.includes(tag), tag);
   const size = (file) => {
@@ -978,16 +974,21 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
   assert.match($(".card").src, /-1080-.*\.webp$/);
   assert.match($(".actions a").href, /\.png$/);
   const cover = $(".actions a").href;
-  assert.equal($(".controls").hidden, true);
-  assert.doesNotMatch($(".card").alt, /1 of 7/);
-  $(".more-cards").click();
   assert.equal($(".controls").hidden, false);
+  assert.equal($(".more-cards"), null);
+  assert.match($(".card").alt, /^1 of 7/);
+  const poster = $(".card");
+  poster.onpointerdown({ isPrimary: true, button: 0, clientX: 200, clientY: 150 });
+  poster.onpointerup({ clientX: 40, clientY: 152 });
   assert.match($(".actions a").download, /-read\.png$/);
-  for (let i = 0; i < 7; i++) $('[aria-label="Next card"]').click();
-  $(".more-cards").click();
-  assert.equal($(".controls").hidden, true);
+  for (let i = 0; i < 6; i++) $('[aria-label="Next card"]').click();
+  assert.equal($(".dots button").getAttribute("aria-current"), "true");
   assert.equal($(".actions a").href, cover);
   assert.equal(encodes(), 5);
+  $("#why").click();
+  assert.equal($(".rounds").hasAttribute("open"), false);
+  assert.ok($$(".rounds .decision").length >= game.total);
+  $(".breakdown").close();
   $("#note button").click();
   assert.equal($("#count").textContent, "01 / 14");
 });
@@ -1034,14 +1035,14 @@ test("iPhone export recovers after a failed or stalled card download", async () 
   const state = () => [share.textContent, share.disabled, save.getAttribute("aria-disabled")];
   await settle();
   // A failure is not "Preparing…": both buttons work and fall back to a download.
-  assert.deepEqual(state(), ["Share ↗", false, "false"]);
+  assert.deepEqual(state(), ["Share", false, "false"]);
   // Showing the card again retries. A stalled request gives up after 15 seconds.
   $('[aria-label="Next card"]').click();
   $('[aria-label="Previous card"]').click();
   assert.deepEqual(state(), ["Preparing…", true, "true"]);
   tick(15000);
   await settle();
-  assert.deepEqual(state(), ["Share ↗", false, "false"]);
+  assert.deepEqual(state(), ["Share", false, "false"]);
   // A tap on a failed card downloads and fetches again for the next tap.
   share.click();
   await settle();
@@ -1665,18 +1666,12 @@ test("The intro explains the premise, credits the post and offers GitHub", async
     game.ids.map((k) => game.roles[k].title),
   );
   $$(".jobs .job").forEach((job, index) => {
-    assert.equal(job.querySelector("b").style.background, $$(".band")[index].style.background);
-    const before = job.textContent;
-    job.click();
-    assert.notEqual(job.textContent, before);
-    job.click();
-    assert.equal(job.textContent, before);
+    assert.equal(job.style.borderColor, $$(".band")[index].style.background);
+    assert.ok(job.querySelector("span").textContent);
   });
-  const links = $$(".pitch a").map((a) => a.href);
-  assert.ok(
-    links.includes("https://99d.substack.com/p/there-will-only-be-four-jobs"),
-  );
-  assert.ok(links.includes("https://x.com/yrechtman"));
+  assert.equal($(".jobs button"), null);
+  assert.equal($(".intro .duration").textContent, "2 min");
+  assert.equal($(".intro-tools a").href, "https://99d.substack.com/p/there-will-only-be-four-jobs");
   // A bad handle stays on the intro with an error.
   start("not a handle!!");
   assert.ok($("#scene.intro"));
@@ -1773,7 +1768,8 @@ test("What you do goes to the AI once, and its lines reach the chat, the paper a
     $('[aria-label="Next card"]').click();
   }
   // The blind spot carries the roast for your job, labeled with your work.
-  const title = alts[0].split(". ")[0];
+  assert.match(alts[0], /^1 of 7\. /);
+  const title = alts[0].split(". ")[1];
   const id = game.ids.find((k) => game.roles[k].title === title);
   assert.ok(id, alts[0]);
   assert.ok(alts[4].startsWith("5 of 7. " + title + "  ·  Enterprise Sales."));
@@ -1817,7 +1813,7 @@ test("Skipping GitHub on the intro starts Monday with the usual link", () => {
   });
   const link = $("#scene.intro a.agent-link");
   assert.equal(link.getAttribute("href"), "/agent");
-  assert.equal(link.textContent, "Let my AI agent take it");
+  assert.equal(link.textContent, "Let my agent take it");
   start();
   answerWork();
   assert.ok($("#scene.chat"));
@@ -2166,7 +2162,7 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
   $(".review-head button").click();
   $(".x-link").click();
   $(".x-dialog .gh-clear").click();
-  assert.equal($(".card").alt.replace(/^1 of 7\. /, ""), original);
+  assert.equal($(".card").alt, original);
   const enabled = fs.readFileSync("dist/web/index.html", "utf8").includes("/api/portrait");
   assert.equal(requests.length, enabled ? 2 : 1);
   if (enabled) {
@@ -2177,7 +2173,7 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
     });
     captionReply(Response.json(["you check the shift.", "drivers get a veto."]));
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal($(".card").alt.replace(/^1 of 7\. /, ""), original);
+    assert.equal($(".card").alt, original);
   }
 });
 
@@ -2925,8 +2921,8 @@ test("A delayed portrait never exports the generic PNG and is cached after loadi
   assert.equal(save.getAttribute("aria-disabled"), "false");
   const caption = $(".card").alt;
   assert.equal(encodes(), 1);
-  $(".more-cards").click();
-  $(".more-cards").click();
+  $('[aria-label="Next card"]').click();
+  $('[aria-label="Previous card"]').click();
   assert.equal($(".card").alt, caption);
   assert.equal(encodes(), 2);
 });
