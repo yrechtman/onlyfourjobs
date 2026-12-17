@@ -33,7 +33,7 @@ Run `npm test` with profiles on and off. The offline `npm run check:profile` exe
 
 ## Activation and rollback
 
-1. On an existing quiz database, run `node --env-file-if-exists=.env.local stats/init-profile.cjs` with the owner’s `DATABASE_URL_UNPOOLED`. This installs only the profile quota and its function grant, preserving existing counters. The quota is 12 scoring calls per network per ten minutes and 30,000 a month.
+1. On an existing quiz database, run `node --env-file-if-exists=.env.local stats/init-profile.cjs` with the owner’s `DATABASE_URL_UNPOOLED`. This installs only the profile quota and its function grant, preserving existing counters. The quota is 12 scoring calls per network per ten minutes and 60,000 a month shared with portrait and read copy.
 2. Set `PROFILE=1` in Vercel Production and deploy.
 3. To stop, remove the flag and redeploy. Verify the regular cards and check that the server rejects a request from an older tab before reserving quota.
 

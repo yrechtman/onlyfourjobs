@@ -64,8 +64,7 @@ function summary(r, root, cards) {
       Object.entries(r.points)
         .map(([k, n]) => roles[k] + " " + n)
         .join(", "),
-    "The read: " + r.evidence.pick.headline,
-    "From the week: " + r.evidence.lines.join(" / "),
+    "The read: " + r.evidence.pick.headline + " " + r.evidence.story,
     "Blind spot: " + r.blind + (r.experiment ? " Try: " + r.experiment : ""),
     "Match: " + r.comp.name + " (" + r.comp.from + ")",
     ...cards.map(({label, url}) => label + ": " + url),

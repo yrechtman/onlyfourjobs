@@ -565,6 +565,7 @@ test("All six agent images are addressable from chat and the share page", async 
   assert.match(html, /What Claude Code picked/);
   assert.doesNotMatch(html, /localStorage|\/api\/(?:x|github|profile|runs)\b/);
   assert.ok(cards[1].alt.includes(report.evidence.pick.headline));
+  assert.ok(cards[1].alt.includes(report.evidence.story));
   assert.ok(cards[2].alt.includes("Slop Cannon " + report.points.slop + " points"));
   assert.ok(cards[3].alt.includes(report.comp.name));
   assert.ok(cards[4].alt.includes(report.blind));
@@ -572,7 +573,7 @@ test("All six agent images are addressable from chat and the share page", async 
   for (const item of cards) {
     const url = new URL(item.url);
     assert.equal(url.origin + url.pathname, share + "/" + item.format + ".png");
-    assert.equal(url.search, item.format === "card" ? "?art=6" : "?art=3");
+    assert.equal(url.search, item.format === "card" ? "?art=6" : item.format === "read" ? "?art=4" : "?art=3");
     assert.ok(html.includes('src="' + url.pathname + url.search + '"'));
     assert.ok(item.alt.includes("Answered by Claude Code."));
     assert.ok(done.content[0].text.includes(item.url));

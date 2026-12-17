@@ -390,7 +390,7 @@ test("AI limits reserve before use, expire and stop at the network and monthly c
   );
   assert.equal(await allowed(key), true);
   await db.exec(
-    "UPDATE quiz.github_budget SET attempts=1999 WHERE bucket='month'",
+    "UPDATE quiz.github_budget SET attempts=9999 WHERE bucket='month'",
   );
   assert.equal(await allowed(key), true);
   assert.equal(await allowed("b".repeat(32)), false);
@@ -851,6 +851,12 @@ test("X reservation is lifetime-limited across redeploys with independent visit 
       "update quiz.x_pilot set paused_until = now() - interval '1 second'; update quiz.x_windows set expires_at=now() - interval '1 second'",
     );
     assert.equal(await reserve(1, 1), "ok");
+    // Upgrade an existing pilot, including its old constraint and used balance.
+    await db.exec("ALTER TABLE quiz.x_pilot DROP CONSTRAINT x_pilot_attempts_check, ADD CONSTRAINT x_pilot_attempts_check CHECK (attempts BETWEEN 0 AND 100); UPDATE quiz.x_pilot SET attempts=100");
+    await db.exec(schema);
+    assert.equal(await reserve(8, 8), "ok");
+    assert.equal((await db.query("SELECT attempts FROM quiz.x_pilot")).rows[0].attempts, 101);
+    await db.exec("UPDATE quiz.x_pilot SET attempts=905");
     const batch = await Promise.all(
       Array.from({ length: 105 }, (_, i) => reserve(i + 10, i + 10)),
     );
@@ -860,7 +866,7 @@ test("X reservation is lifetime-limited across redeploys with independent visit 
     assert.equal(await reserve(444, 444), "full");
     assert.equal(
       (await db.query("select attempts from quiz.x_pilot")).rows[0].attempts,
-      100,
+      1000,
     );
   } finally {
     await db.close();
@@ -1076,7 +1082,7 @@ test("Work limits reserve before use and stop at the network and monthly caps", 
   for (let i = 0; i < 6; i++) assert.equal(await allowed(key), true);
   assert.equal(await allowed(key), false);
   await db.exec(
-    "UPDATE quiz.work_budget SET attempts=14999 WHERE bucket='month'",
+    "UPDATE quiz.work_budget SET attempts=29999 WHERE bucket='month'",
   );
   assert.equal(await allowed("d".repeat(32)), true);
   assert.equal(await allowed("e".repeat(32)), false);
@@ -1577,7 +1583,7 @@ test("Profile limits reserve before use and stop at the network and monthly caps
   assert.equal(await allowed("invalid"), false);
   for (let i = 0; i < 12; i++) assert.equal(await allowed(key), true);
   assert.equal(await allowed(key), false);
-  await db.exec("UPDATE quiz.profile_budget SET attempts=29999 WHERE bucket='month'");
+  await db.exec("UPDATE quiz.profile_budget SET attempts=59999 WHERE bucket='month'");
   assert.equal(await allowed("d".repeat(32)), true);
   assert.equal(await allowed("e".repeat(32)), false);
 });
@@ -1866,4 +1872,53 @@ test("Roundup separates historical plays, referrals, player identities and agent
   assert.ok(html.includes("test-cat"));
   new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
   assert.equal((await collect(db,"2012-01-01","2013-01-01")).players.length,0);
+});
+
+test("The read uses a fixed quiz scene and grounded profile copy, including a different runner-up", async () => {
+  const facts = [{ source:"GitHub", role:"slop", text:activity.github },
+    ...activity.x.map(text => ({source:"X", role:"hot", text}))];
+  const evidence = { publicFacts:facts, pick:{key:"karaoke"} };
+  const sent = portrait.storyInput("hot", evidence, []);
+  assert.deepEqual(sent, {...activity, job:"hot", scene:"karaoke"});
+  assert.deepEqual(portraitModel.input(sent), sent);
+  assert.equal(portraitModel.input({...sent, scene:"constructor"}), null);
+  assert.equal(portraitModel.input({...sent, scene:"any free text"}), null);
+  assert.equal(portraitModel.input({...sent, handle:"sample"}), null);
+  assert.equal(portrait.storyInput("hot", {...evidence, publicFacts:[]}, []), null);
+  const draft = { detail:"meeting notes into karaoke lyrics", story:"Your karaoke lyrics make every meeting a potential encore." };
+  for (const [candidate, keep, ok] of [[draft,true,true],[draft,false,false],
+    [{...draft, detail:"working on a submarine"},true,false],
+    [{...draft, story:"You have a really good sense of humor."},true,false],
+    [{...draft, story:"You scored points for your karaoke lyrics."},true,false],
+    [{...draft, story:"You spent all weekend making karaoke lyrics."},true,false],
+    [{...draft, story:"You gave @someone karaoke lyrics."},true,false]]) {
+    const calls=[];
+    const response = await portraitModel.analyze(sent, "mock", async (_, options) => {
+      const payload = JSON.parse(JSON.parse(options.body).messages[1].content);
+      calls.push(payload);
+      const content = JSON.stringify(calls.length === 1 ? candidate : {keep,problem:""});
+      return Response.json({choices:[{message:{content}}]});
+    });
+    assert.equal(calls[0].headline, "You’ll pitch in any key.");
+    assert.equal(calls[0].scene, undefined);
+    assert.deepEqual(response, ok ? {story:draft.story} : null);
+  }
+});
+
+test("A late profile story cannot survive an edit, removal or replay", async () => {
+  const calls = [], rendered = [];
+  const session = portrait.session((url, opts) => new Promise(resolve => calls.push({resolve,opts})));
+  const sent = { ...activity, scene:"meeting" };
+  const story = "You turned meeting notes into karaoke lyrics. The meeting still could have been an email.";
+  session.read(sent, v=>rendered.push(v));
+  session.read({...sent, scene:"beer"}, v=>rendered.push(v));
+  assert.equal(calls[0].opts.signal.aborted,true);
+  for (const call of calls) call.resolve(Response.json({story}));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(rendered,[story]);
+  assert.equal(session.read({...sent, scene:"beer"}),story);
+  session.read(null);
+  assert.equal(session.read(sent),undefined);
+  session.reset();
+  assert.equal(calls[2].opts.signal.aborted,true);
 });

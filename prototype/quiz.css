@@ -801,6 +801,14 @@ div.chat {
   line-height: 1.38;
   letter-spacing: -0.025em;
 }
+.breakdown .read-lead {
+  font: 800 24px/1.1 Inter, sans-serif;
+  letter-spacing: -0.045em;
+  margin: 12px 0;
+}
+.breakdown .read-story { font-size: 19px; margin-bottom: 24px; }
+.breakdown .scoring { padding-bottom: 12px; }
+.breakdown .scoring:not([open]) { padding-bottom: 0; }
 .breakdown h3 { margin: 20px 0 8px; }
 .breakdown .summary + .summary { margin-top: 6px; }
 .scores {

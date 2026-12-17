@@ -61,6 +61,7 @@
     render();
   }
   const captions = typeof portraitCopy === "undefined" ? null : portraitCopy.session();
+  const stories = captions && portraitCopy.session();
   function captionInput(report, evidence) {
     if (profile?.pending || xPending) return null;
     return portraitCopy.select(report.id, evidence.publicFacts, [profile?.name, xHandle]);
@@ -878,7 +879,7 @@
         ].join(" · "),
       );
       if (id || xReceipt.reason === "mixed" || xReceipt.reason === "single") {
-        add(dialog, "h3", "", id ? "What gave you away" : "What stood out");
+        add(dialog, "h3", "", id ? "In the wild" : "What stood out");
         for (const example of xReceipt.examples) {
           const row = add(dialog, "div", "decision");
           if (example.role) add(row, "small", "", roles[example.role].title);
@@ -971,8 +972,15 @@
     const leader = report.order[0];
     const gap = points[leader] - points[runner];
     add(dialog, "h2", "", roles[id].title);
-    receipts?.explain(dialog, report, view);
-    if (!receipts && xProblem && xCompare.full) add(dialog, "p", "summary", xProblem);
+    const evidence = report.evidence;
+    add(dialog, "p", "read-lead", evidence.pick.headline);
+    add(dialog, "p", "summary read-story", evidence.story);
+    // Keep the arithmetic available without opening on an answer key.
+    const scoring = add(dialog, "details", "scoring");
+    add(scoring, "summary", "", "How it added up");
+    receipts?.explain(scoring, report, view);
+    if (!receipts && xProblem && xCompare.full) add(scoring, "p", "summary", xProblem);
+    if (scoring.querySelector(".retry-score")) scoring.open = true;
     const summary = report.combined
       ? receipts.summary(report)
       : id === "smooth"
@@ -987,17 +995,9 @@
           ? roles[leader].title + " beat " + roles[runner].title + " by " + gap +
             (gap === 1 ? " point." : " points.")
           : "Your last choice broke the tie with " + roles[runner].title + ".";
-    add(dialog, "p", "summary", summary);
-    const evidence = report.evidence;
-    add(dialog, "h3", "", "What gave you away");
-    add(dialog, "p", "summary", evidence.pick.headline);
-    for (const line of evidence.lines) add(dialog, "p", "summary", line);
-    if (evidence.publicFacts.length && evidence.extra) {
-      const { source, text } = evidence.extra;
-      add(dialog, "p", "summary", source + " · " + text);
-    }
+    add(scoring, "p", "summary", summary);
     if (!report.combined) {
-      const grid = add(dialog, "div", "scores");
+      const grid = add(scoring, "div", "scores");
       report.order.forEach((key) => {
         const score = add(grid, "div", "score");
         score.style.borderColor = roles[key].color;
@@ -1005,11 +1005,11 @@
         add(score, "span", "", roles[key].trait);
       });
     } else {
-      add(dialog, "h3", "", "Quiz points before receipts");
-      add(dialog, "p", "summary", report.quiz.order
+      add(scoring, "h3", "", "Quiz points before receipts");
+      add(scoring, "p", "summary", report.quiz.order
         .map((key) => roles[key].title + " " + report.quiz.points[key]).join(" · "));
     }
-    const rounds = add(dialog, "details", "rounds");
+    const rounds = add(scoring, "details", "rounds");
     add(rounds, "summary", "", "Points by answer");
     answers.forEach((answer, i) => {
       const q = game.current(answers.slice(0, i));
@@ -1148,6 +1148,17 @@
         report.evidence.portrait = lines;
         caption = "profile";
       }
+      const storyRequest = stories && !checking && combined && !profile?.pending && !xPending
+        ? portraitCopy.storyInput(report.id, report.evidence, [profile?.name, xHandle]) : null;
+      const story = stories?.read(storyRequest, (copy) => {
+        if (cards !== deck) return;
+        report.evidence.story = copy;
+        delete deck[1];
+        if (page === 1) go(0);
+        const paragraph = document.querySelector("dialog.breakdown[open] .read-story");
+        if (paragraph) paragraph.textContent = copy;
+      });
+      if (story) report.evidence.story = story;
       const used = (combined?.bySource?.github ? 1 : 0) | (combined?.bySource?.x ? 2 : 0);
       stats?.reveal(report.id, checking, used, receipts ? receiptsProfile.version : undefined, !!lines);
       // Counts-only X outages, quiet accounts and failed reads don't sign the deck.
@@ -1420,7 +1431,7 @@
           .addEventListener("click", () => stats?.click("subscribe"));
       }
     } else {
-      add(scene, "p", "", report.evidence.pick.headline + " " + report.evidence.lines.join(" "));
+      add(scene, "p", "", report.evidence.pick.headline + " " + report.evidence.story);
       add(scene, "p", "", report.subtype + " · " + report.mix);
       add(scene, "p", "", "Same shape as " + report.comp.name + ".");
       add(scene, "p", "", report.blind + " " + report.experiment);
@@ -1440,6 +1451,7 @@
     button(info, "", "Play again", () => {
       stats?.replay();
       captions?.reset();
+      stories?.reset();
       receipts?.reset();
       profile?.reset();
       answers.length = 0;

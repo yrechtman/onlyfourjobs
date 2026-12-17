@@ -33,7 +33,7 @@ function imageFor(report, format) {
 
 // New cover and preview URLs bypass cached art. Original URLs still resolve.
 function imagePath(format) {
-  const version = format === "card" || format === "og" ? 6 : 3;
+  const version = format === "card" || format === "og" ? 6 : format === "read" ? 4 : 3;
   return format + ".png?art=" + version;
 }
 
@@ -56,7 +56,7 @@ function deck(r) {
   const alt = {
     card: title + ". " + cover + (r.tell ? "" : " " + agentSubtitle(r) + "."),
     read: title + ". " + (r.evidence?.pick.headline || r.core) + " " +
-      (r.evidence?.lines || r.receipts).join(" ") + " " + r.pairing,
+      (r.evidence?.story || r.receipts.join(" ")) + " " + r.pairing,
     split: agentSubtitle(r) + ". " + points + ". " + r.mix,
     match: artwork.matches[r.comp.name].alt,
     blind: title + ". " + r.blind + (r.experiment ? " " + r.experiment : ""),

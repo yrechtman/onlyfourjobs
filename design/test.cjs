@@ -1027,6 +1027,10 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
   assert.equal($(".actions a").href, cover);
   assert.equal(encodes(), 6); // Includes the matching character's text preview.
   $("#why").click();
+  assert.equal($(".scoring").hasAttribute("open"), false);
+  assert.ok($(".scoring .rounds"));
+  assert.ok($(".read-story").textContent);
+  assert.doesNotMatch($(".read-story").textContent, /Manager ·|Guilty ·|Party ·|What gave you away/);
   assert.equal($(".rounds").hasAttribute("open"), false);
   assert.ok($$(".rounds .decision").length >= game.total);
   $(".breakdown").close();
@@ -2122,7 +2126,7 @@ test("X cards show concrete examples without internal sample positions", () => {
       assert.match(copy, /who owns the deadline/);
       if (read.examples.length > 1) assert.match(copy, /which clock/);
       assert.doesNotMatch(copy, /support team/);
-      if (read.id) assert.match(copy, /What gave you away/i);
+      if (read.id) assert.match(copy, /In the wild/i);
     }
   }
 });
@@ -2196,7 +2200,7 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
   assert.match($(".actions a").download, /-x\.png$/);
   $("#why").click();
   assert.equal($$(".breakdown .score").length, 0);
-  assert.match($(".breakdown").textContent, /What gave you away/);
+  assert.match($(".breakdown").textContent, /In the wild/);
   assert.match($(".breakdown").textContent, /who gets left behind/);
   assert.match($(".breakdown").textContent, /new shift affects drivers/);
   assert.doesNotMatch($(".breakdown").textContent, /post\s*#?\d/i);
@@ -2363,7 +2367,12 @@ test("GitHub receipts can move the result, add no source cards and never send th
   q.$('[aria-label="Next card"]').click();
   assert.match(q.$(".card").alt, /Your receipts moved you\. QUIZ \+ GITHUB\./);
   q.$("#why").click();
-  assert.match(q.$(".breakdown").textContent, /GitHub · Your reviews tipped a close call/);
+  assert.equal(q.$(".scoring").hasAttribute("open"), false);
+  assert.match(q.$(".scoring").textContent, /GitHub · Your reviews tipped a close call/);
+  assert.ok(q.$(".scoring .source-scores"));
+  assert.ok(q.$(".card").alt.includes("Your receipts moved you"));
+  q.$('[aria-label="Previous card"]').click();
+  assert.ok(q.$(".card").alt.includes(q.$(".read-story").textContent));
   assert.match(q.$(".breakdown").textContent, /Quiz and receipts scored together/);
   assert.match(q.$(".breakdown").textContent, /Combined scores · out of 10/);
   assert.match(q.$(".breakdown").textContent, /Quiz points before receipts/);
@@ -2891,7 +2900,8 @@ test("The read pairs a real review with the party decision", () => {
   const evidence = playerEvidence(game, answers, game.result(answers));
   assert.equal(evidence.pick.key, "beer");
   assert.deepEqual(evidence.pick.refs, [11, 14]);
-  assert.match(evidence.lines.join(" "), /Finish things.*Put it on my card/);
+  assert.match(evidence.story, /close a tab.*bar tab/);
+  assert.doesNotMatch(evidence.story, /Manager ·|Party ·|Put it on my card/);
   answers[PARTY] = "bab";
   assert.ok(!playerEvidence(game, answers, game.result(answers)).candidates.some(c => c.key === "beer"));
 });
@@ -2917,9 +2927,9 @@ test("Only supported, distinct public examples can change evidence rank, never t
   const full = read(gh, x);
   assert.equal(full.pick.rank, base.pick.rank + 2);
   assert.equal(read(null, x).pick.rank, base.pick.rank + 1);
-  assert.equal(full.extra.post, 12);
-  assert.equal(read(gh).extra.source, "GitHub");
-  assert.equal(read(gh).extra.role, "slop");
+  assert.equal(full.publicFacts.at(-1).post, 12);
+  assert.equal(read(gh).publicFacts[0].source, "GitHub");
+  assert.equal(read(gh).publicFacts[0].role, "slop");
   assert.doesNotMatch(JSON.stringify(full), /private-title|private-handle|https?:/);
   assert.deepEqual(read({ ...gh, state: "counts" }, { ...x, mode: "unclear" }), base);
   assert.deepEqual(read({ ...gh, evidence: "Contact @sample" }, {
@@ -2941,7 +2951,7 @@ test("Every branch has two traceable observations even when every timer runs out
       branches.add(branch.key);
       assert.equal(new Set(e.pick.refs).size, 2);
       assert.deepEqual(e.rounds.map(r => r.points), a.map((_, i) => Object.fromEntries(game.credits(a, i))));
-      assert.doesNotMatch(e.lines.join(" "), /undefined|null/);
+      assert.ok(e.story && !/undefined|null/.test(e.story));
     }
   }
   assert.equal(branches.size, 8);

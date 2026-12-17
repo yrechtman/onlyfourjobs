@@ -409,8 +409,8 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     text(peer.title.toUpperCase(), 76, 415, 182, "400 Anton", peer.ink, 928);
     // Older saved reads can be much longer than the current copy brief.
     block(bonus.line, 476, 270, 76);
-    text("WHAT GAVE YOU AWAY", 48, 810, 36, "800 Inter", accent);
-    rect(482, 795, 550, 3, "#555551");
+    text("IN THE WILD", 48, 810, 36, "800 Inter", accent);
+    rect(310, 795, 722, 3, "#555551");
     proof.forEach(({ observation }, i) => {
       const y = 835 + i * 157;
       rect(48, y + 14, 7, 127, accent);
@@ -420,7 +420,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     text(bonus.id === id ? "THE QUIZ AGREES" : "THE QUIZ SAID", 48, 1227, 37);
     text(role.title.toUpperCase(), 1032, 1229, 49, "400 Anton", ink, 540, "right");
     return capture("Quiz: " + role.title + ". X says " + peer.title + " across " +
-      bonus.total + " posts. " + bonus.line + " What gave you away: " +
+      bonus.total + " posts. " + bonus.line + " In the wild. " +
       proof.map((e) => e.observation).join(" "));
   }
   if (timeline && !bonus.id) {
@@ -543,8 +543,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     // Standalone agent cards keep their own evidence and never consult the browser.
     const { evidence, pairing } = report;
     const core = evidence?.pick.headline || report.core;
-    const receipts = evidence ? evidence.lines.slice() : report.receipts;
-    if (evidence?.extra) receipts.push(evidence.extra.source + " · " + evidence.extra.text);
+    const story = evidence?.story || report.receipts.join(" ");
     frame(
       "#f8f7ef",
       "#131311",
@@ -555,18 +554,11 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     ink = role.ink;
     block(core.toUpperCase(), 262, 432, 132, true, 88, 904);
     ink = "#131311";
-    text(evidence ? "WHAT GAVE YOU AWAY" : "FROM YOUR WEEK", 48, 800, 32, "800 Inter", "#67655f");
-    const rowHeight = receipts.length === 2 ? 158 : 109;
-    receipts.forEach((line, i) => {
-      const y = 821 + i * rowHeight;
-      const axis = i === 2 && evidence?.extra ? evidence.extra.role : report.order[0];
-      rect(48, y + rowHeight / 2 - 12, 24, 24, game.roles[axis].color);
-      block(line, y, rowHeight - 4, 50, false, 96, 936);
-    });
+    block(story, 760, 374, 66);
     rect(48, 1170, 984, 3);
     block(pairing, 1180, 70, 40);
     return capture(
-      role.title + ". " + core + " " + receipts.join(" ") + " " + pairing,
+      role.title + ". " + core + " " + story + " " + pairing,
     );
   }
   if (index === 2 || comparison) {

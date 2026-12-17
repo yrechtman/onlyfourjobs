@@ -44,13 +44,13 @@ WHERE started_at > now()-interval '168 hours' AND started_at <= now()
 GROUP BY 1 ORDER BY 1`;
 
 const budgets = `
-SELECT 'Work' AS name, 15000 AS cap, coalesce((SELECT attempts FROM quiz.work_budget
+SELECT 'Work' AS name, 30000 AS cap, coalesce((SELECT attempts FROM quiz.work_budget
   WHERE bucket='month' AND expires_at > now()),0) AS used
-UNION ALL SELECT 'GitHub', 2000, coalesce((SELECT attempts FROM quiz.github_budget
+UNION ALL SELECT 'GitHub', 10000, coalesce((SELECT attempts FROM quiz.github_budget
   WHERE bucket='month' AND expires_at > now()),0)
-UNION ALL SELECT 'Profile', 30000, coalesce((SELECT attempts FROM quiz.profile_budget
+UNION ALL SELECT 'Profile', 60000, coalesce((SELECT attempts FROM quiz.profile_budget
   WHERE bucket='month' AND expires_at > now()),0)
-UNION ALL SELECT 'X pilot', 100, attempts FROM quiz.x_pilot WHERE singleton`;
+UNION ALL SELECT 'X pilot', 1000, attempts FROM quiz.x_pilot WHERE singleton`;
 
 function summarize(rows) {
   const sum = (from, to) => {

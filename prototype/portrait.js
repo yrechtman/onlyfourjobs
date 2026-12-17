@@ -25,6 +25,12 @@ const portraitCopy = (() => {
     const x = usable.filter(f => f.source === "X").slice(0, 2).map(f => f.text);
     return input({ job, github, x: x.length === 2 ? x : undefined });
   }
+  // The read can use a revealing contrast even when a source didn't vote for
+  // the winning job. The server resolves the fixed scene, never raw answers.
+  function storyInput(job, evidence, handles) {
+    const facts = select("smooth", evidence.publicFacts, handles);
+    return facts && { ...facts, job, scene: evidence.pick.key };
+  }
   function session(fetcher = (...args) => fetch(...args)) {
     let active;
     function reset() {
@@ -39,11 +45,17 @@ const portraitCopy = (() => {
           body: entry.key, signal: entry.controller.signal,
         });
         if (res.status !== 200) return;
-        const lines = await res.json();
-        if (entry !== active || !Array.isArray(lines) || lines.length !== 2 ||
-            !lines.every(s => typeof s === "string" && s.trim() && s.length <= 34)) return;
-        entry.lines = lines;
-        entry.show?.(lines);
+        const result = await res.json();
+        if (entry !== active) return;
+        if (entry.scene) {
+          if (typeof result?.story !== "string" || !safe(result.story)) return;
+          entry.value = result.story;
+        } else {
+          if (!Array.isArray(result) || result.length !== 2 ||
+              !result.every(s => typeof s === "string" && s.trim() && s.length <= 34)) return;
+          entry.value = result;
+        }
+        entry.show?.(entry.value);
       } catch {
         // The answer-based cover is already ready to share.
       }
@@ -53,14 +65,14 @@ const portraitCopy = (() => {
       const key = JSON.stringify(sent);
       if (active?.key !== key) {
         reset();
-        active = { key, controller: new AbortController() };
+        active = { key, scene: sent.scene, controller: new AbortController() };
         request(active);
       }
       active.show = show;
-      return active.lines;
+      return active.value;
     }
     return { read, reset };
   }
-  return { input, select, session };
+  return { input, select, storyInput, session, safe };
 })();
 if (typeof module !== "undefined") module.exports = portraitCopy;

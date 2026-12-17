@@ -81,15 +81,19 @@ Reports are best effort. Offline players, blockers, throttled background tabs an
 
 The launch view separates versions. Version 1 counts incoming alerts. Version 2 counts available and selected actions in the launch email, including Send. Keep their totals separate.
 
+## Launch allowances
+
+The X pilot allows 1,000 attempts over its lifetime. GitHub allows 10,000 per UTC month, work allows 30,000 and the shared profile and copy budget allows 60,000. Attempts include failed calls. Provider billing and balances are separate. Apply the four quota functions together with `node --env-file=.env.local stats/install-limits.cjs`. This preserves existing counters and throttles.
+
 ## Optional GitHub analysis
 
-The production POST endpoint uses the deployment's Vercel OIDC token with AI Gateway. Each comparison reserves one of 2,000 attempts per UTC month before calling the models, plus a limit of eight per network address per ten-minute window. The server HMACs the IP with the time window and a server secret. Only that rotating bucket, a counter and an expiry go to quiz.github_budget. Expired buckets are removed on the next request. No run ID, GitHub handle, title, score or model output is written to this table. Aggregate usage is available from the month bucket. An attempt uses at most two model calls, so the count limits are not dollar budgets. Provider limits can apply earlier.
+The production POST endpoint uses the deployment's Vercel OIDC token with AI Gateway. Each comparison reserves one of 10,000 attempts per UTC month before calling the models, plus a limit of eight per network address per ten-minute window. The server HMACs the IP with the time window and a server secret. Only that rotating bucket, a counter and an expiry go to quiz.github_budget. Expired buckets are removed on the next request. No run ID, GitHub handle, title, score or model output is written to this table. Aggregate usage is available from the month bucket. An attempt uses at most two model calls, so the count limits are not dollar budgets. Provider limits can apply earlier.
 
 Apply github-limit.sql with db:init and grant the function below. A missing grant, absent token or exhausted limit leaves the quiz usable with counts only. The app does not log payloads. The gateway and model providers process the filtered sample according to their own policies.
 
 ## Optional work roast
 
-Players can type what they do at work in Monday's chat. The production endpoint `/api/work` sends that text, and nothing else from the quiz, to one AI Gateway call to Claude Sonnet 5.5 with reasoning off. It returns a short label, a closed-set field, a roast per job, one chat line and one headline. Each call reserves one of 15,000 attempts per UTC month (about $87 at Claude Sonnet 5.5 rates) plus six per network address per ten minutes in quiz.work_budget, the same way as the GitHub limit. The server strips common contact details before inference. Quiz analytics store only the allowed job category or `declined` for a skip, never the answer or generated jokes. Missing reads stay null. The `work_results` view counts completed plays by version, category and verdict. Gateway and model provider policies apply to the processed line. Apply work-limit.sql with db:init and grant the function below. Without it, players who type a job just get the regular cards.
+Players can type what they do at work in Monday's chat. The production endpoint `/api/work` sends that text, and nothing else from the quiz, to one AI Gateway call to Claude Sonnet 5.5 with reasoning off. It returns a short label, a closed-set field, a roast per job, one chat line and one headline. Each call reserves one of 30,000 attempts per UTC month plus six per network address per ten minutes in quiz.work_budget, the same way as the GitHub limit. The server strips common contact details before inference. Quiz analytics store only the allowed job category or `declined` for a skip, never the answer or generated jokes. Missing reads stay null. The `work_results` view counts completed plays by version, category and verdict. Gateway and model provider policies apply to the processed line. Apply work-limit.sql with db:init and grant the function below. Without it, players who type a job just get the regular cards.
 
 ## Configuration
 

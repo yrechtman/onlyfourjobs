@@ -24,9 +24,10 @@ test("Hourly buckets include idle hours, respect cutoffs and count a share once 
   assert.equal(result.previous.plays, 1);
   assert.equal(result.week.hot, 4);
   assert.deepEqual(result.chart, [1, ...Array(22).fill(0), 2]);
-  await db.exec("UPDATE quiz.x_pilot SET attempts=85");
+  await db.exec("UPDATE quiz.x_pilot SET attempts=850");
   const limits = (await db.query(budgets)).rows;
-  assert.deepEqual(limits.map(x => x.used), [0, 0, 0, 85]);
+  assert.deepEqual(limits.map(x => x.used), [0, 0, 0, 850]);
+  assert.deepEqual(limits.map(x => x.cap), [30000, 10000, 60000, 1000]);
   assert.deepEqual(alerts({ limits, checks: [] }), ["X pilot lifetime limit at least 80% used"]);
 });
 

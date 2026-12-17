@@ -1,7 +1,7 @@
 const { createHmac } = require("node:crypto");
 const { ipAddress, getCache } = require("@vercel/functions");
 // Only a full pilot sets this shared hint. Postgres always enforces the cap.
-const capacityKey = "onlyfourjobs:x-pilot:100:full";
+const capacityKey = "onlyfourjobs:x-pilot:1000:full";
 const { getVercelOidcTokenSync } = require("@vercel/functions/oidc");
 const { analyzePosts } = require("../stats/x-model.cjs");
 const { timeline } = require("../stats/x-timeline.cjs");

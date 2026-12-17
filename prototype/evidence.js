@@ -120,6 +120,179 @@ function portraitCaption(id, rounds) {
   }[party];
 }
 
+// The second beat completes the joke. Its key identifies a pair of choices,
+// never a score. The same fixed copy gives the profile writer its scene.
+const readBeats = {
+  beer: [
+    "You’ll finish the expense report right after you start another round.",
+    "Your manager finally got you to close a tab. It just happened to be the bar tab.",
+  ],
+  playlist: [
+    "You’re prepared for two kinds of downtime. One involves a DJ.",
+    "Your disaster recovery plan has a beat you can dance to.",
+  ],
+  mute: [
+    "By Friday, you’d found the mute button for your CEO.",
+    "Some founders get an executive coach. Yours got parental controls and a DJ on your payroll.",
+  ],
+  neighbors: [
+    "You can pitch a party to the people trying to shut it down.",
+    "Somewhere between the buzzer and the door, a noise complaint became a plus-one.",
+  ],
+  aux: [
+    "You’re getting the hang of delegating.",
+    "Priya has the aux cord. You’re still standing close enough to hit skip.",
+  ],
+  karaoke: [
+    "You’ll pitch in any key.",
+    "You’ve waited your whole career for a room where everyone has to look at the slides and sing along.",
+  ],
+  "live-test": [
+    "You finished the demo by starting a second one.",
+    "For most people, sharing their screen is the scary part. For you it’s having to stop editing.",
+  ],
+  rehearsal: [
+    "Even your spontaneous moments have a backup.",
+    "You’re the reason the live demo has a stunt double.",
+  ],
+  correction: [
+    "You spent Monday and Friday translating Max into something the company could afford.",
+    "If Max ever writes a memoir, you’re getting the first draft and a very thick marker.",
+  ],
+  lifetime: [
+    "You asked what one customer would cost. Then you comped 4,812.",
+    "Apparently the hardest part of a lifetime deal is being alone with a microphone.",
+  ],
+  "guest-list": [
+    "You turn a mailing list into a guest list.",
+    "You’d put the entire waitlist on the door and still remember who brought whom.",
+  ],
+  "public-credit": [
+    "You traded Priya’s 1:1 for a shoutout to 4,812 people.",
+    "Priya finally got some time with you. So did everyone in her inbox.",
+  ],
+  postmortem: [
+    "You found a way to save five minutes. It took all day.",
+    "Good thing you cleared an hour by canceling the meeting about what went wrong last time.",
+  ],
+  "hack-hour": [
+    "Apparently hack hour starts when someone mentions $100k.",
+    "Your calendar says you’re booked solid. Your calendar has never met a customer with a wire transfer.",
+  ],
+  coffee: [
+    "You’re booked solid until somebody mentions dinner.",
+    "Coffee gets you one conversation. A table for six comes with five introductions.",
+  ],
+  argument: [
+    "You’ll automate five minutes of work and prototype your side of an argument.",
+    "Some people rehearse arguments in the shower. Yours have release notes.",
+  ],
+  "sunk-cost": [
+    "You can win the argument to build it and still pull the plug.",
+    "The most dangerous person in the room is the one who knows exactly how good the demo was.",
+  ],
+  sequel: [
+    "You think announcing v2 counts as finishing v1.",
+    "The end credits are still rolling and you’re already asking who wants to see the trailer.",
+  ],
+  credit: [
+    "Priya gets the credit. She’s still waiting for the deciding vote.",
+    "You’re happy to put her name in lights. The light switch stays on your side of the room.",
+  ],
+  doc: [
+    "You’re hoping a really good demo counts as documentation.",
+    "The day you go on vacation, somebody’s going to have to figure out how to search a conversation with you.",
+  ],
+  "one-off": [
+    "Once is a recurring problem if you believe in yourself.",
+    "By the time anyone says ‘let’s never do that again,’ you’ve made it a button.",
+  ],
+  inbox: [
+    "Your documentation lives in your inbox. You just invited 4,812 more people in.",
+    "If the company ever hires a technical writer, their first assignment will be following you around with a tape recorder.",
+  ],
+  byline: [
+    "You see something good and immediately think of a name.",
+    "You read the credits like other people read the menu. You already know who would love this.",
+  ],
+  promise: [
+    "Two days early? Sure. Break a promise to 600 people? Pass.",
+    "Deadlines are flexible. Apparently the pinky swear with six hundred strangers is the one thing in writing.",
+  ],
+  forever: [
+    "You have a very specific problem with the word “forever.”",
+    "Some people read the fine print. You’re the reason there’s a Monday morning version of it.",
+  ],
+  "demo-first": [
+    "The demo is your answer to both sales and marketing.",
+    "Sales wants a deck. Marketing wants a launch plan. They’re both getting the same link.",
+  ],
+  meeting: [
+    "You’re building the answer while everyone else is still wording the question.",
+    "Some people wait for a pause to jump in. You wait for the page to load.",
+  ],
+  comments: [
+    "You’re ready to let Priya decide. Just 38 quick comments first.",
+    "Somewhere in that doc are two comments from other people. It must be killing you to leave them unanswered.",
+  ],
+  "column-f": [
+    "You’ll automate the whole company. Just leave column F alone.",
+    "You’d happily replace yourself with a button. Whoever touches that spreadsheet still has to go through you.",
+  ],
+  prototype: [
+    "You’re going to make something either way. The $100k is a nice touch.",
+    "Some people need a budget to get started. You’ll take a sufficiently annoying opinion.",
+  ],
+  exit: [
+    "You’ll kill your own idea before you let a customer buy the roadmap.",
+    "You know the exact sound a great idea makes when it starts getting expensive.",
+  ],
+  legal: [
+    "Max got one unsupervised tweet. You took a red pen to everything after that.",
+    "You can hear a screenshot being taken from three rooms away.",
+  ],
+  audience: [
+    "You already know who you’re sending this result to.",
+    "You’re mentally rewriting the invitation for each person while everyone else is still counting empty chairs.",
+  ],
+  repeat: [
+    "You take a recurring bug personally by the third appearance.",
+    "At this point you could pick that bug out of a lineup. You’d still want to know who drove it there.",
+  ],
+  "slop/slop": [
+    "You treat an accidental launch date as a binding contract.",
+    "You’ve got twenty minutes to fix logout. Until then, the retention numbers are unbelievable.",
+  ],
+  "slop/sre": [
+    "You’re comfortable moving fast right up until someone gets locked in.",
+    "You’re happy to open the doors early. You’d just like the people inside to be able to leave.",
+  ],
+  "sre/slop": [
+    "You found the failure point. Then you went around it with a Google Form.",
+    "When signup breaks at two hundred, the next four hundred get the world’s most personal onboarding.",
+  ],
+  "sre/sre": [
+    "You can spot an all-nighter coming. You’ll still volunteer for it.",
+    "Some people set an alarm for eight. You’ll be there to watch the clock turn over.",
+  ],
+  "hot/hot": [
+    "Your emergency contact list is a dinner seating chart.",
+    "The demo runs on one laptop and the launch runs on somebody you sat next to over dinner.",
+  ],
+  "hot/adult": [
+    "You’ll talk to anyone. First you want to know what they can print.",
+    "You got a reporter onto the waitlist. Now you’ve got fifteen minutes to keep the waitlist out of the paper.",
+  ],
+  "adult/hot": [
+    "You know exactly when a company-wide crisis needs a DM.",
+    "The screenshot is already out there. Give you ten minutes and you might get the guy who posted it to do the correction.",
+  ],
+  "adult/sre": [
+    "You like your public statements backed by a login history.",
+    "Max can delete the tweet. He’s going to have a much harder time deleting the login history.",
+  ],
+};
+
 // A per-deck snapshot. The score answers "which job?". These weights answer
 // "which two moments say the most about this person?". Never award points here.
 function playerEvidence(game, answers, report, github, x) {
@@ -159,14 +332,15 @@ function playerEvidence(game, answers, report, github, x) {
   }
 
   const candidates = [];
-  function add(key, role, headline, a, b, priority = 1) {
+  function add(key, role, a, b, priority = 1) {
+    const headline = readBeats[key][0];
     const refs = [a, b].map(r => r.round);
     const support = publicFacts.filter(f => f.role === role);
     const sources = new Set(support.map(f => f.source));
     // Require two distinct quiz moments. A specific collision outranks an
     // ordinary pair. One vote per corroborating source, never per post/commit.
     const rank = priority * 3 + (report.id === "smooth" ? 0 :
-      role === report.id ? 4 : role === report.runner ? 2 : 0) + sources.size;
+      role === report.id ? (priority ? 6 : 4) : role === report.runner ? 2 : 0) + sources.size;
     candidates.push({ key, role, headline, refs, rank });
   }
 
@@ -174,121 +348,87 @@ function playerEvidence(game, answers, report, github, x) {
   // cite positive actions, not guesses about why someone missed a timed tap.
   if (launch.kind === "party") {
     if (launch.choice === "aaa" && review.choice === "slop")
-      add("beer", "slop", "You’ll finish the expense report right after you start another round.", review, launch, 3);
+      add("beer", "slop", review, launch, 3);
     if (launch.choice === "bbb" && automate.guilty)
-      add("playlist", "sre", "You’re prepared for two kinds of downtime. One involves a DJ.", automate, launch, 3);
+      add("playlist", "sre", automate, launch, 3);
     if (launch.choice === "abb" && open.choice === "adult")
-      add("mute", "adult", "You spent Monday taking away Max’s phone and Friday taking away his mic.", open, launch, 3);
+      add("mute", "adult", open, launch, 3);
     if (launch.choice === "baa" && link.guilty)
-      add("neighbors", "hot", "You can pitch a party to the people trying to shut it down.", link, launch, 3);
+      add("neighbors", "hot", link, launch, 3);
     if (launch.choice === "bba" && review.choice === "adult")
-      add("aux", "adult", "You let Priya make the call. She picked the next song.", review, launch, 3);
+      add("aux", "adult", review, launch, 3);
     if (launch.choice === "aba" && speed.picks[4] === "Pitch it")
-      add("karaoke", "hot", "You’ll pitch in any key.", speed, launch, 2);
+      add("karaoke", "hot", speed, launch, 2);
   }
   if (launch.kind === "live") {
     if (launch.choice === "slop" && review.choice === "slop")
-      add("live-test", "slop", "You finished the demo by starting a second one.", review, launch, 3);
+      add("live-test", "slop", review, launch, 3);
     if (launch.choice === "sre" && automate.guilty)
-      add("rehearsal", "sre", "Even your spontaneous moments have a backup.", automate, launch, 2);
+      add("rehearsal", "sre", automate, launch, 2);
     if (launch.choice === "adult" && open.choice === "adult")
-      add("correction", "adult", "You spent Monday and Friday translating Max into something the company could afford.", open, launch, 3);
+      add("correction", "adult", open, launch, 3);
     if (launch.choice === "hot" && deal.choice === "adult")
-      add("lifetime", "hot", "You asked what one customer would cost. Then you comped 4,812.", deal, launch, 3);
+      add("lifetime", "hot", deal, launch, 3);
     if (launch.choice === "hot" && link.guilty)
-      add("guest-list", "hot", "You turn a mailing list into a guest list.", link, launch, 2);
+      add("guest-list", "hot", link, launch, 2);
   }
   if (calendar.choice === "adult" && edits.has("priya"))
-    add("public-credit", "hot", "You traded Priya’s 1:1 for a shoutout to 4,812 people.", calendar, launch, 3);
+    add("public-credit", "hot", calendar, launch, 3);
   if (calendar.choice === "sre" && automate.guilty)
-    add("postmortem", "sre", "You’ll spend all day automating a task. The postmortem got bumped.", automate, calendar, 2);
+    add("postmortem", "sre", automate, calendar, 2);
   if (calendar.choice === "slop" && deal.choice === "slop")
-    add("hack-hour", "slop", "Apparently hack hour starts when someone mentions $100k.", calendar, deal, 2);
+    add("hack-hour", "slop", calendar, deal, 2);
   if (calendar.choice === "hot" && speed.picks[1] === "Dinner")
-    add("coffee", "hot", "You have openings for dinner. Coffee is a tougher sell.", calendar, speed, 1);
+    add("coffee", "hot", calendar, speed, 1);
   if (demo.guilty && automate.guilty)
-    add("argument", "sre", "You’ll automate five minutes of work and prototype your side of an argument.", automate, demo, 1);
+    add("argument", "sre", automate, demo, 1);
   if (demo.guilty && killed.guilty)
-    add("sunk-cost", "adult", "You can win the argument to build it and still pull the plug.", demo, killed, 1);
+    add("sunk-cost", "adult", demo, killed, 1);
   if (review.choice === "slop" && edits.has("next"))
-    add("sequel", "slop", "You think announcing v2 counts as finishing v1.", review, launch, 3);
+    add("sequel", "slop", review, launch, 3);
   if (review.choice === "adult" && edits.has("priya"))
-    add("credit", "adult", "Priya gets the credit. She’s still waiting for the deciding vote.", review, launch, 2);
+    add("credit", "adult", review, launch, 2);
   if (review.choice === "hot" && speed.picks[0] === "Demo")
-    add("doc", "hot", "You’re hoping a really good demo counts as documentation.", review, speed, 2);
+    add("doc", "hot", review, speed, 2);
   if (review.choice === "sre" && automate.guilty)
-    add("one-off", "sre", "Once is a recurring problem if you believe in yourself.", review, automate, 2);
+    add("one-off", "sre", review, automate, 2);
   if (review.choice === "hot" && edits.has("reply"))
-    add("inbox", "hot", "Your documentation lives in your inbox. You just invited 4,812 more people in.", review, launch, 3);
+    add("inbox", "hot", review, launch, 3);
   if (link.guilty && edits.has("priya"))
-    add("byline", "hot", "You see something good and immediately think of a name.", link, launch, 2);
+    add("byline", "hot", link, launch, 2);
   if (open.choice === "slop" && deal.choice === "adult")
-    add("promise", "adult", "Two days early? Sure. Break a promise to 600 people? Pass.", open, deal, 2);
+    add("promise", "adult", open, deal, 2);
   if (deal.choice === "adult" && edits.has("free"))
-    add("forever", "adult", "You have a very specific problem with the word “forever.”", deal, launch, 2);
+    add("forever", "adult", deal, launch, 2);
   if (deal.choice === "slop" && first === "demo")
-    add("demo-first", "slop", "The demo is your answer to both sales and marketing.", deal, launch, 2);
+    add("demo-first", "slop", deal, launch, 2);
   if (demo.guilty && laptop.choice === "slop")
-    add("meeting", "slop", "You’re building the answer while everyone else is still wording the question.", demo, laptop, 2);
+    add("meeting", "slop", demo, laptop, 2);
   if (laptop.choice === "adult" && review.choice === "adult")
-    add("comments", "adult", "You’re ready to let Priya decide. Just 38 quick comments first.", laptop, review, 2);
+    add("comments", "adult", laptop, review, 2);
   if (automate.guilty && laptop.choice === "sre")
-    add("column-f", "sre", "You’ll automate the whole company. Just leave column F alone.", automate, laptop, 2);
+    add("column-f", "sre", automate, laptop, 2);
   if (demo.guilty && deal.choice === "slop")
-    add("prototype", "slop", "You’re going to make something either way. The $100k is a nice touch.", demo, deal);
+    add("prototype", "slop", demo, deal);
   if (killed.guilty && deal.choice === "adult")
-    add("exit", "adult", "You’ll kill your own idea before you let a customer buy the roadmap.", killed, deal);
+    add("exit", "adult", killed, deal);
   if (edits.has("tenfold") && edits.has("rival") && edits.has("free") && open.choice === "adult")
-    add("legal", "adult", "Max got one unsupervised tweet. You took a red pen to everything after that.", open, launch, 2);
+    add("legal", "adult", open, launch, 2);
   if (link.guilty && final.text === "Nobody showed up.")
-    add("audience", "hot", "You already know who you’re sending this result to.", link, final, 2);
+    add("audience", "hot", link, final, 2);
   if (speed.picks[2] === "Root cause" && final.text === "The same bug is back. Third time.")
-    add("repeat", "sre", "You take a recurring bug personally by the third appearance.", speed, final, 2);
+    add("repeat", "sre", speed, final, 2);
 
   // All eight branches support a fallback, even with every timer skipped.
-  const branches = {
-    "slop/slop": "You treat an accidental launch date as a binding contract.",
-    "slop/sre": "You’re comfortable moving fast right up until someone gets locked in.",
-    "sre/slop": "You found the failure point. Then you went around it with a Google Form.",
-    "sre/sre": "You can spot an all-nighter coming. You’ll still volunteer for it.",
-    "hot/hot": "Your emergency contact list is a dinner seating chart.",
-    "hot/adult": "You’ll talk to anyone. First you want to know what they can print.",
-    "adult/hot": "You know exactly when a company-wide crisis needs a DM.",
-    "adult/sre": "You like your public statements backed by a login history.",
-  };
   const branch = open.choice + "/" + crisis.choice;
-  add(branch, crisis.choice, branches[branch], open, crisis, 0);
+  add(branch, crisis.choice, open, crisis, 0);
   candidates.sort((a, b) => b.rank - a.rank);
   const pick = candidates[0];
 
-  function proof(n) {
-    const r = rounds[n - 1];
-    if (r.kind === "confess") return "Guilty · " + r.prompt;
-    if (r === calendar) return "Canceled · " + r.text;
-    if (r === review) return "Manager · “" + r.text + "”";
-    if (r === laptop) return "Laptop · " + r.text;
-    if (r === speed) return "Speed round · " + ({
-      karaoke: "Pitch it over Build it", coffee: "Dinner over Dashboard", doc: "Demo over Doc", repeat: "Root cause over Workaround",
-    })[pick.key];
-    if (r.kind === "party") return "Party · " + r.picks[2];
-    if (r.kind === "live") return "Live demo · " + r.first + " → " + r.text;
-    if (r === launch) return "Launch email · " + ({
-      "public-credit": "Gave Priya a shoutout.", sequel: "Teased v2.", credit: "Gave Priya a shoutout.",
-      inbox: "Invited everyone to reply.", byline: "Gave Priya a shoutout.", forever: "Cut “Free forever.”",
-      "demo-first": "Attached the demo first.", legal: "Cut all three sales claims.",
-    })[pick.key];
-    return (r === final ? "Friday" : r.prompt) + " · “" + r.text + "”";
-  }
-  // Include a single labeled example. Prefer an unused third X observation
-  // over repeating one from the X comparison card.
-  const available = publicFacts.filter(f => f.text.length <= 125 &&
-    (f.role === pick.role || f.role === report.id || f.role === report.runner));
-  const extra = available.sort((a, b) => Number(b.role === pick.role) - Number(a.role === pick.role) ||
-    Number(b === publicFacts.at(-1)) - Number(a === publicFacts.at(-1)))[0];
   return {
-    version: 1, rounds, publicFacts, candidates, pick,
+    version: 2, rounds, publicFacts, candidates, pick,
     portrait: portraitCaption(report.id, rounds),
-    lines: pick.refs.map(proof), extra: extra || null,
+    story: readBeats[pick.key][1],
   };
 }
-if (typeof module !== "undefined") module.exports = { playerEvidence };
+if (typeof module !== "undefined") module.exports = { playerEvidence, readBeats };
