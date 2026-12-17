@@ -165,7 +165,8 @@ const faces = fontFiles
     return `@font-face{font-family:"${family}";font-weight:${weight};src:url(data:font/woff2;base64,${fs.readFileSync(file, "base64")}) format("woff2")}`;
   })
   .join("\n");
-function quizPage(posters, faces, track = false, web = false, matches = null) {
+const partySheet = fs.readFileSync(path.join(__dirname, "art/launch-party.webp"));
+function quizPage(posters, faces, track = false, web = false, matches = null, partyUrl = null) {
   const css =
     readQuiz("quiz.css").replace("/*FONTS*/", () => faces) +
     (web ? readQuiz("github.css") : "");
@@ -193,6 +194,7 @@ function quizPage(posters, faces, track = false, web = false, matches = null) {
   ]
     .map(readQuiz)
     .join("\n")
+    .replace("../design/art/launch-party.webp", () => partyUrl || "data:image/webp;base64," + partySheet.toString("base64"))
     .replace(/\/\*POSTERS\*\/\s*null/, () => JSON.stringify(posters))
     .replace(/\/\*MATCHES\*\/\s*null/, () => JSON.stringify(matches));
   return readQuiz("quiz.html")
@@ -206,7 +208,7 @@ function quizPage(posters, faces, track = false, web = false, matches = null) {
     );
 }
 fs.writeFileSync(path.join(dest, "quiz.html"), quizPage(posters, faces));
-require("./web.cjs")(dest, posters, fontFiles, quizPage);
+require("./web.cjs")(dest, posters, fontFiles, quizPage, partySheet);
 
 const alternate = press(0, "slop-cannon", "slop-cannon-solo");
 fs.writeFileSync(path.join(dest, "slop-cannon-solo.png"), render(alternate));

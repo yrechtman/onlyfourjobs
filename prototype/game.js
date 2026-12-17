@@ -62,13 +62,13 @@ function createGame(version = 6) {
       "The Wednesday build",
       "9:14 AM",
       [
-        ["Jo", "so the wednesday build is… live?"],
-        ["Max", "people are signing up. there’s no logout button"],
+        ["Jo", "we opened the link for 10 testers. it got out"],
+        ["Max", "80 signups a minute. nobody can log out"],
       ],
       {
-        slop: ["logout in 20 min. keep going", { slop: 2, hot: 1 }],
+        slop: ["give me 20 min. leave it live", { slop: 2, hot: 1 }],
         sre: [
-          "freeze signups. it’s held together with tape",
+          "pause signups. i’ll email the 600",
           { sre: 2, adult: 1 },
         ],
       },
@@ -77,48 +77,48 @@ function createGame(version = 6) {
       "The reporter",
       "9:14 AM",
       [
-        ["Max", "your replies are going viral"],
-        ["Jo", "a reporter wants a demo in 15 min"],
+        ["Max", "a reporter joined your waitlist"],
+        ["Jo", "she files in 15 min. the demo still runs on my laptop"],
       ],
       {
-        hot: ["i know her. she came to our last dinner", { hot: 2, slop: 1 }],
-        adult: ["what’s on the record?", { adult: 2, sre: 1 }],
+        hot: ["i know her from dinner. screen share now", { hot: 2, slop: 1 }],
+        adult: ["off the record until she can try it", { adult: 2, sre: 1 }],
       },
     ),
     sre: chat(
       "The signup problem",
       "9:14 AM",
       [
-        ["Jo", "you were right. wednesday breaks signup"],
-        ["Max", "so… thursday?"],
+        ["Jo", "your test broke signup at 200"],
+        ["Max", "600 invites go out tomorrow at 9"],
       ],
       {
-        sre: ["give me tonight. i’ll fix it for good", { sre: 2, adult: 1 }],
-        slop: ["skip signup. google form for now", { slop: 2, hot: 1 }],
+        sre: ["i’ll stay up. rerun the test at 8", { sre: 2, adult: 1 }],
+        slop: ["google form. i’ll add all 600 by hand", { slop: 2, hot: 1 }],
       },
     ),
     adult: chat(
       "The deleted tweet",
       "9:14 AM",
       [
-        ["Max", "ok i deleted the tweet"],
-        ["Jo", "someone got a screenshot. they think we got hacked"],
+        ["Max", "deleted it. now there’s a screenshot"],
+        ["Jo", "the guy who posted it says we got hacked. customers are calling"],
       ],
       {
-        hot: ["i’ll dm the guy who posted it", { hot: 2, slop: 1 }],
-        sre: ["let me check the login history first", { sre: 2, adult: 1 }],
+        hot: ["i’ll dm him now. get a correction", { hot: 2, slop: 1 }],
+        sre: ["give me ten. i want the login history", { sre: 2, adult: 1 }],
       },
     ),
   };
   const leads = {
     hot: "your replies got us a lead",
     slop: "someone tried the early build",
-    sre: "someone on the waitlist just called",
+    sre: "one of the 600 called",
     adult: "that screenshot got us a lead",
   };
   const deal = chat("The $100k feature", "3:42 PM", [], {
-    adult: ["what does it cost us in a year?", { adult: 2, sre: 1 }],
-    slop: ["prototype in their hands tonight", { slop: 2, hot: 1 }],
+    adult: ["keep the free plan. counter with monday", { adult: 2, sre: 1 }],
+    slop: ["cut the free plan. i’ll build the export", { slop: 2, hot: 1 }],
   });
   const deals = Object.fromEntries(
     ids.map((id) => [
@@ -126,8 +126,8 @@ function createGame(version = 6) {
       {
         ...deal,
         messages: [
-          ["Jo", leads[id] + ". they’ll pay $100k for a custom feature"],
-          ["Max", "they need it friday. yes, launch friday"],
+          ["Jo", leads[id] + ". $100k if we ship their custom export friday"],
+          ["Max", "we’d have to drop the free plan. we promised it to 600 people"],
         ],
       },
     ]),
@@ -163,28 +163,28 @@ function createGame(version = 6) {
     scenes: {
       "": {
         place: "Main hall",
-        problem: "200 RSVPs. Only 8 people showed up.",
+        problem: "200 RSVPs. Eight people here. The photographer’s early.",
         moves: [["Text everyone I know", "hot"], ["Move to a smaller room", "sre"]],
       },
       a: {
         place: "Group chat",
         problem: "150 people text back “omw.” You have 24 beers.",
-        moves: [["Order more beer", "slop"], ["Move to the bar downstairs", "adult"]],
+        moves: [["Rush 12 cases at double the price", "slop"], ["Take everyone downstairs. Cash bar.", "adult"]],
       },
       b: {
         place: "Small room",
-        problem: "The room fills up. Now 30 people are stuck in the hall.",
+        problem: "The small room’s packed. Thirty more are in the hall.",
         moves: [["Start a second party in the hall", "slop"], ["Move everyone back to the big room", "adult"]],
       },
       aa: {
         place: "Delivery",
         problem: "The beer’s here. Max’s card just got declined.",
-        moves: [["Put it on my card", "slop"], ["Get Max to come down and pay", "adult"]],
+        moves: [["Put it on my card", "slop"], ["Pull Max out of an investor meeting", "adult"]],
       },
       ab: {
         place: "Karaoke bar",
         problem: "It’s karaoke night. Max is singing the pitch deck.",
-        moves: [["Join him for the chorus", "hot"], ["Pay the DJ to cut him off", "adult"]],
+        moves: [["Join him for the chorus", "hot"], ["Slip the DJ $50 to cut his mic", "adult"]],
       },
       ba: {
         place: "Hallway",
@@ -209,7 +209,7 @@ function createGame(version = 6) {
     aab: {
       chat: "can someone come sign for this beer",
       award: "making max pay for his own launch",
-      sub: "The CEO was last seen outside explaining his credit limit to a delivery guy.",
+      sub: "CEO leaves investor meeting to explain credit limit to delivery guy.",
       roast: "You got the founder involved in last-mile delivery.",
     },
     aba: {
@@ -264,48 +264,48 @@ function createGame(version = 6) {
       "Max’s tweet",
       "9:01 AM",
       [
-        ["Max", "launch is friday"],
-        ["Jo", "max also just told 40k people it’s wednesday"],
+        ["Max", "friday launch. signup’s still held together with tape"],
+        ["Jo", "max just tweeted “live wednesday” to 40k people. 600 want in"],
       ],
       {
-        slop: ["great. guess we ship wednesday"],
-        hot: ["i’ll get ahead of the replies"],
-        sre: ["what breaks if we go wednesday?", legacy ? { sre: 2, adult: 1 } : { sre: 3 }],
-        adult: ["nobody posts anything else until we talk"],
+        slop: ["cut the tour. ship wednesday"],
+        hot: ["i’ll turn the replies into a waitlist"],
+        sre: ["let me put 600 people through signup", legacy ? { sre: 2, adult: 1 } : { sre: 3 }],
+        adult: ["delete it. i’ll take the heat"],
       },
     ),
     confess("hot", legacy
       ? "I’ve picked my outfit based on who’s in the meeting."
       : "I’ve sent the same link to three people with three different pitches."),
     {
-      // One point for each reading of a reaction. Every role appears twice.
-      ...options("react", "React to Max", legacy ? {
+      // Preserve the four reaction keys and split weights for recorded runs and agent links.
+      ...options("react", version === 6 ? "The Hacker News thread" : "React to Max", legacy ? {
         hot: ["🔥", { hot: 2, slop: 1 }],
         slop: ["🫡", { slop: 2, sre: 1 }],
         sre: ["👀", { sre: 2, hot: 1 }],
         adult: ["🤔", { adult: 2, sre: 1 }],
       } : {
-        hot: ["🔥", { hot: 1, slop: 1 }],
-        slop: ["🫡", { slop: 1, adult: 1 }],
-        sre: ["👀", { sre: 1, hot: 1 }],
-        adult: ["🤔", { adult: 1, sre: 1 }],
+        hot: [version === 6 ? "post the side-by-side video" : "🔥", { hot: 1, slop: 1 }],
+        slop: [version === 6 ? "ship an excel import by dinner" : "🫡", { slop: 1, adult: 1 }],
+        sre: [version === 6 ? "ask for their sheet. race it live" : "👀", { sre: 1, hot: 1 }],
+        adult: [version === 6 ? "close the tab. we’ve got a deadline" : "🤔", { adult: 1, sre: 1 }],
       }),
       time: "4:20 PM",
       messages: [
-        ["Max", "WE’RE ON THE FRONT PAGE OF HACKER NEWS"],
-        ["Jo", "top comment: “this is just a spreadsheet”"],
+        ["Max", "our demo’s #1 on hacker news"],
+        ["Jo", "top comment: “i can do this in excel.” 400 upvotes"],
       ],
     },
     { branches: followup },
     options("calendar", "Your calendar’s full. What do you cancel?", {
       hot: [
-        "Coffee with a candidate who’s “just exploring”",
+        "Coffee with a finalist whose offer expires today",
         { hot: -2 },
         "9 AM",
       ],
-      sre: ["Postmortem for last week’s outage", { sre: -2 }, "11 AM"],
-      slop: ["Hack hour. Everyone ships in 60 min", { slop: -2 }, "2 PM"],
-      adult: ["Priya’s 1:1. She has “a few thoughts”", { adult: -2 }, "4 PM"],
+      sre: ["Last week’s outage review. You wrote the timeline", { sre: -2 }, "11 AM"],
+      slop: ["Hack hour. Your demo’s up first", { slop: -2 }, "2 PM"],
+      adult: ["Priya’s first 1:1. You already moved it once", { adult: -2 }, "4 PM"],
     }),
     confess("sre", "I’ve spent a whole day automating a five-minute task."),
     { branches: deals },
@@ -481,7 +481,7 @@ function createGame(version = 6) {
   const headlines = {
     slop: {
       slop: "Startup launches two days early. Logout button arrives 19 minutes later.",
-      sre: "Startup launches two days early, then pauses signups to find more tape",
+      sre: "Startup launches two days early. Signups close 80 seconds later.",
     },
     hot: {
       hot: "Launch story written by reporter who “came to a dinner once”",
@@ -612,7 +612,7 @@ function createGame(version = 6) {
   };
   const said = {
     chat: (t) => "You said “" + t + "”",
-    react: (t) => "You reacted " + t + " to Hacker News",
+    react: (t) => version === 6 ? "On Hacker News: “" + t + "”" : "You reacted " + t + " to Hacker News",
     screen: (t) => "Your laptop: " + t,
     review: (t) => "Your manager: “" + t + "”",
     final: (t) => "On launch day you picked “" + t + "”",

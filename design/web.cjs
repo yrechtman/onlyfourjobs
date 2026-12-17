@@ -4,7 +4,7 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
-function buildWeb(dest, posters, fontFiles, quizPage) {
+function buildWeb(dest, posters, fontFiles, quizPage, partySheet) {
   const dir = path.join(dest, "web");
   const assets = path.join(dir, "assets");
   fs.mkdirSync(assets, { recursive: true });
@@ -65,7 +65,8 @@ function buildWeb(dest, posters, fontFiles, quizPage) {
   // A saved card can request the first, tightly cropped A2 image directly.
   // Serve the safe wide image even if the client won't follow image redirects.
   fs.writeFileSync(path.join(assets, "only-four-jobs-ef5566aeb26a.png"), wide);
-  const html = quizPage(webPosters, faces, track, true, matches);
+  const partyUrl = asset("launch-party", "webp", partySheet);
+  const html = quizPage(webPosters, faces, track, true, matches, partyUrl);
   // A query string still advertises the homepage's canonical URL. Give chat
   // shares their own page and image without redirecting or changing the quiz.
   const home = "https://onlyfourjobs.com/";

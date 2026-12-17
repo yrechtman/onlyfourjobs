@@ -13,6 +13,7 @@
     opening = true,
     locked = false,
     page = 0,
+    extras = false,
     cards = null,
     undoStep = null;
   // xHandle is kept in memory only, to print on the player's own cards.
@@ -160,6 +161,7 @@
       outro = 0;
       locked = false;
       page = 0;
+      extras = false;
       cards = null;
       render();
     };
@@ -237,7 +239,8 @@
       "true",
     );
     const copy = add(row, "div", "incoming");
-    add(copy, "div", "who", name);
+    const title = !answers.length ? { Max: "Max · CEO", Jo: "Jo · Cofounder" }[name] : null;
+    add(copy, "div", "who", title || name);
     add(copy, lead ? "h2" : "p", "msg", text);
   }
   // Monday, before the first message: what you actually do. Skippable.
@@ -395,7 +398,7 @@
         ? "versus"
         : {
             chat: "reply",
-            react: "reaction",
+            react: "reply",
             calendar: "meeting",
             screen: "laptop",
             review: "feedback",
@@ -409,7 +412,6 @@
       if (q.kind === "review")
         add(b, "span", "quote", "“").setAttribute("aria-hidden", "true");
       add(b, "span", "", text);
-      if (q.kind === "react") b.setAttribute("aria-label", "React " + text);
     });
   }
   function countdown(scene, seconds) {
@@ -485,114 +487,18 @@
     };
     next();
   }
-  // A little dance floor. The scene changes with the problem, even when
-  // motion is off. Nothing in the illustration needs to be tapped.
-  function danceFloor(parent, path) {
-    const canvas = add(parent, "canvas", "dance-floor");
-    canvas.setAttribute("aria-hidden", "true");
-    canvas.width = 200;
-    canvas.height = 84;
-    const c = canvas.getContext("2d");
-    const black = "#131124", white = "#fffbe7", pink = "#ff559a", lime = "#b3fa18";
-    const colors = [lime, "#ffb929", pink, "#4bdffa", "#ff633f", "#c4abff"];
-    function box(x, y, w, h, color) {
-      c.fillStyle = color;
-      c.fillRect(x, y, w, h);
-    }
-    function sparkle(x, y, color) {
-      box(x - 2, y, 5, 1, color);
-      box(x, y - 2, 1, 5, color);
-    }
-    function guest(x, y, n, dance) {
-      // Face other guests across the floor, with a different mix in each row.
-      c.save();
-      if (n % 2) {
-        c.translate(x * 2, 0);
-        c.scale(-1, 1);
-      }
-      const shirt = colors[(n + Math.floor(n / 12) * 3) % 6], skin = ["#facb91", "#b86546", "#ffdfbd", "#874732"][n % 4];
-      const hair = [black, "#5e3540", "#fbac30", black, "#7042ae"][n % 5];
-      const bob = dance ? 1 : 0;
-      box(x - 5, y, 12, 2, "#241947");
-      box(x - 3, y - 6, 3, 7, black);
-      box(x + 1, y - 6, 3, 7, black);
-      box(x - 4, y, 4, 1, white);
-      box(x + 1, y, 4, 1, white);
-      y -= bob;
-      box(x - 3, y - 12, 7, 7 + bob, shirt);
-      box(x - 4, y - 11, 1, 5, shirt);
-      box(x - 4, y - 6, 1, 2, skin);
-      box(x + 4, y - 11, 2, 3, shirt);
-      box(x + 5, y - 12 - bob * 3, 1, 4 + bob * 3, skin);
-      box(x + 4, y - 14 - bob * 3, 3, 3, "#ff5241");
-      box(x + 4, y - 14 - bob * 3, 3, 1, white);
-      box(x - 3, y - 18, 7, 6, skin);
-      box(x - 3, y - 19, 7, 2, hair);
-      box(x - 2, y - 20, 5, 1, hair);
-      box(x - 3, y - 17, 2, n % 3 ? 3 : 7, hair);
-      box(x, y - 15, 1, 1, black);
-      box(x + 3, y - 15, 1, 1, black);
-      c.restore();
-    }
-    let frame = 0;
-    function paint() {
-      const mode = ["", "a", "b", "aa", "ab", "ba", "bb"].indexOf(path);
-      box(0, 0, 200, 84, ["#281b5e", "#153aa4", "#5c1d67", "#7e213f", "#461474", "#134d56", "#252455"][mode]);
-      for (let k = 0; k < 20; k++) {
-        const x = k * 11, y = 4 + Math.round(9 * Math.abs(Math.sin(x * Math.PI / 100)));
-        box(x, y, 11, 1, black);
-        box(x + 3, y + 1, 2, 2, black);
-        box(x + 2, y + 3, 4, 3, colors[k % 6]);
-        box(x + 3, y + 4, 2, 2, white);
-      }
-      for (let k = 0; k < 16; k++) {
-        const x = (k * 71 + 16) % 198, y = 23 + k * 17 % 27;
-        if (k % 4 === frame % 4) sparkle(x, y, white);
-        else box(x, y, 2, 2, colors[k % 6]);
-      }
-      for (let row = 0; row < 4; row++)
-        for (let col = 0; col < 14; col++)
-          box(col * 16 - 4, 52 + row * 8, 16, 8, (row + col) % 2 ? "#5636ac" : "#35227d");
-      // Leave the middle of the room conspicuously empty at the start.
-      const sparse = !path || path === "a" || path === "aa";
-      const count = sparse ? 8 : path === "b" ? 36 : 21;
-      for (let k = 0; k < count; k++) {
-        const x = sparse ? [11, 29, 158, 177, 40, 59, 136, 187][k] : 8 + (k % 12) * 16 + (k * 7 % 5);
-        const y = sparse ? (k < 4 ? 58 : 75) : 52 + Math.floor(k / 12) * 12 + k * 3 % 5;
-        guest(x, y, k, path !== "bb" && (frame + k) % 3 === 1);
-      }
-      if (path === "" || path === "b") {
-        box(99, 0, 2, 14, white);
-        for (let i = -4; i <= 4; i++)
-          for (let j = -4; j <= 4; j++)
-            if (i * i + j * j <= 19)
-              box(98 + i * 3, 25 + j * 3, 3, 3, [white, "#95e4ff", "#bfa2ff", "#7563d8"][(i * 3 + j + frame + 20) % 4]);
-        sparkle(90, 18, white);
-        sparkle(111, 32, white);
-      } else {
-        const sign = {
-          a: ["150 NEW TEXTS", lime], aa: ["DECLINED", "#ff6659"],
-          ab: ["♫ KARAOKE ♫", pink], ba: ["KNOCK KNOCK", "#ffbb18"],
-          bb: ["NO SIGNAL", white],
-        }[path];
-        box(52, 18, 98, 25, black);
-        box(50, 16, 98, 25, sign[1]);
-        box(52, 18, 94, 21, black);
-        c.textAlign = "center";
-        c.font = "bold 10px monospace";
-        c.fillStyle = sign[1];
-        c.fillText(sign[0], 99, 32);
-      }
-      frame++;
-      if (!reduced()) later(paint, 480);
-    }
-    paint();
-  }
+  // One print sheet for the seven scenes. Start loading it on the final dilemma.
+  const partyArt = "../design/art/launch-party.webp";
+  const panels = { "": 0, a: 1, b: 2, aa: 3, ab: 4, ba: 5, bb: 6 };
   function partyRound(scene, q, path) {
     const event = q.scenes[path];
     add(scene.querySelector(".label"), "span", "party-step", (path.length + 1) + " / 3");
     const room = add(scene, "div", "party-room");
-    danceFloor(room, path);
+    const panel = panels[path];
+    room.setAttribute("aria-hidden", "true");
+    room.style.backgroundImage = "url(" + partyArt + ")";
+    const col = panel % 2, row = Math.floor(panel / 2);
+    room.style.backgroundPosition = col * 100 + "% " + row * 100 / 3 + "%";
     add(scene, "h2", "party-problem", event.problem);
     const actions = add(scene, "div", "party-actions");
     event.moves.forEach(([text], k) => {
@@ -620,23 +526,33 @@
   function premise(scene) {
     add(scene, "h2", "big", "Which one are you?");
     const list = add(scene, "ul", "jobs");
-    for (const [key, line] of [
-      ["slop", "Already shipped it."],
-      ["sre", "Kept it running."],
-      ["adult", "Saw it coming."],
-      ["hot", "Got us the meeting."],
-    ]) {
+    const lines = {
+      hot: ["Got us the meeting.", "Knows the host. And the buyer."],
+      slop: ["Already shipped it.", "Built it during the pitch."],
+      sre: ["Kept it running.", "Fixed it before you woke up."],
+      adult: ["Saw it coming.", "Killed it before it cost us."],
+    };
+    // The sequence matches the four bands of the wordmark on every screen.
+    for (const key of ids) {
       const row = add(list, "li");
-      const tag = add(row, "b", "", roles[key].title);
+      const flip = button(row, "job", "", () => {
+        const next = flip.getAttribute("aria-pressed") !== "true";
+        flip.setAttribute("aria-pressed", String(next));
+        copy.textContent = lines[key][Number(next)];
+      });
+      flip.setAttribute("aria-pressed", "false");
+      flip.setAttribute("aria-label", roles[key].title);
+      const tag = add(flip, "b", "", roles[key].title);
       tag.style.background = roles[key].color;
       tag.style.color = roles[key].ink;
-      add(row, "span", "", line);
+      const copy = add(flip, "span", "", lines[key][0]);
+      copy.id = "example-" + key;
+      flip.setAttribute("aria-describedby", copy.id);
     }
     const form = add(scene, "form");
-    let box, field, xField, error;
+    let field, xField, error;
     function accounts() {
-      // Closing the disclosure skips both accounts, even after typing.
-      if (!box?.hasAttribute("open")) return {};
+      if (!profile) return {};
       const x = xField?.value.trim();
       const gh = field?.value.trim();
       const handle = x && xCompare.username(x);
@@ -645,8 +561,8 @@
       return { handle, login, invalid };
     }
     if (profile) {
-      box = add(form, "details", "intro-github");
-      add(box, "summary", "", xEnabled ? "Add X or GitHub" : "Add GitHub");
+      const box = add(form, "div", "intro-github");
+      add(box, "p", "optional", xEnabled ? "Optional profiles" : "Optional profile");
       const fields = add(box, "div", "profile-fields");
       function account(id, name, placeholder) {
         const label = add(fields, "label", "profile-field");
@@ -771,6 +687,10 @@
     if (q.kind === "headline") {
       coverage(scene);
       return;
+    }
+    if (q.kind === "final") {
+      const preload = new Image();
+      preload.src = partyArt;
     }
     const title = { speed: "Speed round", party: "Launch party" }[q.kind];
     add(scene, "div", "label", title || game.day(i));
@@ -996,7 +916,7 @@
       dialog,
       "p",
       "guide",
-      "Guilty adds 3. Not me costs 1. Canceling a meeting costs 2. Your reaction adds 1 to each of two jobs. The laptop adds 1. Speed picks add 1 each, up to 2 per job. The final call adds 3. The three party decisions add 1, 1 and 2 points in order. The plot stops at zero.",
+      "Guilty adds 3. Not me costs 1. Canceling a meeting costs 2. Your Hacker News reply adds 1 to each of two jobs. The laptop adds 1. Speed picks add 1 each, up to 2 per job. The final call adds 3. The three party decisions add 1, 1 and 2 points in order. The plot stops at zero.",
     );
     answers.forEach((answer, i) => {
       const q = game.current(answers.slice(0, i));
@@ -1153,13 +1073,19 @@
       img.width = 1080;
       img.height = 1350;
       img.draggable = false;
+      const actions = add(scene, "div", "actions");
+      const more = button(scene, "more-cards", "", () => {
+        extras = !extras;
+        go(0, extras ? 1 : 0);
+      });
+      more.setAttribute("aria-controls", "extra-cards");
       const controls = add(scene, "div", "controls");
+      controls.id = "extra-cards";
       const prev = button(controls, "", "←", () => go(-1));
       prev.setAttribute("aria-label", "Previous card");
       const dots = add(controls, "div", "dots");
       const next = button(controls, "", "→", () => go(1));
       next.setAttribute("aria-label", "Next card");
-      const actions = add(scene, "div", "actions");
       // Keep the card and its own controls together, ahead of optional profiles.
       let compare, xLink;
       if (receipts) receipts.bar(scene);
@@ -1286,6 +1212,10 @@
           (Math.max(0, pages.indexOf(target)) + step + pages.length) %
           pages.length;
         page = pages[position];
+        if (page !== 0) extras = true;
+        controls.hidden = !extras;
+        more.setAttribute("aria-expanded", String(extras));
+        more.textContent = extras ? "Back to my poster" : "Explore my results →";
         if (xLink)
           xLink.textContent = xPending
             ? "Reading X… ×"
@@ -1318,7 +1248,7 @@
           };
           img.src = cover.preview;
         } else img.src = card.url;
-        img.alt = position + 1 + " of " + pages.length + ". " + card.alt;
+        img.alt = extras ? position + 1 + " of " + pages.length + ". " + card.alt : card.alt;
         if (canShare) {
           const shown = deck;
           prepareShare(card)?.then(() => {
@@ -1360,21 +1290,8 @@
         );
         add(b, "i");
       });
-      swipe(img, (d) => go(-d));
+      swipe(img, (d) => { if (extras) go(-d); });
       go(0);
-      // Warm one page per idle period. A swipe can always render it sooner.
-      function warm(i) {
-        if (i >= pages.length || !window.requestIdleCallback) return;
-        window.requestIdleCallback(() => {
-          if (cards !== deck) return;
-          getCard(pages[i]);
-          warm(i + 1);
-        });
-      }
-      if (document.fonts)
-        document.fonts.ready.then(() => {
-          if (cards === deck) warm(1);
-        });
     } else {
       add(scene, "p", "", report.evidence.pick.headline + " " + report.evidence.lines.join(" "));
       add(scene, "p", "", report.subtype + " · " + report.mix);
@@ -1406,6 +1323,7 @@
       stats?.reset();
       outro = 0;
       cards = null;
+      extras = false;
       page = 0;
       render();
     });
@@ -1449,7 +1367,7 @@
     }
     const arrows = ["ArrowLeft", "ArrowRight"];
     const idx = arrows.indexOf(e.key);
-    if (idx !== -1 && (!q || ["confess", "final", "speed"].includes(q.kind))) {
+    if (idx !== -1 && (q ? ["confess", "final", "speed"].includes(q.kind) : extras)) {
       const buttons = body.querySelectorAll(
         q ? ".actions button, .versus" : ".controls > button",
       );

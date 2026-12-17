@@ -315,6 +315,9 @@ button:active,
   user-select: none;
   touch-action: pan-y;
 }
+.result .actions { margin-top: 12px; }
+.more-cards { color: var(--blue); }
+.controls[hidden] { display: none; }
 .controls {
   min-height: 52px;
 }
@@ -1116,30 +1119,6 @@ div.chat {
   margin-block: -4px;
 }
 
-/* Wednesday afternoon: react to Max. The emoji keep the scoring out of sight. */
-#scene.react .choices {
-  grid-template-columns: repeat(4, 1fr);
-  justify-items: stretch;
-  padding-right: 0;
-}
-.reaction {
-  font-size: 34px;
-  min-height: 64px;
-  background: #f1f1f4;
-  border-radius: 32px;
-  display: grid;
-  place-items: center;
-  transition: transform 0.13s;
-}
-.reaction.chosen {
-  background: #0576ed;
-  transform: scale(1.12);
-}
-@media (hover: hover) {
-  .reaction:hover {
-    transform: scale(1.08);
-  }
-}
 /* Speed round countdown. */
 .timer {
   position: relative;
@@ -1290,14 +1269,13 @@ div.chat {
 }
 .party-room {
   border: 3px solid var(--ink);
-  background: var(--ink);
-  color: var(--paper);
-}
-.dance-floor {
-  display: block;
-  width: 100%;
-  height: auto;
-  image-rendering: pixelated;
+  background-color: var(--blue);
+  /* Keep fractional pixels from neighboring panels behind the border. */
+  background-origin: border-box;
+  background-size: 200% 400%;
+  background-repeat: no-repeat;
+  aspect-ratio: 2 / 1;
+  flex: none;
 }
 .party-problem {
   margin: auto 0;
@@ -1343,7 +1321,7 @@ div.chat {
   .party-problem { font-size: clamp(26px, 3.4vw, 34px); padding-top: 14px; }
   .party-actions { padding-top: 14px; }
   .party-pick { font-size: clamp(17px, 1.8vw, 21px); padding: 10px 12px; }
-  .dance-floor { max-height: 23svh; object-fit: cover; }
+  .party-room { width: min(100%, 48svh); align-self: center; }
 }
 /* Six o'clock: the coverage. */
 .paper {
@@ -1409,7 +1387,7 @@ div.chat {
 }
 #scene.intro {
   justify-content: center;
-  gap: clamp(20px, 4.6svh, 42px);
+  gap: clamp(16px, 3.2svh, 32px);
   padding-block: 12px;
   overflow-wrap: anywhere;
 }
@@ -1424,11 +1402,14 @@ div.chat {
   display: grid;
   gap: clamp(8px, 1.6svh, 14px);
 }
-.jobs li {
+.jobs .job {
+  width: 100%;
+  min-height: 44px;
   display: grid;
   grid-template-columns: 35% 1fr;
   align-items: center;
   gap: 4cqi;
+  line-height: 1.1;
   font-size: clamp(15px, 4.7cqi, 20px);
   letter-spacing: -.03em;
 }
@@ -1438,12 +1419,33 @@ div.chat {
   padding: 9px 4px;
   text-align: center;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .job b { animation: print-in .24s backwards; }
+  .jobs li:nth-child(2) b { animation-delay: 60ms; }
+  .jobs li:nth-child(3) b { animation-delay: 120ms; }
+  .jobs li:nth-child(4) b { animation-delay: 180ms; }
+  @keyframes print-in {
+    from { opacity: 0; transform: scale(1.35) rotate(-5deg); }
+    75% { opacity: 1; transform: scale(.95); }
+  }
+}
+.job[aria-pressed=true] b, .job:active b {
+  transform: rotate(-3deg);
+  box-shadow: 3px 3px var(--ink);
+}
+.job[aria-pressed=true] span {
+  font-weight: 800;
+  font-size: .9em;
+}
+@media (hover: hover) {
+  .job:hover b { box-shadow: 3px 3px var(--ink); }
+}
 #scene.intro form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
-.intro-github summary, .agent-link {
+.agent-link, .more-cards {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1454,20 +1456,12 @@ div.chat {
   letter-spacing: -.02em;
   cursor: pointer;
 }
-.intro-github summary::-webkit-details-marker {
-  display: none;
-}
-.intro-github summary::before {
-  content: "+";
-  font-size: 20px;
-  font-weight: 500;
-}
-.intro-github[open] summary::before {
-  content: "−";
-}
-.intro-github summary:focus-visible {
-  outline: 3px solid #f44930;
-  outline-offset: -3px;
+.optional {
+  color: var(--gray);
+  font: 500 12px/1.4 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  margin-bottom: 5px;
 }
 .profile-fields {
   display: grid;
@@ -1557,6 +1551,7 @@ div.chat {
   #scene.intro h2.big {
     font-size: 40px;
   }
+  .jobs .job { min-height: 36px; }
   .jobs b {
     padding-block: 5px;
   }

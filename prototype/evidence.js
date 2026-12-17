@@ -101,7 +101,7 @@ function playerEvidence(game, answers, report, github, x) {
   if (link.guilty && edits.has("priya"))
     add("byline", "hot", "You see something good and immediately think of a name.", link, launch, 2);
   if (open.choice === "slop" && deal.choice === "adult")
-    add("promise", "adult", "Two days early? Sure. A year of custom work? Now you have questions.", open, deal, 2);
+    add("promise", "adult", "Two days early? Sure. Break a promise to 600 people? Pass.", open, deal, 2);
   if (deal.choice === "adult" && edits.has("free"))
     add("forever", "adult", "You have a very specific problem with the word “forever.”", deal, launch, 2);
   if (deal.choice === "slop" && first === "demo")
@@ -115,7 +115,7 @@ function playerEvidence(game, answers, report, github, x) {
   if (demo.guilty && deal.choice === "slop")
     add("prototype", "slop", "You’re going to make something either way. The $100k is a nice touch.", demo, deal);
   if (killed.guilty && deal.choice === "adult")
-    add("exit", "adult", "Even your favorite ideas have to earn a second year.", killed, deal);
+    add("exit", "adult", "You’ll kill your own idea before you let a customer buy the roadmap.", killed, deal);
   if (edits.has("tenfold") && edits.has("rival") && edits.has("free") && open.choice === "adult")
     add("legal", "adult", "Max got one unsupervised tweet. You took a red pen to everything after that.", open, launch, 2);
   if (link.guilty && final.text === "Nobody showed up.")

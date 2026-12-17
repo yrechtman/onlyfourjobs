@@ -117,7 +117,7 @@ test("Monday shapes Tuesday, Wednesday and the launch, and Friday remembers Tues
   assert.equal(callbacks.size, 8);
   assert.equal(headlines.size, 8);
 });
-test("Four-way rounds are rare, and the emoji hide their split", () => {
+test("Four-way rounds are rare, and Hacker News replies split points", () => {
   const a = consistent("hot");
   const four = [];
   for (let i = 0; i < game.total; i++) {
@@ -126,9 +126,12 @@ test("Four-way rounds are rare, and the emoji hide their split", () => {
       assert.equal(Object.keys(q.scenes).length, 7);
       for (const scene of Object.values(q.scenes)) assert.equal(scene.moves.length, 2);
     } else if (Object.keys(q.choices || {}).length === 4) four.push(q.kind);
-    if (q.kind === "react")
-      for (const { weights } of Object.values(q.choices))
+    if (q.kind === "react") {
+      for (const { weights, text } of Object.values(q.choices)) {
         assert.equal(Object.keys(weights).length, 2);
+        assert.match(text, /[a-z]+ [a-z]+/);
+      }
+    }
   }
   assert.deepEqual(four, ["chat", "react", "calendar", "review"]);
 });
@@ -556,7 +559,6 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
   const start = (name = "") => {
     const field = $("#intro-github");
     if (field) field.value = name;
-    if (name || $("#intro-x")?.value) $(".intro-github").setAttribute("open", "");
     $("#scene.intro form").onsubmit({ preventDefault() {} });
   };
   // Hosted builds ask what you do. Typing sends it to /api/work; an empty reply skips.
@@ -585,7 +587,7 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
   };
 }
 test("Every party choice changes the next problem, and Back rewinds just one move", () => {
-  const problems = new Set(), outcomes = new Set();
+  const problems = new Set(), outcomes = new Set(), panels = new Set();
   for (const [path, ending] of Object.entries(game.party.choices)) {
     const { $, $$, click, timers } = quiz();
     for (let k = 0; k < 18; k++) click(0);
@@ -594,6 +596,8 @@ test("Every party choice changes the next problem, and Back rewinds just one mov
       assert.equal($(".party-problem").textContent, scene.problem);
       assert.equal($(".party-step").textContent, (i + 1) + " / 3");
       problems.add(scene.problem);
+      assert.match($(".party-room").style.backgroundImage, /data:image\/webp;base64/);
+      panels.add($(".party-room").style.backgroundPosition);
       assert.equal($$(".party-pick").length, 2);
       assert.equal(timers.size, 0);
       const idx = "ab".indexOf(path[i]);
@@ -618,6 +622,7 @@ test("Every party choice changes the next problem, and Back rewinds just one mov
     assert.ok($$(".decision")[PARTY].textContent.includes(ending.text));
   }
   assert.equal(problems.size, 7);
+  assert.equal(panels.size, 7);
   assert.equal(outcomes.size, 8);
 });
 test("Chat nudges never answer and stop on navigation", () => {
@@ -921,7 +926,8 @@ test("Hosted mobile quiz starts within 250 KiB of HTML and fonts, with no portra
   const posters = assets.filter((f) => f.endsWith(".png") &&
     !matches.includes(f) && !f.startsWith("assets/only-four-jobs-"));
   assert.equal(posters.length, 5);
-  assert.equal(assets.filter((f) => f.endsWith(".webp")).length, 10);
+  assert.equal(assets.filter((f) => f.endsWith(".webp")).length, 11);
+  assert.equal(assets.filter((f) => f.startsWith("assets/launch-party-")).length, 1);
   let bytes = require("node:zlib").gzipSync(html).length;
   for (const url of assets) {
     const data = fs.readFileSync("dist/web/" + url);
@@ -956,7 +962,16 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
   assert.equal(encodes(), 0);
   assert.match($(".card").src, /-1080-.*\.webp$/);
   assert.match($(".actions a").href, /\.png$/);
-  for (let i = 0; i < 8; i++) $('[aria-label="Next card"]').click();
+  const cover = $(".actions a").href;
+  assert.equal($(".controls").hidden, true);
+  assert.doesNotMatch($(".card").alt, /1 of 7/);
+  $(".more-cards").click();
+  assert.equal($(".controls").hidden, false);
+  assert.match($(".actions a").download, /-read\.png$/);
+  for (let i = 0; i < 7; i++) $('[aria-label="Next card"]').click();
+  $(".more-cards").click();
+  assert.equal($(".controls").hidden, true);
+  assert.equal($(".actions a").href, cover);
   assert.equal(encodes(), 5);
   $("#note button").click();
   assert.equal($("#count").textContent, "01 / 14");
@@ -1530,9 +1545,9 @@ test("The intro explains the premise, credits the post and offers GitHub", async
   assert.equal($("#scene.intro").firstElementChild, $("#scene.intro h2"));
   assert.equal($("#scene.intro h2").textContent, "Which one are you?");
   assert.equal($$(".intro .action").length, 1);
-  assert.equal($(".intro-github").hasAttribute("open"), false);
-  assert.equal($(".intro-github summary").textContent,
-    $("#intro-x") ? "Add X or GitHub" : "Add GitHub");
+  assert.equal($(".intro-github summary"), null);
+  assert.ok($("#intro-github"));
+  assert.match($(".optional").textContent, /Optional/);
   assert.doesNotMatch($("#scene").textContent, /launch week|don't have/i);
   assert.equal($(".agent-link").getAttribute("href"), "/agent");
   // No disclaimer fine print on the intro.
@@ -1540,8 +1555,16 @@ test("The intro explains the premise, credits the post and offers GitHub", async
   assert.doesNotMatch($(".intro-github").textContent, /public activity|appear on cards/i);
   assert.deepEqual(
     $$(".jobs b").map((b) => b.textContent),
-    ["Slop Cannon", "SRE", "Adult", "Hot Person"],
+    game.ids.map((k) => game.roles[k].title),
   );
+  $$(".jobs .job").forEach((job, index) => {
+    assert.equal(job.querySelector("b").style.background, $$(".band")[index].style.background);
+    const before = job.textContent;
+    job.click();
+    assert.notEqual(job.textContent, before);
+    job.click();
+    assert.equal(job.textContent, before);
+  });
   const links = $$(".pitch a").map((a) => a.href);
   assert.ok(
     links.includes("https://99d.substack.com/p/there-will-only-be-four-jobs"),
@@ -1571,7 +1594,6 @@ test("Enter on a focused link keeps its native action and starts nothing", () =>
     fetch,
     keepIntro: true,
   });
-  $(".intro-github").setAttribute("open", "");
   $("#intro-github").value = "octocat";
   const press = (el, key) => {
     const e = new window.Event("keydown", { bubbles: true, cancelable: true });
@@ -1644,7 +1666,7 @@ test("What you do goes to the AI once, and its lines reach the chat, the paper a
     $('[aria-label="Next card"]').click();
   }
   // The blind spot carries the roast for your job, labeled with your work.
-  const title = alts[0].split(". ")[1];
+  const title = alts[0].split(". ")[0];
   const id = game.ids.find((k) => game.roles[k].title === title);
   assert.ok(id, alts[0]);
   assert.ok(alts[4].startsWith("5 of 7. " + title + "  ·  Enterprise Sales."));
@@ -1971,8 +1993,7 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
       return new Promise((resolve) => { reply = resolve; });
     },
   });
-  assert.equal($(".intro-github summary").textContent, "Add X or GitHub");
-  $(".intro-github").setAttribute("open", "");
+  assert.equal($(".intro-github summary"), null);
   assert.deepEqual(
     $$(".profile-field input").map((i) => i.id),
     ["intro-x", "intro-github"],
@@ -2036,7 +2057,7 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
   $(".review-head button").click();
   $(".x-link").click();
   $(".x-dialog .gh-clear").click();
-  assert.equal($(".card").alt, original);
+  assert.equal($(".card").alt.replace(/^1 of 7\. /, ""), original);
   assert.equal(requests.length, 1);
 });
 
@@ -2528,19 +2549,15 @@ test("X reads saved before the combined profile are not reused by it", async () 
   assert.equal(calls, 2);
 });
 
-test("Closing the optional accounts skips both fields, including an invalid value", () => {
+test("Leaving both visible accounts blank skips both lookups", () => {
   const requests = [];
   const { $ } = quiz(true, "dist/web/index.html", {
     unified: true, xPilot: true, keepIntro: true,
     fetch: (url) => { requests.push(url); return new Promise(() => {}); },
   });
-  const box = $(".intro-github");
-  assert.equal(box.hasAttribute("open"), false);
-  box.setAttribute("open", "");
+  assert.equal($(".intro-github").tagName, "DIV");
   assert.equal($(".profile-optouts"), null);
-  $("#intro-x").value = "example";
-  $("#intro-github").value = "not a handle!";
-  box.removeAttribute("open");
+  assert.ok($("#intro-x") && $("#intro-github"));
   $("#scene.intro form").onsubmit({ preventDefault() {} });
   assert.ok($("#scene.work"));
   assert.deepEqual(requests, []);
