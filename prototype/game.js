@@ -661,7 +661,6 @@ function createGame(version = 6) {
       .map(([, , line]) => line);
   }
   // Pop-culture shapes on the same four axes: hot, slop, sre, adult.
-  // Each result gets whoever's shape is closest to the player's star plot.
   // No photo yet, so no card: hold these back rather than show a drawing.
   const held = new Set([
     "Danny Ocean",
@@ -1070,25 +1069,107 @@ function createGame(version = 6) {
     type === "smooth"
       ? "Smooth"
       : blends[type.split("/")[0]][type.split("/")[1]][0];
+  // On similar plots, distinguish how people got there. Two tells per
+  // character, taken from the existing quiz answers, never the handle.
+  function characterTells(answers) {
+    const [opener, pitches, thread, crisis, , automate, deal, speed, demo,
+      laptop, review, killed, final, party] = answers;
+    const [first, social, fix, reply, sell, plan] = speed || [];
+    const dinner = social === "hot", dashboard = social === "sre";
+    const workaround = fix === "slop", rootCause = fix === "sre";
+    const yesAnd = reply === "hot", noBut = reply === "adult";
+    const pitch = sell === "hot", build = sell === "slop";
+    const runbook = plan === "sre", gut = plan === "adult";
+    const doc = first === "adult", show = first === "slop";
+    const keepPromise = deal === "adult", takeDeal = deal === "slop";
+    const mic = party === "abb", karaoke = party === "aba";
+    const invite = party === "baa", backup = party === "bbb";
+    const spotlight = thread === "hot" || karaoke;
+    const race = thread === "sre";
+    const rush = opener === "slop", test = opener === "sre";
+    const ownIt = opener === "adult", waitlist = opener === "hot";
+    return {
+      "Samantha Jones": [takeDeal, dinner],
+      "Han Solo": [gut, workaround],
+      "Sterling Archer": [show, gut || karaoke],
+      "Eames": [pitches, invite || crisis === "hot"],
+      "Dee Reynolds": [spotlight, yesAnd],
+      "Bill Simmons": [waitlist, pitch],
+      "Dennis Reynolds": [pitches, review === "sre"],
+      "Lana Kane": [test || race, build],
+      "Carmela Soprano": [dinner, noBut],
+      "Chris Ryan": [invite || dinner, runbook],
+      "Aragorn": [ownIt || test, gut],
+      "Leia": [noBut, mic || ownIt],
+      "Lando Calrissian": [takeDeal, waitlist],
+      "Superman": [keepPromise, invite || crisis === "hot"],
+      "Carrie Bradshaw": [dinner, doc || laptop === "adult"],
+      "Tracy Jordan": [yesAnd, spotlight || gut],
+      "The Flash": [rush, race],
+      "Christopher Moltisanti": [takeDeal, pitch],
+      "Pam Poovey": [noBut, party === "aaa" || crisis === "hot"],
+      "Gob Bluth": [demo, thread === "hot"],
+      "Tobias Fünke": [review === "slop", yesAnd],
+      "Charlie Kelly": [workaround, party === "bab"],
+      "Ariadne": [doc, build],
+      "Krieger": [automate, demo],
+      "Cobb": [workaround, runbook],
+      "Frank Reynolds": [takeDeal, party === "aaa"],
+      "Hawkgirl": [rush, gut],
+      "Chewbacca": [rootCause, build],
+      "R2-D2": [automate, crisis === "slop"],
+      "Green Lantern": [demo, laptop === "slop"],
+      "Mac": [runbook, test],
+      "Samwise Gamgee": [keepPromise, ownIt],
+      "Kenneth Parcell": [yesAnd, backup || laptop === "hot"],
+      "C-3PO": [pitches, dashboard && pitch],
+      "Mallory Rubin": [rootCause, pitch],
+      "Craig Horlbeck": [dinner, backup || yesAnd],
+      "Cyril Figgis": [laptop === "sre", noBut],
+      "Miranda Hobbes": [doc, noBut],
+      "Arthur": [backup, runbook],
+      "Batman": [test, rootCause],
+      "Martian Manhunter": [dashboard, gut],
+      "Silvio Dante": [mic || crisis === "sre", workaround],
+      "Liz Lemon": [killed, keepPromise],
+      "Tony Soprano": [takeDeal || killed, gut],
+      "Charlotte York": [dinner, runbook || backup],
+      "Gandalf": [gut, final === "adult" && killed],
+      "Jack Donaghy": [pitch, party === "bba" || review === "adult"],
+      "Lucille Bluth": [noBut, mic],
+      "Malory Archer": [ownIt, takeDeal],
+      "Yoda": [party === "bba" || laptop === "adult", doc],
+      "Obi-Wan Kenobi": [review === "adult", keepPromise],
+      "Dr. Melfi": [rootCause, killed],
+      "Andy Greenwald": [thread === "hot", dinner],
+      "Frodo Baggins": [ownIt, keepPromise],
+      "Darth Vader": [killed, noBut],
+      "Michael Bluth": [workaround, party === "aaa" || mic],
+      "Wonder Woman": [ownIt, keepPromise],
+    };
+  }
   // Cosine similarity on the plotted shape. Negative scores plot at zero.
-  function similar(points, pool = comps) {
+  function similar(points, pool = comps, tells) {
     const v = ids.map((id) => Math.max(0, points[id]));
     const norm = (a) => Math.hypot(...a) || 1;
     return pool
       .map((c) => {
         const w = ids.map((id) => c.shape[id]);
-        return [
-          v.reduce((n, x, i) => n + x * w[i], 0) / (norm(v) * norm(w)),
-          c,
-        ];
+        const cosine = v.reduce((n, x, i) => n + x * w[i], 0) / (norm(v) * norm(w));
+        // Favor a pattern over a single choice, capped at 0.06. With no answers
+        // (including the supporting cast), keep pure plot similarity.
+        const hits = tells?.[c.name]?.filter(Boolean).length || 0;
+        const bonus = hits === 2 ? 0.06 : hits * 0.015;
+        return [cosine + bonus, c];
       })
       .sort((a, b) => b[0] - a[0])
       .map(([, c]) => c);
   }
   // Your match comes from your own type, so the card shows your cluster.
-  function comp(points, type) {
+  function comp(points, type, answers) {
     const pool = comps.filter((c) => c.type === type);
-    return similar(points, pool.length ? pool : comps)[0];
+    const tells = version === 6 && answers ? characterTells(answers) : null;
+    return similar(points, pool.length ? pool : comps, tells)[0];
   }
   // Everyone else in a character's type, closest first.
   const cluster = (c) =>
@@ -1204,7 +1285,7 @@ function createGame(version = 6) {
       core,
       pairing,
       receipts: proof,
-      comp: comp(stats.points, smooth ? "smooth" : leader + "/" + runner),
+      comp: comp(stats.points, smooth ? "smooth" : leader + "/" + runner, answers),
       habits: habits(answers, signals),
       quiz: { id: verdict(quiz), order: quiz.order, points: quiz.points },
       combined: valid,

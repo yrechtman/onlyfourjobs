@@ -290,9 +290,29 @@ test("Every pop-culture match is reachable and fits its own shape", () => {
     "Miranda Hobbes",
   ])
     assert.ok(names.has(name), name);
-  // Results carry the closest shape in their own type. Smooth gets a Smooth character.
+  // Results stay inside their own type. Smooth gets a Smooth character.
   assert.equal(game.result(balanced).comp.type, "smooth");
   for (const id of game.ids) assert.ok(game.result(consistent(id)).comp.why);
+});
+test("Two Improvisers with identical scores can trade the lead and an Also tile", () => {
+  // One races the spreadsheet live. The other chooses Doc and Dinner.
+  const rush = ["slop", false, "sre", "sre", "adult", false, "slop",
+    ["slop", "hot", null, "adult", "slop", "adult"], true, "sre", "hot", false, "slop", "aba"];
+  const writer = ["slop", false, "slop", "sre", "adult", false, "slop",
+    ["adult", "hot", null, "hot", "slop", "sre"], true, "sre", "hot", false, "slop", "aba"];
+  const { peers } = require("./match.cjs");
+  for (const scores of [undefined, { hot: 8, slop: 9, sre: 5, adult: 4 }]) {
+    const a = game.result(rush, {}, scores), b = game.result(writer, {}, scores);
+    assert.deepEqual(a.points, b.points);
+    assert.equal(a.comp.type, "slop/hot");
+    assert.equal(b.comp.type, a.comp.type);
+    assert.equal(game.comp(a.points, a.comp.type).name, "The Flash");
+    assert.equal(a.comp.name, "The Flash");
+    assert.equal(b.comp.name, "Carrie Bradshaw");
+    assert.ok(peers(a.comp).includes(b.comp));
+    assert.ok(peers(b.comp).includes(a.comp));
+    assert.equal(game.result(structuredClone(writer), {}, scores).comp, b.comp);
+  }
 });
 test("Every match type has a cluster, and every photo has a placed face", () => {
   const { slug } = require("./match.cjs");
@@ -438,7 +458,7 @@ test("Biased players favor their own type half the time, otherwise choose random
   const random = () =>
     (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32;
   const pick = (items) => items[Math.floor(random() * items.length)];
-  const matrix = {},
+  const matrix = {}, improvisers = new Set(),
     n = 20000;
   let smooth = 0;
   for (const id of game.ids) {
@@ -479,11 +499,14 @@ test("Biased players favor their own type half the time, otherwise choose random
         ms: Array.from({ length: 10 }, () => 1500 + random() * 6000),
         undos: random() < 0.2 ? 2 : 0,
       };
-      row[game.result(a, signals).id]++;
+      const report = game.result(a, signals);
+      row[report.id]++;
+      if (report.comp.type === "slop/hot") improvisers.add(report.comp.name);
     }
     smooth += row.smooth;
     assert.ok(row[id] / n >= 0.7, id);
   }
+  assert.deepEqual(improvisers, new Set(game.comps.filter(c => c.type === "slop/hot").map(c => c.name)));
   console.table(matrix);
   const rate = smooth / (game.ids.length * n);
   console.log("Smooth share", rate);

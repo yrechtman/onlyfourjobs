@@ -33,7 +33,7 @@ function imageFor(report, format) {
 
 // New cover and preview URLs bypass cached art. Original URLs still resolve.
 function imagePath(format) {
-  const version = format === "card" || format === "og" ? 6 : format === "read" ? 4 : 3;
+  const version = format === "card" || format === "og" ? 6 : format === "read" || format === "match" ? 4 : 3;
   return format + ".png?art=" + version;
 }
 

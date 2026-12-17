@@ -291,7 +291,7 @@ function axisLabels(cx, cy, r, size = 20) {
     t("sre", cx + r + size * 0.6, cy + size * 0.35, "left")
   );
 }
-// Card four: your closest match, then the three closest others in your type.
+// Card four: your match, then the three closest others in your type.
 // Everyone else in the type is listed under "Why this result?".
 const peers = (comp) => game.cluster(comp).slice(0, 3);
 function matchCard(comp) {
@@ -363,8 +363,7 @@ function matchCard(comp) {
   });
   s +=
     rect(48, 1259, 984, 6, ink) +
-    words("onlyfourjobs.com  ·  @yrechtman", heavy, 48, 1320, 39, ink) +
-    words("THE MATCH", heavy, 1032, 1320, 37, ink, "right");
+    words("onlyfourjobs.com", heavy, 48, 1320, 39, ink);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">${s}</svg>`;
 }
 

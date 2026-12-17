@@ -281,7 +281,8 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     }
     text(label.toUpperCase(), 48, 184, size, "800 Inter", ink, labelWidth);
     rect(48, 1259, 984, 6);
-    // Cards travel without links, so the credit rides on every one.
+    // Keep the offline and loading states identical to the printed match footer.
+    if (i === 3) return text("onlyfourjobs.com", 48, 1320, 39);
     text("onlyfourjobs.com  ·  @yrechtman", 48, 1320, 39);
     text(
       cardNames[i].toUpperCase(),
