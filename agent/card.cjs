@@ -33,7 +33,7 @@ function imageFor(report, format) {
 
 // New cover and preview URLs bypass cached art. Original URLs still resolve.
 function imagePath(format) {
-  const version = format === "card" || format === "og" ? 4 : 3;
+  const version = format === "card" || format === "og" ? 5 : 3;
   return format + ".png?art=" + version;
 }
 
@@ -41,7 +41,7 @@ const sizes = Object.fromEntries(Object.keys(agentPages).map((format) => [format
 sizes.og = [1200, 630];
 
 function caption(report) {
-  return artwork.covers[report.title].caption;
+  return report.evidence?.portrait?.join(" ") || artwork.covers[report.title].caption;
 }
 
 // The share page and MCP can describe the whole deck without drawing six PNGs.

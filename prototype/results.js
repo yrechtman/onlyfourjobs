@@ -124,25 +124,39 @@ function referenceCheck(report, gh, x) {
   return { rows, headline: lines[styles.join("/")] || "The quiz couldn’t pin you down. Your references tried." };
 }
 
-// Pre-rendered cards (1 and 4) are images. A handle can only go on them once
-// they've loaded, so the first paint shows the plain card and notify redraws it.
+// Load the original once for both caption and handle. A failed image falls back
+// to the static poster and must also release any waiting export controls.
 const loadedCards = new Map();
-function loadedCard(url, notify) {
+function loadedCard(url, notify, fallback) {
   let entry = loadedCards.get(url);
   if (!entry) {
     if (typeof Image === "undefined") return null;
     const image = new Image();
     entry = { image, waiting: new Set() };
-    image.onload = () => {
+    // If the original stalls, the hosted 1080px preview can still take the
+    // caption. Clear the wait even when both resources are unavailable.
+    let timer;
+    const finish = () => {
+      clearTimeout(timer);
+      entry.done = true;
       const waiting = [...entry.waiting];
       entry.waiting.clear();
       waiting.forEach((f) => f());
     };
-    image.src = url;
+    image.onload = finish;
+    image.onerror = () => {
+      clearTimeout(timer);
+      if (!fallback) return finish();
+      image.onerror = finish;
+      image.src = fallback;
+      timer = setTimeout(finish, 10000);
+    };
     loadedCards.set(url, entry);
+    image.src = url;
+    if (fallback && image.complete === false) timer = setTimeout(image.onerror, 10000);
   }
   if (entry.image.complete && entry.image.naturalWidth) return entry.image;
-  if (notify) entry.waiting.add(notify);
+  if (notify && !entry.done && entry.image.complete === false) entry.waiting.add(notify);
   return null;
 }
 // The player's handle replaces the page counter, top right, in the header's type.
@@ -152,6 +166,23 @@ function stampHandle(c, player, color) {
   c.textAlign = "right";
   c.letterSpacing = -41 * 0.045 + "px";
   c.fillText(player, 1032, 80, 420);
+}
+// These are the two lines chosen from the player's decisions. Leave the portrait,
+// masthead and footer untouched. Web exports and agent fallbacks share this box.
+function stampPortrait(c, role, lines) {
+  c.save();
+  c.fillStyle = role.color;
+  c.fillRect(0, 1013, 1080, 246);
+  c.fillStyle = role.ink;
+  c.textAlign = "left";
+  let size = 94;
+  for (; ; size -= 2) {
+    c.font = "800 " + size + "px Inter";
+    c.letterSpacing = -size * 0.05 + "px";
+    if (size <= 42 || lines.every(line => c.measureText(line).width <= 984)) break;
+  }
+  lines.forEach((line, i) => c.fillText(line, 48, 1136 + size * (i * 1.04 - 0.2), 984));
+  c.restore();
 }
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 // player: "@handle" from a GitHub or X read that worked, or "". onImage: called
@@ -172,27 +203,36 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
             url: matchCards[report.comp.name].url,
             alt: matchCards[report.comp.name].alt,
           };
-    const image = player && !targetCanvas && loadedCard(plain.url, onImage);
-    if (!image) return plain;
+    const caption = index === 0 && report.evidence?.portrait;
+    if (targetCanvas || (!player && !caption)) return plain;
+    const image = loadedCard(plain.url, onImage, caption && poster.preview);
+    if (!image) {
+      const entry = loadedCards.get(plain.url);
+      if (caption && !entry?.done && entry?.image.complete === false)
+        return { ...plain, preparing: true };
+      return plain;
+    }
     try {
       const canvas = document.createElement("canvas");
       canvas.width = 1080;
       canvas.height = 1350;
       const c = canvas.getContext("2d");
       c.drawImage(image, 0, 0, 1080, 1350);
-      // Cover the printed page counter with the card's own background, and
-      // write the handle in the color of the header rule.
-      const pixel = (x, y) => {
-        const [r, g, b] = c.getImageData(x, y, 1, 1).data;
-        return "rgb(" + r + "," + g + "," + b + ")";
-      };
-      const fg = pixel(540, 111);
-      c.fillStyle = pixel(1070, 20);
-      c.fillRect(600, 36, 480, 60);
-      stampHandle(c, player, fg);
+      if (caption) stampPortrait(c, role, caption);
+      if (player) {
+        // Sample the header because the match card has its own palette.
+        const pixel = (x, y) => {
+          const [r, g, b] = c.getImageData(x, y, 1, 1).data;
+          return "rgb(" + r + "," + g + "," + b + ")";
+        };
+        const fg = pixel(540, 111);
+        c.fillStyle = pixel(1070, 20);
+        c.fillRect(600, 36, 480, 60);
+        stampHandle(c, player, fg);
+      }
       return {
         url: canvas.toDataURL("image/png"),
-        alt: player + ". " + plain.alt,
+        alt: (player ? player + ". " : "") + (caption ? role.title + ". " + caption.join(" ") : plain.alt),
       };
     } catch {
       // A cross-origin copy (a local file, say) can't be read back. Keep the plain card.
@@ -917,11 +957,12 @@ function renderAgentCard(canvas, report, format = "card", art, mark, caption) {
     block(quote, 48, 883, 984, 360, 104, fg);
     rect(47, 1259, 986, 6, fg);
   } else {
-    // No observation means the original, unquoted job caption stays intact.
+    // An agent without a quote gets the same unquoted line as a human player.
     c.drawImage(art, 0, 0);
     rect(492, 20, 588, 82, bg);
     stampAgentCredit(c, report, mark, fg);
     if (match) return;
+    if (report.evidence?.portrait) stampPortrait(c, role, report.evidence.portrait);
     rect(0, 1265, 1080, 85, bg);
   }
   text("onlyfourjobs.com/agent", 48, 1320, 39, "800 Inter", fg, 448);

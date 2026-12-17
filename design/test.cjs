@@ -2854,3 +2854,65 @@ test("Saved A2 cards can fetch the corrected PNG without following a redirect", 
   assert.ok(!config.redirects.some(r => r.source === legacy));
   assert.ok(config.redirects.some(r => r.source === "/play/" && r.destination === "/play"));
 });
+
+test("Two SREs get different cover jokes for different decisions, stable on replay", () => {
+  const choices = consistent("sre");
+  const line = (a) => {
+    const result = game.result(a);
+    assert.equal(result.id, "sre");
+    return playerEvidence(game, a, result).portrait.join(" ");
+  };
+  const first = line(choices);
+  assert.match(first, /load-tested a party/);
+  choices[3] = "slop";
+  const second = line(choices);
+  assert.match(second, /600 names by hand/);
+  assert.equal(line(choices.slice()), second);
+  choices[5] = false;
+  assert.doesNotMatch(line(choices), /automate five-minute tasks/);
+});
+
+test("Portrait captions stay short and use quiz choices even with a different final verdict", () => {
+  for (const id of outcomes) {
+    const lines = new Set();
+    for (const path of Object.keys(game.party.choices)) {
+      const a = id === "smooth" ? balanced.slice() : consistent(id);
+      a[PARTY] = path;
+      a[SPEED] = Array(6).fill(null);
+      const report = { ...game.result(a), id, work: { label: "private job" } };
+      const e = playerEvidence(game, a, report);
+      assert.equal(e.portrait.length, 2);
+      const caption = e.portrait.join(" ");
+      assert.ok(caption.split(" ").length <= 15, caption);
+      assert.doesNotMatch(caption, /private job|undefined|null|user manual/);
+      assert.notEqual(caption.toLowerCase(), e.pick.headline.toLowerCase());
+      lines.add(caption);
+    }
+    if (id === "smooth") assert.equal(lines.size, 8);
+  }
+});
+
+test("A delayed portrait never exports the generic PNG and is cached after loading", () => {
+  const images = [];
+  class DelayedImage {
+    complete = false;
+    set src(url) { this.url = url; images.push(this); }
+    ready() { this.complete = true; this.naturalWidth = 1080; this.onload(); }
+  }
+  const { $, click, encodes } = quiz(true, "dist/web/index.html", { Image: DelayedImage });
+  for (let i = 0; i < 23; i++) click(0);
+  const save = $(".actions a");
+  assert.equal(save.getAttribute("href"), null);
+  assert.equal(save.getAttribute("aria-disabled"), "true");
+  const original = images.find(i => i.url.endsWith(".png"));
+  original.ready();
+  assert.equal(save.href, $(".card").src);
+  assert.match(save.href, /^data:image\/png/);
+  assert.equal(save.getAttribute("aria-disabled"), "false");
+  const caption = $(".card").alt;
+  assert.equal(encodes(), 1);
+  $(".more-cards").click();
+  $(".more-cards").click();
+  assert.equal($(".card").alt, caption);
+  assert.equal(encodes(), 2);
+});

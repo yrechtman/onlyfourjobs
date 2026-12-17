@@ -1,3 +1,125 @@
+// Cover copy uses only the selected options. Each line break is part of the joke.
+// Lead with contradictions, then a distinctive choice. Never infer a timed skip.
+function portraitCaption(id, rounds) {
+  const [open, link, thread, crisis, calendar, automate, deal, speed, demo, laptop,
+    review, killed, final, launch] = rounds;
+  if (launch.kind !== "party") return null;
+  const party = launch.choice;
+  const [format, dinner, fix, , pitch, plan] = speed.picks;
+
+  if (id === "sre") {
+    if (automate.guilty && open.choice === "sre" && crisis.choice === "slop")
+      return ["you automate five-minute tasks.", "you’ll enter 600 names by hand."];
+    if (laptop.choice === "sre" && thread.choice === "sre")
+      return ["you challenged Excel to a race.", "your company runs on column F."];
+    if (open.choice === "sre" && party.startsWith("b"))
+      return ["you load-tested signup.", "then you load-tested a party."];
+    if (fix === "Workaround" && plan === "Runbook")
+      return ["you’re why the workaround", "has a user manual."];
+    if (party === "bbb")
+      return ["you’re on call", "for the aux cord."];
+    if (laptop.choice === "sre")
+      return ["your company has a single", "point of failure. it’s column F."];
+    if (thread.choice === "sre")
+      return ["someone heckled you online.", "you asked for their spreadsheet."];
+    if (final.text === "The same bug is back. Third time.")
+      return ["by the third time, the bug", "is a personal matter."];
+    if (automate.guilty)
+      return ["you saved five minutes.", "it only took all day."];
+    if (review.choice === "sre")
+      return ["it happened once.", "you built infrastructure."];
+    if (crisis.choice === "sre" && open.choice === "sre")
+      return ["your plan for an 8am test", "was to stay up until 8am."];
+  }
+  if (id === "slop") {
+    if (calendar.choice === "slop" && deal.choice === "slop")
+      return ["you canceled hack hour.", "$100k cleared your calendar."];
+    if (thread.choice === "slop" && deal.choice === "slop")
+      return ["import by dinner. export by friday.", "when do you eat?"];
+    if (review.choice === "slop" && final.text === "What we’re building next.")
+      return ["v1 hasn’t launched.", "you’re already bored of v2."];
+    if (laptop.choice === "slop")
+      return ["the demo was ready before", "the meeting about it ended."];
+    if (party === "aaa" && deal.choice === "slop")
+      return ["you’ll build an export for $100k.", "you’ll pay for the beer yourself."];
+    if (demo.guilty && format === "Doc")
+      return ["you picked docs over demos.", "until there’s an argument."];
+    if (demo.guilty && killed.guilty)
+      return ["you’ve built things out of spite", "and killed things you loved."];
+    if (demo.guilty)
+      return ["you could’ve said “i disagree.”", "you built a demo."];
+    if (party === "aaa")
+      return ["you just led the company’s", "first round. of beers."];
+    if (open.choice === "slop" && crisis.choice === "slop")
+      return ["you shipped two days early.", "logout ships separately."];
+    if (fix === "Workaround" && format === "Demo")
+      return ["the workaround", "is now the demo."];
+    if (thread.choice === "slop")
+      return ["one bad comment and suddenly", "Excel import ships tonight."];
+  }
+  if (id === "hot") {
+    if (party === "baa")
+      return ["you turned a noise complaint", "into a warm intro."];
+    if (open.choice === "hot" && crisis.choice === "hot" && dinner === "Dinner")
+      return ["you picked dinner over data.", "that’s where you met the press."];
+    if (calendar.choice === "hot" && dinner === "Dinner")
+      return ["no time for coffee.", "wide open for dinner."];
+    if (link.guilty && review.choice === "hot")
+      return ["one link. three pitches.", "still no documentation."];
+    if (party === "aba" && pitch === "Pitch it")
+      return ["you can pitch the company", "in its original key."];
+    if (link.guilty)
+      return ["same link. three pitches.", "all technically true."];
+    if (open.choice === "hot" && crisis.choice === "hot")
+      return ["of course you know", "the reporter from dinner."];
+    if (review.choice === "hot")
+      return ["everyone loves you.", "apparently that’s the doc."];
+    if (open.choice === "hot")
+      return ["your CEO tweeted the wrong date.", "you called it a waitlist."];
+    if (final.text === "Nobody showed up." && party.startsWith("a"))
+      return ["eight people showed up.", "you texted the rest of the planet."];
+  }
+  if (id === "adult") {
+    if (open.choice === "adult" && party === "abb")
+      return ["you muted the CEO twice.", "the second time cost $50."];
+    if (review.choice === "adult" && party === "bba")
+      return ["you finally let Priya decide.", "she played “Toxic” twice."];
+    if (calendar.choice === "adult" && party === "bba")
+      return ["you canceled her 1:1.", "you gave her the aux cord."];
+    if (laptop.choice === "adult")
+      return ["you left 38 of 40 comments.", "love the restraint."];
+    if (party === "abb")
+      return ["$50 to mute the CEO.", "best money you ever spent."];
+    if (open.choice === "adult" && crisis.choice === "sre")
+      return ["you made the CEO delete it.", "then you checked the logs."];
+    if (final.text === "What are we cutting?" && killed.guilty)
+      return ["you killed your own project.", "now you’re coming for theirs."];
+    if (review.choice === "adult" && plan === "Gut call")
+      return ["you trust your gut.", "Priya’s is still in beta."];
+    if (killed.guilty && deal.choice === "adult")
+      return ["you can say no to $100k.", "you can even say no to yourself."];
+    if (killed.guilty)
+      return ["you killed your own pet project.", "please teach a founder."];
+    if (review.choice === "adult")
+      return ["you’re ready to let Priya decide.", "as soon as she agrees with you."];
+    if (open.choice === "adult")
+      return ["the CEO hit send.", "you became the adult."];
+    if (deal.choice === "adult")
+      return ["you told $100k", "it could wait until monday."];
+  }
+  // A party decision always exists, even for Smooth or a profile-adjusted result.
+  return {
+    aaa: ["your company raised a round.", "it’s on your credit card."],
+    aab: ["you pulled the CEO out of a pitch", "to close a deal on beer."],
+    aba: ["you know the pitch deck", "well enough to sing backup."],
+    abb: ["you paid $50 to end a pitch.", "where do we send our half?"],
+    baa: ["the neighbors came to complain.", "you put them on the guest list."],
+    bab: ["you escalated a noise complaint", "all the way to the roof."],
+    bba: ["you gave the new hire the aux.", "“Toxic” played twice."],
+    bbb: ["you had a plan B for the DJ.", "it was your 2014 running mix."],
+  }[party];
+}
+
 // A per-deck snapshot. The score answers "which job?". These weights answer
 // "which two moments say the most about this person?". Never award points here.
 function playerEvidence(game, answers, report, github, x) {
@@ -165,6 +287,7 @@ function playerEvidence(game, answers, report, github, x) {
     Number(b === publicFacts.at(-1)) - Number(a === publicFacts.at(-1)))[0];
   return {
     version: 1, rounds, publicFacts, candidates, pick,
+    portrait: portraitCaption(report.id, rounds),
     lines: pick.refs.map(proof), extra: extra || null,
   };
 }

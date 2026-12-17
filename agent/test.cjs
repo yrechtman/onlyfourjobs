@@ -262,7 +262,7 @@ test("Share page, card and link preview rebuild from the code alone", async () =
   assert.match(setup.body, /claude mcp add --transport http onlyfourjobs https:\/\/onlyfourjobs.com\/mcp/);
   const share = await get("/api/agent?c=" + code);
   assert.equal(share.status, 200);
-  assert.ok(share.body.includes('og:image" content="https://onlyfourjobs.com/a/' + code + '/og.png?art=4"'));
+  assert.ok(share.body.includes('og:image" content="https://onlyfourjobs.com/a/' + code + '/og.png?art=5"'));
   assert.match(share.body, /My agent says I&#39;m a Slop Cannon/);
   assert.match(share.headers["cache-control"], /s-maxage=3600/);
   assert.deepEqual(pngSize((await get("/api/agent?c=" + code + "&f=card")).body), [1080, 1350]);
@@ -562,7 +562,7 @@ test("All six agent images are addressable from chat and the share page", async 
   for (const item of cards) {
     const url = new URL(item.url);
     assert.equal(url.origin + url.pathname, share + "/" + item.format + ".png");
-    assert.equal(url.search, item.format === "card" ? "?art=4" : "?art=3");
+    assert.equal(url.search, item.format === "card" ? "?art=5" : "?art=3");
     assert.ok(html.includes('src="' + url.pathname + url.search + '"'));
     assert.ok(item.alt.includes("Answered by Claude Code."));
     assert.ok(done.content[0].text.includes(item.url));
@@ -632,7 +632,7 @@ test("Every playable match has the web quiz's portrait and supporting cast", () 
   }
 });
 
-test("Job captions carry over to the unquoted cover when an agent has no roast", () => {
+test("An agent without a roast uses the player’s own quiz caption, without attributing a quote", () => {
   const { covers } = require("../dist/agent-art.json");
   const { deck } = require("./card.cjs");
   for (const [title, line] of Object.entries({
@@ -642,7 +642,10 @@ test("Job captions carry over to the unquoted cover when an agent has no roast",
     Adult: "you’ve been 38 since you were 12.",
   })) assert.equal(covers[title].caption, line);
   const report = agent.report(sample);
-  assert.ok(deck(report)[0].alt.includes(covers[report.title].caption));
+  assert.ok(deck(report)[0].alt.includes(report.evidence.portrait.join(" ")));
+  assert.ok(!deck(report)[0].alt.includes(covers[report.title].caption));
+  const old = agent.report(oldInput(sample));
+  assert.ok(deck(old)[0].alt.includes(covers[old.title].caption));
   assert.doesNotMatch(deck(report)[0].alt, /[“”]/);
 });
 
@@ -666,7 +669,7 @@ test("Agent roasts get a tighter portrait crop while plain covers and match tile
     const cover = covers[report.title], match = matches[report.comp.name];
     const plain = { ...report, tell: undefined };
     for (const [input, format, source, from, to, height] of [
-      [plain, "card", cover, 447, 447, 812],
+      [plain, "card", cover, 447, 447, 566],
       [report, "card", cover, 520, 447, 420],
       [report, "match", match, 114, 114, 1236],
     ]) {

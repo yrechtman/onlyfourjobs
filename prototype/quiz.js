@@ -323,11 +323,7 @@
     if (epilogue && posters) {
       const { id } = game.result(answers, signals);
       const cover = posters[roles[id].title];
-      if (cover.preview) {
-        const preload = new Image();
-        preload.src = cover.preview;
-        if (navigator.share && navigator.canShare) prepareShare(cover);
-      }
+      loadedCard(cover.url, null, cover.preview);
     }
     const show = () => {
       chat.replaceChildren();
@@ -1098,7 +1094,7 @@
     const role = roles[report.id];
     add(scene, "h2", posters ? "sr" : "", role.title);
     if (posters) {
-      // Keep canvas encoding off the first result paint. Cache each page on use.
+      // Render only the current card. Cache the player’s PNG for save and share.
       const bonus = receipts ? null : profile?.receipt;
       // Logical card IDs stay stable when either optional result arrives or is removed.
       const pages = Array.from({ length: githubPage }, (_, i) => i);
@@ -1126,7 +1122,7 @@
           {
             player,
             onImage: () => {
-              // A pre-rendered card finished loading: draw it again with the handle.
+              // Draw the selected caption and optional handle once the image is ready.
               if (cards !== deck) return;
               delete deck[i];
               if (page === i) go(0);
@@ -1241,6 +1237,7 @@
         }
       }
       save.addEventListener("click", async (event) => {
+        if (getCard(page).preparing) return event.preventDefault();
         const saving = page;
         if (!toPhotos) {
           stats?.card("saved", saving);
@@ -1265,7 +1262,7 @@
       });
       function updateShare() {
         if (!canShare) return;
-        const waiting = pending(getCard(page));
+        const waiting = getCard(page).preparing || pending(getCard(page));
         share.disabled = waiting;
         share.textContent = waiting ? "Preparing…" : "Share ↗";
         if (toPhotos) save.setAttribute("aria-disabled", String(waiting));
@@ -1301,8 +1298,12 @@
         const card = getCard(page);
         img.onerror = null;
         img.style.backgroundImage = "";
-        // A personalized cover is its own image, not the shared preview.
-        if (page === 0 && cover.preview && card.url === cover.url) {
+        // If the PNG is still loading, show only the artwork from the preview.
+        // Never offer the generic caption as a download during that interval.
+        img.style.clipPath = card.preparing ? "inset(0 0 25% 0)" : "";
+        if (card.preparing) {
+          img.src = cover.preview || cover.url;
+        } else if (page === 0 && cover.preview && card.url === cover.url) {
           img.style.backgroundImage = "url(" + cover.thumb + ")";
           img.style.backgroundSize = "cover";
           img.onerror = () => {
@@ -1313,13 +1314,15 @@
           img.src = cover.preview;
         } else img.src = card.url;
         img.alt = extras ? position + 1 + " of " + pages.length + ". " + card.alt : card.alt;
-        if (canShare) {
+        if (canShare && !card.preparing) {
           const shown = deck;
           prepareShare(card)?.then(() => {
             if (cards === shown) updateShare();
           });
         }
-        save.href = card.url;
+        if (card.preparing) save.removeAttribute("href");
+        else save.href = card.url;
+        save.setAttribute("aria-disabled", String(!!card.preparing));
         save.download = posters[role.title].filename.replace(
           ".png",
           page
