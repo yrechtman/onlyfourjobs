@@ -1655,7 +1655,7 @@ test("The intro explains the premise, credits the post and offers GitHub", async
   assert.equal($$(".intro .action").length, 1);
   assert.equal($(".intro-github summary"), null);
   assert.ok($("#intro-github"));
-  assert.match($(".optional").textContent, /Optional/);
+  assert.equal($(".optional").textContent, "For best results");
   assert.doesNotMatch($("#scene").textContent, /launch week|don't have/i);
   assert.equal($(".agent-link").getAttribute("href"), "/agent");
   // No disclaimer fine print on the intro.

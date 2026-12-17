@@ -598,7 +598,7 @@
     }
     if (profile) {
       const box = add(form, "div", "intro-github");
-      add(box, "p", "optional", "Optional · personalize my roast");
+      add(box, "p", "optional", "For best results");
       const fields = add(box, "div", "profile-fields");
       function account(id, name, placeholder) {
         const label = add(fields, "label", "profile-field");

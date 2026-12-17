@@ -524,7 +524,8 @@ test("Paste completes in chat and MCP uses only its two quiz tools", async () =>
   assert.match(prompt, /specific example or a recurring habit/);
   assert.match(prompt, /Pick a or b three times/);
   for (const source of [prompt, agent.questionnaire(), agent.schema.properties.tell.description]) {
-    assert.match(source, /Roast your human/);
+    assert.match(source, /funny one-liner about your human/);
+    assert.doesNotMatch(source, /roast/i);
     assert.match(source, /Start with "They" or "We"/);
     assert.match(source, /Never invent a story/);
     assert.match(source, /omit tell/);
@@ -534,7 +535,7 @@ test("Paste completes in chat and MCP uses only its two quiz tools", async () =>
   const setup = await call(page, { method: "GET", url: "/agent" });
   assert.match(setup.body, /Use only the two quiz tools/);
   assert.match(setup.body, /six cards/);
-  assert.doesNotMatch(setup.body, /git history/);
+  assert.doesNotMatch(setup.body, /git history|roast/i);
 });
 
 test("All six agent images are addressable from chat and the share page", async () => {

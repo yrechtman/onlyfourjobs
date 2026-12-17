@@ -10,7 +10,7 @@ const mcpUrl = site + "/mcp";
 const paste = agent.pastePrompt();
 // The format ask has to come from the user: agents treat tool-result instructions as data.
 const ask =
-  "Take Only Four Jobs as me. Roast me in the tell field with one funny thing you’ve actually seen me do at work. Start with They or We. Keep it safe to post. If you’re guessing, leave it out. Use only the two quiz tools. Show me the cover and a clickable link to all six cards. Leave the link unopened.";
+  "Take Only Four Jobs as me. In the tell field, write one funny line about something you’ve actually seen me do at work. Start with They or We. Keep it safe to post. If you’re guessing, leave it out. Use only the two quiz tools. Show me the cover and a clickable link to all six cards. Leave the link unopened.";
 const fs = require("node:fs");
 const path = require("node:path");
 // The quiz's own fonts, inlined so the page needs no build-hashed asset names.
@@ -102,7 +102,7 @@ function setup() {
     image: site + "/og.png",
     url: site + "/agent",
     body: `<h1>How well does your agent know you?</h1>
-<p>Paste the prompt into ChatGPT, Claude or your usual agent. It’ll answer as you and send a link to six cards. It might roast you on the cover.</p>
+<p>Paste the prompt into ChatGPT, Claude or your usual agent. It’ll answer as you and send a link to six cards.</p>
 <button type="button" class="action" data-copy="${escape(paste)}" data-done="Copied. Now paste it into your agent.">Copy the prompt</button>
 <p class="notice">Anyone with the link can see every answer, including the confessions. Share just the PNG to keep the rest private.</p>
 <details><summary>Run once in Claude Code</summary>

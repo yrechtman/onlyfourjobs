@@ -86,7 +86,7 @@ const xCompare = (() => {
     dialog.innerHTML = `<form>
       <div class="gh-top"><span>${unified ? "Your receipts" : "Bonus card"}</span><button class="gh-close" type="button" aria-label="Close">×</button></div>
       <h2 id="x-heading" class="big">Your timeline, decoded</h2>
-      <p>Your public posts can inspire your portrait roast.</p>
+      <p>Use your public posts to personalize your results.</p>
       <label for="x-user">Your X handle</label>
       <input id="x-user" placeholder="@username" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" required>
       <p class="gh-error" role="alert"></p>

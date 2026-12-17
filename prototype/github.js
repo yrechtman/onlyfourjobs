@@ -496,7 +496,7 @@ const github = (() => {
       dialog.innerHTML = `<form>
         <div class="gh-top"><span>${unified ? "Your receipts" : "Bonus card"}</span><button class="gh-close" type="button" aria-label="Close">×</button></div>
         <h2 id="gh-heading" class="big">${unified ? "Add GitHub" : "Does GitHub agree?"}</h2>
-        <p>Your last 90 days of public work can inspire your portrait roast.</p>
+        <p>Use your last 90 days of public work to personalize your results.</p>
         <label for="gh-user">GitHub username or profile URL</label>
         <input id="gh-user" placeholder="@username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="120" required />
         <p class="gh-error" role="alert"></p>
