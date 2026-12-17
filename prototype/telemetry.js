@@ -8,11 +8,12 @@ window.startQuizStats = function (answers, signals) {
   )
     return;
   let state, started, finished, last, queued;
-  // A closed-set work field from /api/work, kept across replays. Never the typed text.
+  // A closed-set work field from /api/work for this play. Never the typed text.
   let field = null;
   function origin() {
     const via = /[?&]via=(copy|share)-([0-9a-f]{16})(?:&|$)/.exec(window.location.search || "");
     if (via) return { channel: via[1], parent: via[2] };
+    if (/[?&]via=replay(?:&|$)/.test(window.location.search || "")) return { channel: "replay" };
     if (/[?&]via=agent(?:&|$)/.test(window.location.search || "")) return { channel: "agent" };
     let host = "";
     try { host = new URL(document.referrer).hostname; } catch {}
@@ -29,6 +30,7 @@ window.startQuizStats = function (answers, signals) {
     queued = setTimeout(send, 200);
   }
   function reset() {
+    field = null;
     started = Date.now();
     finished = last = null;
     state = {

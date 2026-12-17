@@ -53,6 +53,7 @@ main.result{max-width:970px;display:grid;grid-template-columns:minmax(0,1.18fr) 
 .round small{color:#56544e;display:block;font-size:14px}
 .round strong{font-size:13px;text-transform:uppercase}
 .result .action{margin-top:10px}
+.play-yourself{display:block;text-align:center;padding:14px 0;color:inherit;font-weight:700;text-underline-offset:3px}
 .creator{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px;margin:16px 0}
 .creator a{color:inherit;text-underline-offset:3px}
 @media(max-width:760px){
@@ -233,6 +234,7 @@ function shareBody(r, promptButton = "") {
     </div>
     <div class="tools"><a href="${base}${imagePath("card")}" download="only-four-jobs-card.png">Save PNG</a><button type="button" id="share" aria-live="polite" hidden>Share image</button></div>
     ${promptButton}
+    <a class="play-yourself" href="/play?via=agent">Take the quiz yourself</a>
     </section>
     <section class="summary">
       <div class="heading"><a href="/?via=agent">Only Four Jobs</a><span>${logo}${escape(r.agentName)}</span></div>
@@ -243,7 +245,6 @@ function shareBody(r, promptButton = "") {
         ${quizTotals}
         ${!r.combined && r.id === "smooth" ? `<p>Smooth means every job scored at least ${game.smoothFloor} and the four scores are within ${r.quizVersion >= 7 ? game.smoothSpread : game.v6.smoothSpread} points of each other${r.quizVersion >= 7 ? ", with the top two within " + game.smoothLead : ""}.</p>` : ""}
         ${picks}</details>
-      <a class="action" href="/?via=agent">Take the quiz</a>
       <div class="creator"><a href="https://x.com/yrechtman" rel="noreferrer">Follow @yrechtman</a>
         <a href="https://99d.substack.com/subscribe" rel="noreferrer">Subscribe to 99% Derisible</a></div>
     </section>${controls}`;

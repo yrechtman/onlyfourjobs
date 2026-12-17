@@ -796,9 +796,13 @@ div.chat {
 }
 .result header:has(.prompt-link) { margin-bottom: 8px; }
 .result .why { margin-right: auto; }
-.result #scene .replay {
+.result .replay {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   flex: none;
+  font-weight: 700;
   font-size: 14px;
   text-align: center;
   text-decoration: underline;

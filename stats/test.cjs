@@ -1815,6 +1815,7 @@ test("Client sends submitted handles only, updates late captions and clears iden
   vm.runInNewContext(fs.readFileSync(__dirname + "/../prototype/telemetry.js", "utf8"),context);
   const stats = context.startQuizStats(a, { ms:[], undos:0, nudged:0 });
   const url = stats.link("https://onlyfourjobs.com/play","share");
+  stats.field("sales");
   stats.source("x","pending","sample_user");
   stats.source("github","failed","test-cat");
   stats.reveal("adult",true,0,"profile-v1");
@@ -1843,7 +1844,13 @@ test("Client sends submitted handles only, updates late captions and clears iden
   assert.equal(sent.at(-1).profiles.x,undefined);
   a.length=0;
   stats.reset();
+  assert.equal(s.field,"sales");
+  assert.equal(sent.at(-1).field,undefined);
   assert.equal(sent.at(-1).profiles.channel,"replay");
+  context.location.search="?via=replay";
+  context.startQuizStats([], {ms:[], undos:0, nudged:0});
+  assert.equal(sent.at(-1).profiles.channel,"replay");
+  assert.notEqual(sent.at(-1).id,s.id);
   assert.notEqual(sent.at(-1).profiles.invite,s.profiles.invite);
   assert.doesNotMatch(JSON.stringify(sent.at(-1)),/sample_user|test-cat/);
 });

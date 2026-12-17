@@ -1468,8 +1468,19 @@
     const openDialog = document.querySelector("dialog.breakdown[open]");
     if (openDialog) explain(report, view, openDialog);
     const bar = $("github-results");
-    const replay = button(!agentPrompt ? info : bar?.childElementCount === 1 ? bar : scene, "replay", "Play again", () => {
+    const parent = !agentPrompt ? info : bar?.childElementCount === 1 ? bar : scene;
+    // Load the current quiz even when the player left the result tab open across a deploy.
+    const hosted = agentPrompt && /^https?:$/.test(window.location?.protocol);
+    const replay = add(parent, hosted ? "a" : "button", "replay", "Retake quiz");
+    if (hosted) replay.href = "/play?via=replay";
+    else replay.type = "button";
+    replay.onclick = (event) => {
       stats?.replay();
+      if (hosted && navigator.onLine !== false) return;
+      event.preventDefault();
+      // Standalone copies and offline tabs can still play from the beginning.
+      opening = true;
+      work = null;
       captions?.reset();
       stories?.reset();
       receipts?.reset();
@@ -1485,7 +1496,7 @@
       cards = null;
       page = 0;
       render();
-    });
+    };
     if (replay.parentElement === scene) scene.querySelector(".creator-links")?.before(replay);
   }
   document.addEventListener("keydown", (e) => {

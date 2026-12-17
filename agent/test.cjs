@@ -636,6 +636,11 @@ test("Setup, invalid links and shared decks copy a fresh prompt without inheriti
     const writes = [];
     const button = document.querySelector("button.agent-action");
     assert.equal(button.textContent, "Make your agent do it");
+    if (path === "?c=" + code) {
+      const retake = document.querySelector(".gallery .play-yourself");
+      assert.equal(retake.getAttribute("href"), "/play?via=agent");
+      assert.equal(retake.textContent, "Take the quiz yourself");
+    }
     runInNewContext([...document.querySelectorAll("script")].at(-1).textContent, {
       document, navigator: { clipboard: { writeText: async text => writes.push(text) } },
     });

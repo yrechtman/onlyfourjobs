@@ -34,6 +34,8 @@ The web build loads small WebP portraits on phones. It prepares the winning cove
 
 For offline play, open `dist/quiz.html` in a browser. The single file includes all four portraits, fonts, questions, and result cards. It works offline. Answers stay in memory and reset on reload. The [source page](prototype/quiz.html) runs with text-only results before a build.
 
+**Retake quiz** opens the current quiz at [the start](https://onlyfourjobs.com/play?via=replay) with a fresh play ID, empty profiles and a new work question. The new choices determine the result. Reconnecting the same handles can reuse cached source reads. Offline copies restart in place. Agent decks link to the quiz alongside the agent prompt.
+
 **Launch Week** follows Max, Jo and a new hire named Priya from Monday’s accidental launch announcement to Friday at 6 pm. The 14 rounds mix group chats, a Hacker News dilemma, four swipeable confessions, a calendar, a six-pair speed round, a laptop check, a performance review, a final dilemma and a launch party with 200 RSVPs and eight guests. Monday changes Tuesday’s crisis, Wednesday’s lead, the 6 pm callback and the headline.
 
 Only three rounds offer one answer per job: Monday’s opener, the calendar and the review. Everything else is two choices or hides its split. The laptop shows the screens of your current second and third jobs, so it settles your blend. The final pits your top two.

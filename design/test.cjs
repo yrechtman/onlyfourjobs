@@ -727,7 +727,7 @@ test("Chat nudges never answer and stop on navigation", () => {
   assert.equal(timers.size, 0);
 });
 test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the last pair", () => {
-  const { $, $$, click, tick, timers } = quiz();
+  const { $, $$, click, tick, timers, start } = quiz();
   for (let i = 0; i < SPEED; i++) click(0);
   assert.ok($(".speed-hint"));
   assert.equal(timers.size, 0);
@@ -786,6 +786,7 @@ test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the las
   );
   $(".breakdown").close();
   $(".replay").click();
+  start();
   for (let i = 0; i < SPEED; i++) click(0);
   assert.ok($(".speed-hint"));
   assert.equal(timers.size, 0);
@@ -799,7 +800,7 @@ test("Back rewinds speed pairs, replaces picks and timeouts, and resumes the las
   assert.equal(timers.size, 0);
 });
 test("All five results play through speed, launch, coverage, seven PNGs, back and replay", () => {
-  const { $, $$, click, tick, timers } = quiz();
+  const { $, $$, click, tick, timers, start } = quiz();
   const waiting = (ms) => [...timers.values()].some(([wait]) => wait === ms);
   const pick = (text) =>
     click(
@@ -860,6 +861,8 @@ test("All five results play through speed, launch, coverage, seven PNGs, back an
       $('[aria-label="Next card"]').click();
     }
     $(".replay").click();
+    assert.ok($("#scene.intro"));
+    start();
     assert.equal($("#count").textContent, "01 / 14");
   }
 });
@@ -1037,7 +1040,7 @@ test("Open quizzes can still load the same art and export size after a deploy", 
 });
 
 test("Hosted preview defers card encoding, caches swipes and downloads the original PNG", () => {
-  const { $, $$, click, tick, encodes } = quiz(true, "dist/web/index.html");
+  const { $, $$, click, tick, encodes, start, answerWork } = quiz(true, "dist/web/index.html");
   // The faces are the payoff. The quiz shows only the four colors.
   assert.equal($$("#cast img").length, 0);
   assert.deepEqual(
@@ -1073,6 +1076,10 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
   assert.ok($$(".rounds .decision").length >= game.total);
   $(".breakdown").close();
   $(".replay").click();
+  assert.ok($("#scene.intro"));
+  start();
+  assert.ok($("#work-input"));
+  answerWork(null);
   assert.equal($("#count").textContent, "01 / 14");
 });
 
@@ -2079,7 +2086,7 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
       reply = resolve;
     });
   };
-  const { $, $$, click, tick } = quiz(true, "dist/web/index.html", {
+  const { $, $$, click, tick, start, answerWork } = quiz(true, "dist/web/index.html", {
     unified: false,
     xPilot: true,
     fetch,
@@ -2193,6 +2200,9 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
     $(".review-head button").click();
   }
   $(".replay").click();
+  assert.equal($("#intro-x").value, "");
+  start();
+  answerWork(null);
   for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
@@ -2354,7 +2364,11 @@ test("Canceled and replayed X reads cannot add stale cards", async () => {
     assert.equal(signal.aborted, true);
     reply(Response.json({ version: 2, total: 0, id: null, mode: "sparse" }));
     await new Promise((done) => setImmediate(done));
-    if (replay) finish();
+    if (replay) {
+      start();
+      answerWork(null);
+      finish();
+    }
     assert.match($(".x-link").textContent, /Compare with X/);
     assert.equal($$(".dots button").length, 7);
   }
@@ -2436,6 +2450,29 @@ const quizTitle = (() => {
     return (title = q.$("#scene h2").textContent);
   };
 })();
+
+test("Hosted retakes mark the finished play and link to a clean quiz from any card", async () => {
+  for (const file of ["index", "play"]) {
+    const sent = [];
+    const q = quiz(true, "dist/web/" + file + ".html", {
+      withStats: true, unified: true, keepWork: true,
+      fetch: async (url, opts) => {
+        if (url === "/api/runs") sent.push(JSON.parse(opts.body));
+        return new Response(null, {status: 204});
+      },
+    });
+    q.answerWork(null);
+    await toResults(q);
+    q.$('[aria-label="Next card"]').click();
+    const link = q.$("a.replay");
+    assert.equal(link.getAttribute("href"), "/play?via=replay");
+    assert.equal(link.textContent, "Retake quiz");
+    const before = sent.at(-1);
+    assert.ok(before.seen && before.profiles.job);
+    link.click();
+    assert.deepEqual(sent.at(-1), { ...before, replay: true, seq: before.seq + 1, seconds: sent.at(-1).seconds });
+  }
+});
 
 test("One profile with no receipts makes no scoring call and adds no source cards", async () => {
   const q = playProfile({ scorer: () => assert.fail("No receipts, no call") });
@@ -2644,6 +2681,8 @@ test("An exhausted X pilot explains the skipped lookup and stops offering retrie
       q.$(".gh-close").click();
     }
     q.$(".replay").click();
+    q.start();
+    q.answerWork(null);
     await toResults(q);
     assert.doesNotMatch(q.$("#github-results").textContent, /X/);
     q.$("#why").click();
