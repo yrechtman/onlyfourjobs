@@ -48,7 +48,7 @@ In versions 1 and 2, card 4 is the blind spot. From version 3 onward, card 4 is 
 
 ## Friday choices
 
-Version 6 stores all three launch party choices as one three-letter answer in round 14 of `quiz.choices`. Each letter selects the upper (`a`) or lower (`b`) button in the scene reached so far. The server accepts only complete paths from `party.choices`. The database schema is unchanged.
+Version 7 narrows the quiz-only Smooth range from seven points to four and limits the lead to two points. Historical rows keep their original verdicts. Versions 6 and 7 store all three launch party choices as one three-letter answer in round 14 of `quiz.choices`. Each letter selects the upper (`a`) or lower (`b`) button in the scene reached so far. The server accepts only complete paths from `party.choices`. The database schema is unchanged.
 
 Version 5 stores the live demo ending as a single choice in round 14. In `quiz.choices`, `hot` and `adult` mean the player took the mic and offered lifetime access or a trial, respectively. `slop` and `sre` mean the player shared their screen and ran the new build or played the recording. Only the final choice is recorded. The first speed pair always has an answer. The next five can time out.
 

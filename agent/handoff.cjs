@@ -1,7 +1,7 @@
 // The fragment survives /a/new's redirect but never goes to the deck server.
 // Only a fresh player visit needs the readers. Replays use the finished deck.
 module.exports = function handoff(agent, report) {
-  if (report.combined || !/^[78]/.test(report.code)) return "";
+  if (report.combined || !/^[789a]/.test(report.code)) return "";
   const answers = agent.answersFrom(agent.decode(report.code));
   return `<script>
 (() => {

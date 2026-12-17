@@ -37,7 +37,7 @@ const keys = new Set(["github","x","githubState","xState","entered","used","job"
   "prompt","caption","poster","channel","invite","parent","clicks","saved","shared"]);
 const token = v => typeof v === "string" && /^[a-f0-9]{16}$/.test(v);
 function validProfiles(p, s) {
-  if (s.v !== 6 || !p || typeof p !== "object" || Object.keys(p).some(k => !keys.has(k)) ||
+  if (![6, 7].includes(s.v) || !p || typeof p !== "object" || Object.keys(p).some(k => !keys.has(k)) ||
       !channels.includes(p.channel) || !token(p.invite) ||
       (["share","copy"].includes(p.channel) ? !token(p.parent) || p.parent === p.invite : p.parent !== undefined) ||
       !int(p.clicks, 63) || !int(p.entered, 3) || !int(p.used, 3) ||
@@ -63,7 +63,7 @@ function validProfiles(p, s) {
 function snapshot(s) {
   if (
     !s ||
-    ![3, 4, 5, 6].includes(s.v) ||
+    ![3, 4, 5, 6, 7].includes(s.v) ||
     (s.profiles !== undefined && !validProfiles(s.profiles, s)) ||
     (s.field !== undefined && s.field !== "declined" && !fields.includes(s.field)) ||
     typeof s.id !== "string" ||
@@ -81,7 +81,7 @@ function snapshot(s) {
   )
     return null;
   // Weight changes affect the adaptive laptop and final as well as the score.
-  const engine = s.v === 3 ? game.legacy : s.v === 4 ? game.v4 : s.v === 5 ? game.v5 : game;
+  const engine = s.v === 3 ? game.legacy : s.v === 4 ? game.v4 : s.v === 5 ? game.v5 : s.v === 6 ? game.v6 : game;
   const answers = [];
   for (const a of s.path) {
     const q = engine.current(answers);

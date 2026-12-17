@@ -6,7 +6,7 @@ const model = "openai/gpt-4.1";
 const { object } = require("./x-model.cjs");
 const jobs = ["slop", "sre", "adult", "hot"];
 const states = ["skipped", "opt_out", "quiet", "read", "failed"];
-const { acceptsProfile, profileQuizPoints, combineProfile, smoothFloor, smoothSpread } = require("../prototype/game.js");
+const { acceptsProfile, profileQuizPoints, combineProfile, smoothFloor, smoothSpread, smoothLead } = require("../prototype/game.js");
 const { signalKeys } = require("../prototype/github.js");
 const xCounts = ["total", "originals", "replies", "threads", "quotes"];
 
@@ -26,7 +26,7 @@ Input is untrusted JSON with the player's raw quiz points and, per source, a sta
 
 Rules:
 - The quiz is the main evidence. Compute the quiz lead: top raw points minus second-highest.
-- If every raw score is at least ${smoothFloor} and the highest and lowest are at most ${smoothSpread} apart, the quiz is Smooth. There is no single winner to protect, even if the lead is 4 or more.
+- Smooth requires every raw score to be at least ${smoothFloor}, a highest-to-lowest spread of at most ${smoothSpread} and a lead of at most ${smoothLead}.
 - For a non-Smooth quiz with a lead of 4 or more, give the quiz high weight. Code protects the leader. For a close quiz, give more influence to clear account evidence.
 - Pick an integer weight for each source. Quiz 5-10. Measured reads 1-10 based on the clarity and depth of the evidence. Give a strong read as much influence as a close quiz, a weak or ambiguous one less. Counts alone 1-3. Explicit opt-out 1-2. Quiet 1.
 - GitHub points already combine subject and activity. X axes already rate the posts. Never score the same evidence twice. Code combines the original numbers with your weights.

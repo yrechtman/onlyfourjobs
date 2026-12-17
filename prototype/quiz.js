@@ -999,9 +999,8 @@
           game.smoothFloor +
           " on every axis, with " +
           (points[leader] - points[report.order[3]]) +
-          " points between highest and lowest. Smooth needs a gap of " +
-          game.smoothSpread +
-          " or less."
+          " points between highest and lowest. Smooth needs all four within " +
+          game.smoothSpread + " points and the top two within " + game.smoothLead + "."
         : gap
           ? roles[leader].title + " beat " + roles[runner].title + " by " + gap +
             (gap === 1 ? " point." : " points.")

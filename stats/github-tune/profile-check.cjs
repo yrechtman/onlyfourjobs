@@ -29,8 +29,8 @@ const reasons = [{ source: "quiz", text: "You led with the demo." }];
 async function play(seed, sources, contributing, combined, expected) {
   const quiz = quizRun("hot", 0.3, seed);
   const before = game.result(quiz.answers, quiz.signals);
-  assert.equal(before.id, seed === 65 ? "smooth" : "hot");
-  assert.equal(before.points[before.order[0]] - before.points[before.runner], seed === 54 ? 2 : 4);
+  assert.equal(before.id, seed === 27 ? "smooth" : "hot");
+  assert.equal(before.points[before.order[0]] - before.points[before.runner], seed === 54 ? 2 : seed === 27 ? 0 : 4);
   const calls = [], inputs = [];
   const fetch = async (url, options) => {
     calls.push(url);
@@ -60,7 +60,7 @@ async function play(seed, sources, contributing, combined, expected) {
 }
 
 test("Skipping or failing both reads preserves the entire quiz without a request", async () => {
-  for (const state of [skip, failed]) await play(65, { github: state, x: state }, {});
+  for (const state of [skip, failed]) await play(27, { github: state, x: state }, {});
 });
 
 test("A close Hot Person quiz can move to Adult with GitHub or Slop Cannon with X", async () => {
@@ -84,9 +84,9 @@ test("Opt-outs and quiet accounts send presence only. A clear lead survives cont
 test("An outage or malformed score preserves Smooth, but valid receipts can move it", async () => {
   const sources = { github: optOut, x };
   const outlines = { github: hot, x: slop };
-  await play(65, sources, outlines);
-  await play(65, sources, outlines, { ...slop, hot: 99 });
-  await play(65, sources, outlines, slop, "slop");
+  await play(27, sources, outlines);
+  await play(27, sources, outlines, { ...slop, hot: 99 });
+  await play(27, sources, outlines, slop, "slop");
 });
 
 // Here only the gateway is scripted. The server computes every combined score.

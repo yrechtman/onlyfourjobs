@@ -11,7 +11,7 @@ function record(o, keys) {
 }
 const integer = (n, max) => Number.isInteger(n) && n > 0 && n <= max;
 
-function readSnapshot(encoded, quiz) {
+function readSnapshot(encoded, quiz, scoring = game) {
   if (!encoded || encoded.length > 1600 || !/^[\w-]+$/.test(encoded)) return null;
   let data;
   try {
@@ -22,7 +22,7 @@ function readSnapshot(encoded, quiz) {
     return null;
   }
   if (!record(data, ["v", "combined", "github", "x", "weights", "scene", "story", "portrait"]) ||
-      data.v !== 1 || !game.acceptsProfile(quiz, data.combined)) return null;
+      data.v !== 1 || !scoring.acceptsProfile(quiz, data.combined)) return null;
   const sources = {}, bySource = { quiz: game.profileQuizPoints(quiz) };
   for (const provider of ["github", "x"]) {
     const source = data[provider];

@@ -258,7 +258,7 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
   assert.equal(sent.at(-2).shared, 0);
   assert.ok(sent.at(-2).replay);
   assert.notEqual(sent.at(-1).id, sent[0].id);
-  assert.ok(sent.every((s) => s.v === 6 && snapshot(s)));
+  assert.ok(sent.every((s) => s.v === game.version && snapshot(s)));
 });
 
 const githubModel = require("./github-model.cjs");
@@ -1319,10 +1319,11 @@ test("A four-point raw lead survives every accepted profile, including the Smoot
       assert.equal(accepts(raw, scores(9, 9, 2, 3)), true);
       assert.equal(accepts(raw, scores(6, 5, 5, 5)), true);
     }
-    // A Smooth quiz can still lead by four. It has no single job to protect.
-    const smooth = scores(12, 8, 6, 5);
-    assert.equal(game.verdict({ order: [leader, runner, third, last], points: smooth }), "smooth");
-    assert.equal(game.acceptsProfile(smooth, scores(3, 9, 2, 3)), true);
+    // An old Smooth result with a clear lead is protected under the new rule.
+    const clear = scores(12, 8, 6, 5);
+    assert.equal(game.verdict({ order: [leader, runner, third, last], points: clear }), leader);
+    assert.equal(game.acceptsProfile(clear, scores(3, 9, 2, 3)), false);
+    assert.equal(game.v6.acceptsProfile(clear, scores(3, 9, 2, 3)), true);
   }
 });
 // The gateway chooses weights and estimates only missing scores. The public
@@ -1753,6 +1754,16 @@ function trackedPlay() {
     clicks: 8, saved: 5, shared: 2,
   } };
 }
+test("Replaying the same picks respects the scoring version of the open tab", () => {
+  const run = trackedPlay();
+  run.path = ["sre", true, "hot", "sre", "sre", true, "slop",
+    ["slop", "hot", "slop", "adult", "slop", "adult"], false, "slop", "sre", true, "sre", "aba"];
+  const old = snapshot({ ...run, v: 6 }), current = snapshot({ ...run, v: 7 });
+  assert.equal(old[8], "smooth");
+  assert.equal(current[8], "sre");
+  assert.equal(current[10], old[10]);
+  assert.ok(current[17]);
+});
 test("Profile snapshots validate handles, sources, outcomes, referral tokens and bit masks", () => {
   const s = trackedPlay();
   assert.deepEqual(JSON.parse(snapshot(s)[17]), s.profiles);

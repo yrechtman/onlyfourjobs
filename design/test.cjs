@@ -83,7 +83,7 @@ const balanced = [
   "sre",
   true,
   "hot",
-  "sre",
+  "slop",
   "sre",
   true,
   "slop",
@@ -94,7 +94,7 @@ const balanced = [
   true,
   "sre",
 ];
-balanced.push("aba");
+balanced.push("aab");
 test("Monday shapes Tuesday, Wednesday and the launch, and Friday remembers Tuesday", () => {
   const callbacks = new Set(),
     headlines = new Set(),
@@ -460,7 +460,7 @@ test("Biased players favor their own type half the time, otherwise choose random
   const pick = (items) => items[Math.floor(random() * items.length)];
   const matrix = {}, improvisers = new Set(),
     n = 20000;
-  let smooth = 0;
+  let smooth = 0, previousSmooth = 0;
   for (const id of game.ids) {
     const row = (matrix[id] = Object.fromEntries(outcomes.map((k) => [k, 0])));
     for (let k = 0; k < n; k++) {
@@ -501,6 +501,7 @@ test("Biased players favor their own type half the time, otherwise choose random
       };
       const report = game.result(a, signals);
       row[report.id]++;
+      if (game.v6.verdict(report) === "smooth") previousSmooth++;
       if (report.comp.type === "slop/hot") improvisers.add(report.comp.name);
     }
     smooth += row.smooth;
@@ -510,7 +511,21 @@ test("Biased players favor their own type half the time, otherwise choose random
   console.table(matrix);
   const rate = smooth / (game.ids.length * n);
   console.log("Smooth share", rate);
-  assert.ok(rate >= 0.03 && rate <= 0.05);
+  const previousRate = previousSmooth / (game.ids.length * n);
+  assert.ok(previousRate >= 0.03 && previousRate <= 0.05);
+  // Strongly biased players should almost always have a named job.
+  assert.ok(rate > 0 && rate < 0.01);
+});
+test("Smooth needs four strong scores, a narrow range, and no clear winner", () => {
+  function judge(points, gameVersion = game) {
+    return gameVersion.verdict({ order: game.ids, points: Object.fromEntries(game.ids.map((id, i) => [id, points[i]])) });
+  }
+  assert.equal(judge([8, 6, 5, 4]), "smooth");
+  assert.equal(judge([8, 5, 5, 4]), "hot");
+  assert.equal(judge([9, 9, 6, 4]), "hot");
+  assert.equal(judge([6, 6, 6, 3]), "hot");
+  assert.equal(judge([14, 7, 7, 7]), "hot");
+  assert.equal(judge([14, 7, 7, 7], game.v6), "smooth");
 });
 test("The headline reads the week, the roast follows the review and Smooth stays distinct", () => {
   const a = consistent("slop");
@@ -2694,7 +2709,7 @@ test("A late X example updates the open explanation without losing the player's 
   q.$("#intro-x").value = "@synthetic";
   q.start();
   q.answerWork(null);
-  for (let i = 0; i < 21; i++) q.click(i === 3 || i === 20 ? 1 : 0);
+  for (let i = 0; i < 21; i++) q.click([2, 3, 5, 20].includes(i) ? 1 : 0);
   q.click(0);
   q.click(0);
   q.$('[aria-label="Next card"]').click();

@@ -1,6 +1,6 @@
 // Choice keys name the main instinct. Weights hide it: most replies count toward two jobs.
 // Recreate the original paths only for old share codes and in-progress runs.
-function createGame(version = 6) {
+function createGame(version = 7) {
   const legacy = version === 3;
   const guilty = legacy ? 2 : 3;
   const speedPoints = (n) => legacy ? n : Math.min(n, 2);
@@ -279,16 +279,16 @@ function createGame(version = 6) {
       : "I’ve sent the same link to three people with three different pitches."),
     {
       // Preserve the four reaction keys and split weights for recorded runs and agent links.
-      ...options("react", version === 6 ? "The Hacker News thread" : "React to Max", legacy ? {
+      ...options("react", version >= 6 ? "The Hacker News thread" : "React to Max", legacy ? {
         hot: ["🔥", { hot: 2, slop: 1 }],
         slop: ["🫡", { slop: 2, sre: 1 }],
         sre: ["👀", { sre: 2, hot: 1 }],
         adult: ["🤔", { adult: 2, sre: 1 }],
       } : {
-        hot: [version === 6 ? "post the side-by-side video" : "🔥", { hot: 1, slop: 1 }],
-        slop: [version === 6 ? "ship an excel import by dinner" : "🫡", { slop: 1, adult: 1 }],
-        sre: [version === 6 ? "ask for their sheet. race it live" : "👀", { sre: 1, hot: 1 }],
-        adult: [version === 6 ? "close the tab. we’ve got a deadline" : "🤔", { adult: 1, sre: 1 }],
+        hot: [version >= 6 ? "post the side-by-side video" : "🔥", { hot: 1, slop: 1 }],
+        slop: [version >= 6 ? "ship an excel import by dinner" : "🫡", { slop: 1, adult: 1 }],
+        sre: [version >= 6 ? "ask for their sheet. race it live" : "👀", { sre: 1, hot: 1 }],
+        adult: [version >= 6 ? "close the tab. we’ve got a deadline" : "🤔", { adult: 1, sre: 1 }],
       }),
       time: "4:20 PM",
       messages: [
@@ -515,7 +515,7 @@ function createGame(version = 6) {
       kind: "epilogue",
       time: "6:00 PM",
       messages: [
-        ["Max", "we’re live 🎉" + (version === 6 ? " " + party.choices[answers[13]].chat : "")],
+        ["Max", "we’re live 🎉" + (version >= 6 ? " " + party.choices[answers[13]].chat : "")],
         ["Jo", callbacks[answers[0]][answers[3]]],
         ["Max", "retro award goes to you"],
         ["Jo", "for " + award(answers, signals) + " 🏆"],
@@ -612,7 +612,7 @@ function createGame(version = 6) {
   };
   const said = {
     chat: (t) => "You said “" + t + "”",
-    react: (t) => version === 6 ? "On Hacker News: “" + t + "”" : "You reacted " + t + " to Hacker News",
+    react: (t) => version >= 6 ? "On Hacker News: “" + t + "”" : "You reacted " + t + " to Hacker News",
     screen: (t) => "Your laptop: " + t,
     review: (t) => "Your manager: “" + t + "”",
     final: (t) => "On launch day you picked “" + t + "”",
@@ -1168,7 +1168,7 @@ function createGame(version = 6) {
   // Your match comes from your own type, so the card shows your cluster.
   function comp(points, type, answers) {
     const pool = comps.filter((c) => c.type === type);
-    const tells = version === 6 && answers ? characterTells(answers) : null;
+    const tells = version >= 6 && answers ? characterTells(answers) : null;
     return similar(points, pool.length ? pool : comps, tells)[0];
   }
   // Everyone else in a character's type, closest first.
@@ -1177,11 +1177,15 @@ function createGame(version = 6) {
       c.shape,
       comps.filter((x) => x.type === c.type && x !== c),
     );
-  const smoothSpread = 7,
+  // A flat profile should have neither a weak axis nor a runaway winner.
+  // Keep the wider v6 band for old tabs and previously shared decks.
+  const smoothSpread = version >= 7 ? 4 : 7,
+    smoothLead = version >= 7 ? 2 : smoothSpread,
     smoothFloor = 4;
   function verdict({ order, points }) {
     return points[order[3]] >= smoothFloor &&
-      points[order[0]] - points[order[3]] <= smoothSpread
+      points[order[0]] - points[order[3]] <= smoothSpread &&
+      points[order[0]] - points[order[1]] <= smoothLead
       ? "smooth"
       : order[0];
   }
@@ -1225,7 +1229,7 @@ function createGame(version = 6) {
     const byScore = (v) => ids.slice().sort((a, b) => v[b] - v[a]);
     const [leader, runner] = byScore(quiz);
     if (quiz[leader] - quiz[runner] < 4) return true;
-    // A Smooth quiz has no single clear job to protect, so receipts may move it.
+    // Before v7 a four-point lead could still be Smooth. Preserve old snapshots.
     if (verdict({ order: byScore(quiz), points: quiz }) === "smooth") return true;
     const order = byScore(combined);
     // A tie or a flat 6/5/5/5 would still lose the clear quiz result.
@@ -1318,6 +1322,7 @@ function createGame(version = 6) {
     cluster,
     typeName,
     smoothSpread,
+    smoothLead,
     smoothFloor,
   };
 }
@@ -1325,7 +1330,8 @@ function createGame(version = 6) {
 // question bank on the browser path and on requests for new links.
 const game = createGame();
 if (typeof module !== "undefined") {
-  let previous, v4, v5;
+  let previous, v4, v5, v6;
+  Object.defineProperty(game, "v6", { get: () => v6 ??= createGame(6) });
   Object.defineProperty(game, "v5", { get: () => v5 ??= createGame(5) });
   Object.defineProperty(game, "v4", { get: () => v4 ??= createGame(4) });
   Object.defineProperty(game, "legacy", {

@@ -99,7 +99,7 @@ test("Share codes round-trip and reject anything malformed", () => {
     "",
     code + "h",
     "2" + code.slice(1),
-    code.replace(/^7./, "79"),
+    code.replace(/^9./, "99"),
     code + "z",
     code.slice(0, 17) + "aaaa" + code.slice(21), // laptop ranks one screen four times
     "<script>",
@@ -132,6 +132,21 @@ test("Old links replay the original adaptive laptop, final and weights, with or 
   }
 });
 
+test("A previous Smooth link stays Smooth, new plays return the clear leader", () => {
+  const original = "70bngnndbdabaabaadabcdabaaababb";
+  for (const tell of [undefined, "You brought a plan for the launch."]) {
+    const input = agent.decode(original);
+    if (tell) input.tell = tell;
+    const prior = agent.fromPaste(input, "6"), current = agent.fromPaste(input, "7");
+    assert.equal(prior.code[0], tell ? "8" : "7");
+    assert.equal(current.code[0], tell ? "a" : "9");
+    assert.deepEqual(prior.points, current.points);
+    assert.equal(agent.fromCode(prior.code).id, "smooth");
+    assert.equal(agent.fromCode(current.code).id, "adult");
+    assert.equal(agent.fromCode(current.code).tell, tell);
+    assert.equal(agent.report(input).id, current.id);
+  }
+});
 test("Bad answers get a list of what to fix", () => {
   const cases = [
     [{ ...sample, monday: "e" }, /monday/],
@@ -392,7 +407,7 @@ test("The agent roast leads the MCP cover, public page and social image without 
 
 test("Personal cards validate tell on submission and when rebuilding from an untrusted URL", async () => {
   const code = agent.encode(sample);
-  const prefix = "8" + code.slice(1) + "-";
+  const prefix = "a" + code.slice(1) + "-";
   for (const tell of [
     null, 123, "", "You typed a\nsecond line.", "You shared a@b.com", "You visited example.com",
     "They shared a@b.com", "We visited example.com", "They", "We", "They posted 🚀", "We opened mailto:someone",
@@ -428,7 +443,7 @@ function linkFor(input, extra = "") {
     "&calendar_drop=" + input.calendar_drop + "&deal=" + input.deal +
     "&speed=" + input.speed.join("") + "&laptop=" + input.laptop.join("") +
     "&review=" + input.review + "&finals=" + input.finals.join("") +
-    (input.party ? "&party=" + input.party + "&v=6" :
+    (input.party ? "&party=" + input.party + "&v=7" :
       "&email_edits=" + input.email_edits.join(",") +
       "&hit_send=" + (input.hit_send ? "yes" : "no") + "&v=4") + extra
   );
@@ -438,7 +453,7 @@ test("The paste prompt carries the whole week and the link format", () => {
   const text = agent.pastePrompt();
   assert.ok(text.includes(agent.questionnaire("").trim()));
   assert.match(text, /https:\/\/onlyfourjobs\.com\/a\/new\?agent=AGENT&monday=X/);
-  assert.match(text, /&v=6/);
+  assert.match(text, /&v=7/);
   assert.ok(text.includes(agent.shareNotice));
   assert.match(text, /See my six cards and answers/);
   assert.doesNotMatch(text, /submit_answers/);
@@ -450,7 +465,7 @@ test("The paste prompt carries the whole week and the link format", () => {
     if (profile) assert.ok(!agent.schema.required.includes(field));
   }
   assert.match(text, /#github=<login>&x=<handle>/);
-  assert.match(text, /after &v=6 and any encoded tell/);
+  assert.match(text, /after &v=7 and any encoded tell/);
   assert.match(text, /omit the fragment entirely/);
   assert.doesNotMatch(text, /[?&]github=|\?x=/);
 });

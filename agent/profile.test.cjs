@@ -9,7 +9,7 @@ const card = require("./card.cjs");
 const { signalKeys } = require("../prototype/github.js");
 
 // The quiz alone narrowly favors SRE. Both profiles favor Adult.
-const base = "73angnndababbbbaaacdbdbbbbbabbb";
+const base = "93angnndababbbbaaacdbdbbbbbabbb";
 const answers = agent.answersFrom(agent.decode(base));
 const points = { hot: 1, slop: 2, sre: 1, adult: 10 };
 const story = "You caught the release risk during the demo.";
@@ -79,6 +79,17 @@ async function get(code, format = "") {
   return response;
 }
 
+test("A saved v6 profile can still move a former Smooth result with a four-point lead", () => {
+  const old = "70bngnndbdabaabaadabcdabaaababb";
+  const current = agent.encode(agent.decode(old));
+  const data = encode({
+    v: 1, weights: { quiz: 5, github: 10 },
+    github: { state: "read", scores: { hot: 10, slop: 1, sre: 1, adult: 1 } },
+    combined: { hot: 8, slop: 2, sre: 3, adult: 4 },
+  });
+  assert.equal(agent.fromCode(old + "~" + data).id, "hot");
+  assert.equal(agent.fromCode(current + "~" + data), null);
+});
 test("A fresh agent link blends both accounts once and replays the same cards without identifiers", async () => {
   const start = (await get(base)).body;
   assert.ok(start.includes("history.replaceState") && start.indexOf("history.replaceState") < start.indexOf('import("/agent-profile.js")'));

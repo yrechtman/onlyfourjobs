@@ -33,7 +33,7 @@ WITH referrals AS (
 SELECT started_at, p.github_handle AS github, p.x_handle AS x, p.github_state, p.x_state,
   r.verdict, p.shown AS job, p.checking, r.field, p.caption, p.poster, p.used, p.channel, p.clicks,
   p.saved, p.shared, r.depth, r.version,
-  CASE WHEN p.caption='quiz' AND r.version=6 THEN r.answers END AS choices,
+  CASE WHEN p.caption='quiz' AND r.version IN (6,7) THEN r.answers END AS choices,
   coalesce(f.visits,0) AS visits, coalesce(f.starts,0) AS starts, coalesce(f.results,0) AS results
 FROM quiz.runs r JOIN quiz.run_profiles p USING(id)
 LEFT JOIN referrals f ON f.parent=p.invite

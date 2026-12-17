@@ -156,7 +156,7 @@ function questionnaire(ending = "Call submit_answers with your picks and each kn
 // The no-setup version: the whole week in one paste. Any chatbot can answer it
 // and hand back a link; /a/new scores the link with the same rules.
 const linkTemplate =
-  "https://onlyfourjobs.com/a/new?agent=AGENT&monday=X&confessions=XXXX&hn_react=X&tuesday=X&calendar_drop=X&deal=X&speed=XXXXXX&laptop=XXXX&review=X&finals=XXXXXX&party=XXX&v=6";
+  "https://onlyfourjobs.com/a/new?agent=AGENT&monday=X&confessions=XXXX&hn_react=X&tuesday=X&calendar_drop=X&deal=X&speed=XXXXXX&laptop=XXXX&review=X&finals=XXXXXX&party=XXX&v=7";
 function pastePrompt() {
   return [
     "Take Only Four Jobs as me and return my finished result link in this turn. I will open it myself. The website scores the answers and makes the six cards.",
@@ -173,7 +173,7 @@ function pastePrompt() {
         "- laptop: all four letters, closest first",
         "- party: three letters, following the consequences of each choice",
         "- Optional: append &tell= followed by your public one-liner, starting with They or We. URL-encode it, using %20 for spaces. Leave out the entire field if unsure.",
-        "- LAST, after &v=6 and any encoded tell, append a single URL fragment: #github=<login>&x=<handle> for both accounts, #github=<login> for GitHub alone or #x=<handle> for X alone.",
+        "- LAST, after &v=7 and any encoded tell, append a single URL fragment: #github=<login>&x=<handle> for both accounts, #github=<login> for GitHub alone or #x=<handle> for X alone.",
         "- Replace the brackets and their contents with bare usernames, no @ or URLs. If neither is known, omit the fragment entirely. Never put handles in the query string or tell. Keep the literal # and & separators in the clickable link.",
         "",
         "Reply with [See my six cards and answers](YOUR_FILLED_IN_URL) and, if you wrote a tell, the exact line so I can check it.",
@@ -211,7 +211,7 @@ function fromQuery(params) {
     laptop: tokens("laptop"),
     review: get("review"),
     finals: tokens("finals"),
-    ...(get("v") === "6" || params.has("party") ? { party: tokens("party").join("") } :
+    ...(["6", "7"].includes(get("v")) || params.has("party") ? { party: tokens("party").join("") } :
       get("v") === "5" || params.has("demo") ? { demo: tokens("demo").join("") } : {
       email_edits: /^(none|\[\])?$/.test(edits) ? [] : edits.split(/[,\s]+/).map(Number),
       hit_send: /^(y|yes|true|1|sent|send)$/.test(sent) ? true
@@ -399,11 +399,12 @@ function answersFrom(input, scoring = input.party ? game : input.demo ? game.v5 
 
 // The share code carries every answer, so any server can rebuild the card.
 // Version, agent, then each round in a fixed order. v1/2 use the original
-// rules, v3/4 the updated weights with email, v5/6 the demo and v7/8 the party. Even versions carry a tell.
+// rules, v3/4 the updated weights with email, v5/6 the demo and v7/8 the original party.
+// 9/a use the tighter Smooth rule. A single base-36 digit keeps every field aligned.
 const week = "[0-7][a-d][gn]{4}[a-d][ab][a-d][ab][ab]{6}[a-d]{4}[a-d][ab]{6}";
-const codePattern = new RegExp("^(?:[13]" + week + "[yn][a-k]{0,11}|5" + week + "[ab]{2}|7" + week + "[ab]{3})$");
-function encode(input, legacy = false) {
-  const version = input.party ? 7 : input.demo ? 5 : legacy ? 1 : 3;
+const codePattern = new RegExp("^(?:[13]" + week + "[yn][a-k]{0,11}|5" + week + "[ab]{2}|[79]" + week + "[ab]{3})$");
+function encode(input, legacy = false, quizVersion = game.version) {
+  const version = input.party ? (quizVersion === 6 ? 7 : 9) : input.demo ? 5 : legacy ? 1 : 3;
   const answers = (
     String(version) +
     agents.findIndex(([k]) => k === input.agent) +
@@ -420,18 +421,18 @@ function encode(input, legacy = false) {
     (input.party || input.demo || (input.hit_send ? "y" : "n") + input.email_edits.map((n) => letters[n - 1]).join(""))
   );
   if (input.tell === undefined) return answers;
-  return String(version + 1) + answers.slice(1) + "-" + Buffer.from(input.tell).toString("base64url");
+  return (version + 1).toString(36) + answers.slice(1) + "-" + Buffer.from(input.tell).toString("base64url");
 }
 function decode(code) {
   if (typeof code !== "string" || code.length > 500) return null;
   let tell;
-  if (/^[2468]/.test(code)) {
+  if (/^[2468a]/.test(code)) {
     const split = code.indexOf("-");
     if (split < 0) return null;
     const payload = code.slice(split + 1);
     tell = Buffer.from(payload, "base64url").toString("utf8");
     if (Buffer.from(tell).toString("base64url") !== payload) return null;
-    code = String(Number(code[0]) - 1) + code.slice(1, split);
+    code = String(parseInt(code[0], 36) - 1) + code.slice(1, split);
   }
   if (!codePattern.test(code)) return null;
   let i = 1;
@@ -448,7 +449,7 @@ function decode(code) {
     laptop: [...take(4)],
     review: take(),
     finals: [...take(6)],
-    ...(code[0] === "7" ? { party: code.slice(i) } : code[0] === "5" ? { demo: code.slice(i) } : {
+    ...(/^[79]/.test(code) ? { party: code.slice(i) } : code[0] === "5" ? { demo: code.slice(i) } : {
       hit_send: take() === "y",
       email_edits: [...code.slice(i)].map((x) => letters.indexOf(x) + 1),
     }),
@@ -458,7 +459,7 @@ function decode(code) {
 }
 
 // Everything the card, the share page and the agent's reply need.
-function report(input, scoring = input.party ? game : input.demo ? game.v5 : game.v4, code = encode(input, scoring.version === 3), snapshot = null) {
+function report(input, scoring = input.party ? game : input.demo ? game.v5 : game.v4, code = encode(input, scoring.version === 3, scoring.version), snapshot = null) {
   const answers = answersFrom(input, scoring);
   const r = scoring.result(answers, {}, snapshot?.scored.combined);
   const spread = r.points[r.order[0]] - r.points[r.order[3]];
@@ -467,6 +468,7 @@ function report(input, scoring = input.party ? game : input.demo ? game.v5 : gam
   return {
     ...r,
     spreadLabel,
+    quizVersion: scoring.version,
     evidence: playerEvidence(scoring, answers, r, null, null, !!snapshot?.scene),
     agent: input.agent,
     agentName: agentName(input.agent),
@@ -482,16 +484,19 @@ function fromCode(code) {
   const [base, payload, extra] = code.split("~");
   const input = decode(base);
   if (!input || extra !== undefined) return null;
-  if (payload === undefined) return report(input, /^[12]/.test(base) ? game.legacy : undefined, base);
+  const scoring = /^[12]/.test(base) ? game.legacy : /^[78]/.test(base) ? game.v6 : undefined;
+  if (payload === undefined) return report(input, scoring, base);
   if (!input.party) return null;
   const { readSnapshot, personalize } = require("./profile.cjs");
-  const snapshot = readSnapshot(payload, game.standings(answersFrom(input), {}).points);
-  return snapshot && personalize(report(input, game, code, snapshot), snapshot);
+  const engine = scoring || game;
+  const snapshot = readSnapshot(payload, engine.standings(answersFrom(input, engine), {}).points, engine);
+  return snapshot && personalize(report(input, engine, code, snapshot), snapshot);
 }
 
 module.exports = {
   fromCode,
-  fromPaste: (input, version) => report(input, !input.party && !input.demo && version === null ? game.legacy : undefined),
+  fromPaste: (input, version) => report(input, input.party && version === "6" ? game.v6 :
+    !input.party && !input.demo && version === null ? game.legacy : undefined),
   pastePrompt,
   fromQuery,
   validTell,

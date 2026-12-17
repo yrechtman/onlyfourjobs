@@ -62,13 +62,13 @@ The [evidence selector](prototype/evidence.js) ranks pairs of decisions for the 
 
 How people play also counts. A median answer time under 2.5 seconds adds a point to Slop Cannon. Over 7 seconds, or letting Max say “hello??” twice, adds one to Adult. Going back twice or more adds one to SRE. The breakdown shows these as “How you played”.
 
-The four axes stay fixed across players. Each radius is relative to the highest score, with negative scores plotted at the center. Smooth overrides the pair when all four scores are at least 4 and their spread is 7 or less.
+The four axes stay fixed across players. Each radius is relative to the highest score, with negative scores plotted at the center. In quiz v7, Smooth requires all four scores to be at least 4, the highest and lowest to be within 4 points, and the top two to be within 2. Previously shared decks and v6 telemetry retain the old 7-point range. Combined quiz and profile scores still require at least 5 on every axis and at most 1 point between highest and lowest on the 0–10 scale.
 
 ## Balance checks
 
-The tests walk all 65,536 combinations of the regular rounds, rotate through five speed-round patterns and try eight party endings at each leaf, for 524,288 results. They check all six finals and five results, and verify that no single earlier answer guarantees a verdict. A seeded simulation plays 20,000 runs per job, favoring that job on half of decisions. In v6 the intended job won 84.2% of these runs and Smooth appeared in 4.3%. These runs check scoring consistency under simulated preferences. They cannot test the effect of wording on real players.
+The tests walk all 65,536 combinations of the regular rounds, rotate through five speed-round patterns and try eight party endings at each leaf, for 524,288 results. They check all six finals and five results, and verify that no single earlier answer guarantees a verdict. A seeded simulation plays 20,000 runs per job, favoring that job on half of decisions. In v7 the intended job won 86.4% of these runs and Smooth appeared in 0.625%. The v6 rule produced 4.3% Smooth in this strongly biased sample, but classified 21 of 82 settled web plays on December 17 as Smooth before profile adjustments. The v7 rule classified 3 of those same 82 quiz scores as Smooth. These runs check scoring consistency under simulated preferences. They cannot test the effect of wording on real players.
 
-These are synthetic checks. The next step is a playtest with about ten people to check pacing and how often the results feel right.
+Check new plays separately by quiz version. The initial calibration sample is small and includes replays.
 
 ## Earlier visual studies
 

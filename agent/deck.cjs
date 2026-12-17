@@ -241,7 +241,7 @@ function shareBody(r, promptButton = "") {
       <div class="scores">${sources}${scores}</div>
       <details><summary>What ${escape(r.agentName)} picked</summary>
         ${quizTotals}
-        ${!r.combined && r.id === "smooth" ? `<p>Smooth means every job scored at least ${game.smoothFloor} and the four scores are within ${game.smoothSpread} points of each other.</p>` : ""}
+        ${!r.combined && r.id === "smooth" ? `<p>Smooth means every job scored at least ${game.smoothFloor} and the four scores are within ${r.quizVersion >= 7 ? game.smoothSpread : game.v6.smoothSpread} points of each other${r.quizVersion >= 7 ? ", with the top two within " + game.smoothLead : ""}.</p>` : ""}
         ${picks}</details>
       <a class="action" href="/?via=agent">Take the quiz</a>
       <div class="creator"><a href="https://x.com/yrechtman" rel="noreferrer">Follow @yrechtman</a>
