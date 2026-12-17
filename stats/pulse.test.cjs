@@ -10,7 +10,7 @@ const { render } = require("./pulse-html.cjs");
 test("Hourly buckets include idle hours, respect cutoffs and count a share once per play", async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ["schema", "work-limit", "profile-limit", "github-limit", "x-limit"])
+  for (const file of ["schema", "tracking", "work-limit", "profile-limit", "github-limit", "x-limit"])
     await db.exec(fs.readFileSync(__dirname + "/" + file + ".sql", "utf8"));
   await db.exec(`INSERT INTO quiz.runs
     SELECT gen_random_uuid(), now()-age, 1, 4, 14, 90, '[]', 0, 0, 'hot', 'adult',

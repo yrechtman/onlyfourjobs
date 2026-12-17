@@ -1,10 +1,22 @@
 # Quiz analytics
 
+## Who played?
+
+Run `npm run roundup` to refresh `outputs/Only-Four-Jobs-Roundup.html`. For a date range, use `npm run roundup -- 2026-12-17 2026-12-24`. Dates are New York midnights, including the start and excluding the end. The report runs locally with a read-only transaction. Both the HTML and filtered CSV contain account names. Keep them private. Use the separate aggregate dashboard for screenshots.
+
+- **Players** links each submitted X or GitHub handle to a play. Search by handle, field or job, sort by attributed starts or result views, and export the filtered rows. Anyone can enter any public handle. Earlier plays without profile tracking cannot be identified. Each new play gets a fresh ID.
+- **Roundup** compares the quiz verdict with the latest displayed result after scoring settles. It separates profile submission from successful use. An explicit removal clears that handle on the next recorded snapshot. The submission count remains. Regenerate local files to see changes. Quiz captions for version 6 are reconstructed from answers using the current copy. Generated profile captions are counted by source.
+- **Reach & shares** groups traffic by channel. A tagged copy or native share link carries a random key for the originating play. Referred starts and result views require both plays in the date window. Screenshots, untagged links and apps that strip referral data can lose credit. Clicks measure attempts. They cannot confirm a follow, subscription or public post.
+
+The new fields live in `quiz.run_profiles`. The `entered` and `used` masks use 1 for GitHub and 2 for X. The ten card bits in order are portrait, read, split, match, blind spot, GitHub, X, party, cofounder and references. The six click bits are agent setup, prompt copy, quiz link copy, author, subscription and article. At the X pilot limit, `closed` means no lookup was available and `full` means a handle was submitted without a successful lookup. The handle-only option costs no lookup and does not affect scoring.
+
+Agent submissions go to `quiz.agent_results` separately. A successful prompt redirect or MCP submission counts once each time it runs. Reopening a redirect can duplicate a submission. Agent cards provide no account identity.
+
 ## Production dashboard
 
-Run `npm run pulse` from the repository root to refresh the private `outputs/Only-Four-Jobs.html` report. Pass another output path with `npm run pulse -- /path/to/report.html`. Open the file directly. It reloads the saved snapshot every five minutes and marks it stale after 45 minutes. Refreshing the file in your browser does not query the database. The local report reads only aggregate counts over the past seven days and the three monthly AI budgets plus the lifetime X pilot. Results reflect the quiz before profile adjustments. Saves and shares cover the five core cards. Keep the file private and outside the hosted build.
+Run `npm run pulse` from the repository root to refresh the private `outputs/Only-Four-Jobs.html` report. Pass another output path with `npm run pulse -- /path/to/report.html`. Open the file directly. It reloads the saved snapshot every five minutes and marks it stale after 45 minutes. Refreshing the file in your browser does not query the database. The local report reads only aggregate counts over the past seven days and the three monthly AI budgets plus the lifetime X pilot. The job chart shows the quiz before profile adjustments. Profiles & reach shows submission, usage, changes and referrals. Save and share totals here cover the five core cards. Keep the file private and outside the hosted build.
 
-The buttons select rolling one-hour, 24-hour and seven-day cohorts by play start time. The chart always shows the last 24 hours. Reloads and replays create new plays. The report covers web quiz usage. Agent results are logged separately as `agent_result` in Vercel. A quiet hour alone is fine.
+The buttons select rolling one-hour, 24-hour and seven-day cohorts by play start time. The chart always shows the last 24 hours. Reloads and replays create new plays. The report covers web quiz usage. The roundup includes agent submissions separately. A quiet hour alone is fine.
 
 Investigate three or more browser faults affecting at least 5% of plays in an hour, zero finishes among at least 15 starts aged 10–60 minutes, or a monthly counter at 80% or more. A traffic spike means at least 100 plays in an hour and three times the preceding 23-hour average. Check Vercel production logs for server errors, rejected analytics writes and provider failures. The database read and the API route check alone cannot prove writes are succeeding.
 
@@ -32,7 +44,7 @@ FROM quiz.launch WHERE version = 2 ORDER BY handled_pct DESC;
 
 A visit is a fresh page load or replay. A start is the first committed choice. A finish is the last answer, even when the player leaves before the reveal. Duration ends at that answer and includes time in background tabs. A save counts a download click. A share counts a resolved native share request. Neither proves another person saw the card. Each card counts once per play per action.
 
-In versions 1 and 2, card 4 is the blind spot. From version 3 onward, card 4 is the match and card 5 is the blind spot. The GitHub comparison is excluded in every version. Run `npm run db:init` with the owner connection to update the view after upgrading from version 2. The view reads existing snapshots, so previously recorded fifth-card actions appear without a backfill.
+In versions 1 and 2, card 4 is the blind spot. From version 3 onward, card 4 is the match and card 5 is the blind spot. The legacy cards view excludes the GitHub comparison. The roundup includes all tracked cards. Run `npm run db:init` with the owner connection to update the view after upgrading from version 2. The view reads existing snapshots, so previously recorded fifth-card actions appear without a backfill.
 
 ## Friday choices
 
@@ -63,7 +75,7 @@ Run this query with a reporting connection that can read `quiz.runs`. The produc
 
 The hosted build includes the recorder only when DATABASE_URL is set and the build runs in production or outside Vercel. Preview deployments and the standalone HTML file omit it. The browser sends a snapshot on load, first answer, after speed, finish, reveal, export, replay, script failure and when the page is hidden with changes. No request blocks a round. The server verifies choices against the branching quiz, computes the outcome again and accepts only newer revisions for the same play.
 
-A random UUID lasts one play. No cookies, cross-visit identifiers, typed text, account info, IP addresses, referrers, user agents or exception messages are written to the quiz database. The host may keep its own request logs. A fault is a boolean for an uncaught browser error or unhandled promise rejection. Check the Vercel function logs for `quiz_write_failed` and `quiz_pool_error` if reports go quiet.
+A random UUID lasts one play. The owner can see submitted handles alongside that play’s answers. The recorder stores a traffic category and referral key. It omits raw referrer URLs, work descriptions, post text, IP addresses, user agents and exception messages. The host may keep its own request logs. A fault is a boolean for an uncaught browser error or unhandled promise rejection. Check the Vercel function logs for `quiz_write_failed` and `quiz_pool_error` if reports go quiet.
 
 Reports are best effort. Offline players, blockers, throttled background tabs and lost final requests can undercount or leave a partial play. This public endpoint accepts anonymous submissions. Counts can include bots. For a traffic spike, check request rates, Neon storage and compute usage before increasing any limits. If storage is down, players can still finish and share. The database keeps snapshots until the operator removes them.
 
@@ -81,12 +93,13 @@ Players can type what they do at work in Monday's chat. The production endpoint 
 
 ## Configuration
 
-Use a direct owner URL for DATABASE_URL_UNPOOLED and a pooled reporting URL for DATABASE_URL locally. Run `npm run db:init` once to apply the idempotent schema. Run tests with `npm test`. They use local embedded Postgres and never write to the hosted database.
+Use a direct owner URL for DATABASE_URL_UNPOOLED and a pooled reporting URL for DATABASE_URL locally. Run `npm run db:init` once to apply the idempotent schema. For an existing installation, `node --env-file=.env.local stats/install-tracking.cjs` applies just the tracking migration and checks writer access. Run tests with `npm test`. They use local embedded Postgres and never write to the hosted database.
 
 The production app uses a separate pooled login with just the following grants. Create it with a unique secret in your database first. Keep the owner login out of the hosting project.
 
 ```sql
 GRANT USAGE ON SCHEMA quiz TO quiz_writer;
+GRANT EXECUTE ON FUNCTION quiz.record_play, quiz.record_agent TO quiz_writer;
 GRANT EXECUTE ON FUNCTION quiz.record_run TO quiz_writer;
 GRANT EXECUTE ON FUNCTION quiz.record_run_with_field TO quiz_writer;
 GRANT EXECUTE ON FUNCTION quiz.reserve_github_read(text) TO quiz_writer;

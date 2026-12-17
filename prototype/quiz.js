@@ -16,14 +16,17 @@
     page = 0,
     cards = null,
     undoStep = null;
-  // xHandle is kept in memory only, to print on the player's own cards.
+  // Only a successful read can put a handle on a card.
+  let xAttributionOnly = false;
   let xReceipt = null, xPending = null, xProblem = "", xHandle = "";
   function resetX() {
+    xAttributionOnly = false;
     xPending?.abort();
     xPending = xReceipt = null;
     xProblem = xHandle = "";
   }
   function trackX(status, handle) {
+    xAttributionOnly = !!stats && status === "full" && !!handle;
     stats?.source("x", status, handle);
   }
   function xStatus(data) {
@@ -52,6 +55,7 @@
     // A failed edit must not discard a previously successful source.
     if (!xReceipt) {
       resetX();
+      xAttributionOnly = !!stats;
       xProblem = message;
     }
     render();
@@ -636,8 +640,8 @@
     }
     if (profile) {
       const box = add(form, "div", "intro-github");
-      add(box, "p", "optional", "For best results");
-      add(box, "p", "profile-invite", "Optional. Yoni can see your handles and quiz answers.");
+      const title = add(box, "p", "optional", "For best results");
+      const invite = add(box, "p", "profile-invite", "Optional. Yoni can see your handles and quiz answers.");
       const fields = add(box, "div", "profile-fields");
       function account(id, name, placeholder) {
         const label = add(fields, "label", "profile-field");
@@ -651,18 +655,21 @@
         input.maxLength = 120;
         return input;
       }
-      if (xEnabled && !xCompare.full) xField = account("intro-x", "X", "@handle");
+      if (xEnabled && (stats || !xCompare.full)) xField = account("intro-x", "X", "@handle");
       field = account("intro-github", "GitHub", "username");
-      if (xField && /^https?:$/.test(window.location?.protocol))
-        xCompare.checkAvailability().then(available => {
-          if (available) return;
-          stats?.xClosed();
-          // Don't steal focus, erase typed input or interrupt a round in progress.
-          if (opening && !xField.value && document.activeElement !== xField) {
-            xField.parentElement.remove();
-            xField = null;
-          } else if (!xPending && !xReceipt && document.body.classList.contains("result")) render();
-        });
+      function unavailable() {
+        stats?.xClosed();
+        if (opening && stats) {
+          title.textContent = "Optional profiles";
+          invite.textContent = "Yoni can see your handles and quiz answers. X lookups are closed, so X won’t affect your result.";
+        } else if (opening && !xField.value && document.activeElement !== xField) {
+          xField.parentElement.remove();
+          xField = null;
+        } else if (!xPending && !xReceipt && document.body.classList.contains("result")) render();
+      }
+      if (xField && xCompare.full) unavailable();
+      else if (xField && /^https?:$/.test(window.location?.protocol))
+        xCompare.checkAvailability().then(available => { if (!available) unavailable(); });
       error = add(box, "p", "gh-error");
       error.setAttribute("role", "alert");
       function edited() {
@@ -725,7 +732,8 @@
       opening = false;
       if (xEnabled && xCompare.full) stats?.xClosed();
       if (login) profile.start(login, false);
-      if (handle) startX(handle);
+      if (handle && xCompare.full) trackX("full", handle);
+      else if (handle) startX(handle);
       render();
     };
   }
@@ -1226,6 +1234,12 @@
             }, xProblem, xFull, trackX);
           });
       }
+      if (xAttributionOnly)
+        button($("github-results"), "github-edit remove-x-handle", "Remove X handle", () => {
+          resetX();
+          trackX(null);
+          render();
+        });
       if (xLink) {
         xLink.setAttribute("aria-live", "polite");
         if (xPending) xLink.setAttribute("aria-label", "Reading X posts. Cancel lookup");

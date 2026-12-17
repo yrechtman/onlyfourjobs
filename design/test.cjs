@@ -507,7 +507,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
 });
 
 function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
-  const { keepIntro, keepWork, xPilot, unified, ...globals } = options;
+  const { keepIntro, keepWork, xPilot, unified, withStats, ...globals } = options;
   const { document, window } = parseHTML(fs.readFileSync(file, "utf8"));
   window.matchMedia = () => ({ matches: reduce });
   const timers = new Map();
@@ -560,6 +560,19 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
     return el;
   };
   let script = document.querySelector("script").textContent;
+  if (withStats) {
+    // Keep the hosted origin and recorder isolated from other linkedom tests.
+    globals.window = new Proxy(window, {
+      get(target, key) {
+        if (key === "location") return { protocol: "https:", search: "" };
+        if (key === "fetch") return globals.fetch;
+        return Reflect.get(target, key);
+      },
+    });
+    globals.crypto = globalThis.crypto;
+    if (!script.includes("window.startQuizStats ="))
+      script = fs.readFileSync("prototype/telemetry.js", "utf8") + "\n" + script;
+  }
   if (xPilot && !script.includes("const xCompare ="))
     script = fs.readFileSync("prototype/x.js", "utf8") + "\n" + script;
   // Exercise both modes against either hosted build. Unspecified uses the built bundle.
@@ -2454,6 +2467,41 @@ test("Provisional decks stay browsable, and choosing quiz only unlocks exports a
     q.$(".actions button").click();
     assert.equal(shared.length, 1);
     assert.equal(q.calls.filter(([url]) => url === "/api/profile").length, waitingOn === "score" ? 1 : 0);
+  }
+});
+
+test("At the X limit a player can leave or remove a handle without a lookup or score", async () => {
+  for (const unified of [false, true]) {
+    const writes = [], methods = [];
+    const q = quiz(true, "dist/web/index.html", {
+      keepIntro: true, unified, xPilot: true, withStats: true,
+      fetch: async (url, options) => {
+        if (url === "/api/x") {
+          methods.push(options.method || "GET");
+          return Response.json({ available: false });
+        }
+        if (url === "/api/runs") {
+          writes.push(JSON.parse(options.body));
+          return new Response(null, { status: 204 });
+        }
+        return githubFetch(url);
+      },
+    });
+    await flushReads();
+    assert.match(q.$(".profile-invite").textContent, /X lookups are closed/);
+    q.$("#intro-x").value = "@synthetic";
+    q.start();
+    q.answerWork(null);
+    await toResults(q);
+    const { profiles } = writes.at(-1);
+    assert.equal(profiles.x, "synthetic");
+    assert.equal(profiles.xState, "full");
+    assert.equal(profiles.used, 0);
+    assert.doesNotMatch(q.$(".card").alt, /synthetic/);
+    q.$(".remove-x-handle").click();
+    assert.equal(writes.at(-1).profiles.x, undefined);
+    assert.equal(writes.at(-1).profiles.xState, "removed");
+    assert.deepEqual(methods, ["GET"]);
   }
 });
 

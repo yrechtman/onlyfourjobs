@@ -1830,3 +1830,40 @@ test("Client sends submitted handles only, updates late captions and clears iden
   assert.notEqual(sent.at(-1).profiles.invite,s.profiles.invite);
   assert.doesNotMatch(JSON.stringify(sent.at(-1)),/sample_user|test-cat/);
 });
+
+test("Roundup separates historical plays, referrals, player identities and agent counts", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const { collect, render } = require("./roundup.cjs");
+  const { hourly, summarize } = require("./pulse.cjs");
+  for (const file of ["schema","tracking"])
+    await db.exec(fs.readFileSync(__dirname + "/" + file + ".sql","utf8"));
+  const a = trackedPlay(), b = trackedPlay();
+  Object.assign(a.profiles, { channel:"direct", parent:undefined, caption:"quiz" });
+  Object.assign(b.profiles, { invite:"ff01234567890123",parent:a.profiles.invite,github:undefined,
+    githubState:"skipped",entered:2,used:2,checking:true, clicks: 16 });
+  for (const play of [a,b,complete(6)]) await db.query(insert,snapshot(play));
+  await db.query("SELECT quiz.record_agent('mcp','codex','hot',true)");
+  const { rows } = await db.query(hourly);
+  const { day } = summarize(rows);
+  assert.equal(day.tracked,2);
+  assert.equal(day.settled,1);
+  assert.equal(day.referrals,1);
+  assert.equal(day.both,1);
+  assert.equal(day.author,1);
+  assert.equal(day.subscribe,1);
+  assert.doesNotMatch(JSON.stringify(rows),/test-cat|test_bird/);
+  const out = await collect(db);
+  assert.equal(out.players.length,2);
+  assert.equal(out.agents[0].submissions,1);
+  assert.equal(out.cards[0].saves,2);
+  assert.equal(out.players.find(p => p.github).results,1);
+  assert.ok(out.players.find(p => p.github).line);
+  assert.ok(out.players.every(p=>!p.choices));
+  assert.equal(out.overview.filter(row=>row.job).length,1);
+  assert.doesNotMatch(JSON.stringify(out.overview),/test-cat|test_bird/);
+  const html = render(out);
+  assert.ok(html.includes("test-cat"));
+  new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
+  assert.equal((await collect(db,"2012-01-01","2013-01-01")).players.length,0);
+});

@@ -13,7 +13,7 @@ A player with both handles gets seven cards and three verdicts: the quiz says on
 1. **One score.** The result comes from the quiz plus everything we know from GitHub and X, including what's missing.
 2. **Quiz + GitHub + X is the default** we design and tune for. One or neither are degraded cases.
 3. **Woven in.** Cards 6 ("The receipts") and 7 ("The timeline") go away. The five existing cards absorb the readings.
-4. **Cards only.** No profile URL, no stored handles, no sign-in. Sharing is the PNG.
+4. **Cards only.** No public profile URL or sign-in. Submitted handles appear in the private player report. Sharing is the PNG.
 5. **Ask on the intro, allow it later.**
 6. **A tuned prompt, not hand weights or a trained model.** No fixed "quiz 80%, GitHub 20%". One well-designed scoring prompt weighs everything. The offline reviewer is available for later prompt experiments.
 7. **Skipping is not evidence.** A player who leaves both fields empty gets exactly today's result. This is a hard requirement and a test.
@@ -135,7 +135,7 @@ The per-source outlines come from the scorer's per-source scores, so all three s
 
 ## Analytics
 
-This reverses `docs/x-comparison.md` and the README, which keep receipts out of quiz analytics. Once receipts change the result, a quiz-only log can't explain what players saw. Log the quiz-only result, the final result, each source's state (skipped, opt-out, quiet, read, failed) and the prompt version. Derived features only with the opt-in above. Never handles, titles, post text or IDs.
+This reverses `docs/x-comparison.md` and the README, which keep receipts out of quiz analytics. Once receipts change the result, a quiz-only log can't explain what players saw. Log the quiz-only result, the final result, each source's state (skipped, opt-out, quiet, read, failed) and the prompt version. Derived features only with the opt-in above. The [private player report](../stats/README.md) also records submitted X and GitHub handles. It excludes source titles, post text and post IDs.
 
 ## Code
 

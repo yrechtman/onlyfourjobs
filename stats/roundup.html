@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Only Four Jobs · Private roundup</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,Arial,sans-serif;color:#141412;background:#f8f7ef;font-variant-numeric:tabular-nums}
+main{max-width:1220px;margin:auto;padding:28px 4% 50px}body:before{content:"";display:block;height:12px;background:linear-gradient(to right,#f43c35 25%,#b3fa18 25% 50%,#1145f4 50% 75%,#ffbf00 75%)}
+header,.head,nav,.tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header,small,.tag{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.03em}header{border-bottom:2px solid;padding-bottom:15px;text-transform:uppercase}
+h1{font-size:clamp(39px,5.5vw,70px);line-height:1;letter-spacing:-.065em;margin:30px 0 22px}h2{font-size:21px;letter-spacing:-.035em;line-height:1.2;margin:0 0 13px}
+p{margin:8px 0;color:#52534e;font-size:14px}nav{justify-content:flex-start;border-bottom:2px solid;padding:0 0 12px}
+button,input,select{font-weight:600;font-family:inherit;font-size:14px;background:#fffef8;color:inherit;padding:10px 13px;border:1px solid #aaa99e;border-radius:3px}
+button{font-weight:650;cursor:pointer}button[aria-pressed=true]{background:#141412;color:white;border-color:#141412}button:disabled{opacity:.45;cursor:default}a{color:#1438c9;text-underline-offset:2px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);background:#141412;color:white;margin:18px 0}
+.metrics div{padding:17px;border-right:1px solid #474741}.metrics b{display:block;font-size:clamp(26px,4vw,48px);letter-spacing:-.04em;line-height:1.3}.metrics div:first-child b{color:#b3fa18}
+section{margin-top:26px}.split{display:grid;grid-template-columns:1fr 1fr;gap:26px}.split section{min-width:0}
+.scroll{overflow:auto;max-height:540px}table{width:100%;text-align:right;border-collapse:collapse;white-space:nowrap}th,td{padding:9px;border-bottom:1px solid #d5d4cb;font-size:14px}th{background:#ebeae1;position:sticky;top:0;font-size:12px}th:first-child,td:first-child{text-align:left}
+td:first-child{font-weight:600}tr:hover td{background:#efeee6}.tag{color:#fff;background:#1243dd;padding:4px 8px}#people td{text-align:left}td small{display:block;color:#686860;font-weight:400}.tools{justify-content:flex-start;margin:15px 0}#count{margin-right:auto}#people td.line{max-width:270px;min-width:180px;white-space:normal}.muted{color:#676861}
+@media(max-width:750px){.metrics{grid-template-columns:1fr 1fr}.split{display:block}.metrics div{padding:12px}main{padding-top:15px}nav{gap:5px}button{padding:10px}#find{width:100%}}
+</style>
+<main>
+<header><span>Only Four Jobs &nbsp; / &nbsp; <span class="tag">Private</span></span><span id="time"></span></header>
+<h1>Who played?</h1>
+<nav><button data-tab="overview" aria-pressed="true">Roundup</button><button data-tab="players">Players</button><button data-tab="reach">Reach &amp; shares</button></nav>
+<div id="overview">
+<div class="metrics" id="counts"></div>
+<p id="coverage"></p>
+<div class="split"><section><h2>What players saw</h2><div id="jobs"></div><p>Final results after profile scoring settled. Exports count plays with any save or share.</p></section>
+<section><h2>Profiles submitted</h2><div id="mix"></div><p>Includes failed submissions and profiles removed later. “Changed” compares settled results with the quiz alone.</p></section></div>
+<div class="split"><section><h2>Quiz alone → final job</h2><div id="changes"></div></section>
+<section><h2>What they do at work</h2><div id="fields"></div></section></div>
+<section><h2>Agent submissions</h2><div id="agents"></div><p>Successful prompt redirects and MCP submissions are counted separately. Reopening a prompt link can count twice. Agent cards do not supply player handles.</p></section>
+<section><h2>By day in New York</h2><div id="days"></div></section>
+</div>
+<div id="players" hidden>
+<p>Private list of submitted handles. People can enter any public account. Each row is one play. Removed handles disappear on the next refresh.</p>
+<div class="tools"><input id="find" type="search" placeholder="Search handle or job" aria-label="Search handle or job">
+<select id="sort" aria-label="Sort players"><option value="recent">Most recent</option><option value="starts">Most referred starts</option><option value="results">Most referred results</option></select>
+<button id="csv">Export filtered CSV</button></div>
+<div class="tools"><span id="count"></span><button id="prev">Previous</button><button id="next">Next</button></div>
+<div id="people" class="scroll"></div>
+<p>“Referred” shows starts and result views from that play’s tagged links. “Used” shows which profiles counted toward the displayed job. Quiz captions are reconstructed from the player’s choices. Generated text is not stored.</p>
+</div>
+<div id="reach" hidden>
+<div class="metrics" id="clicks"></div>
+<p id="handoff"></p>
+<p>One count per action per web play. A click does not establish that someone followed, subscribed or posted.</p>
+<section><h2>Where players came from</h2><div id="channels"></div><p>Copy and share links use a per-play referral code. Direct includes apps that strip referring sites. Replays are separate.</p></section>
+<div class="split"><section><h2>Card exports</h2><div id="cards"></div></section><section><h2>Profile outcomes</h2><div id="sources"></div><p>Read includes a supported analysis. Counts uses activity only. Quiet means limited public activity. Closed means X lookups were unavailable. Full means a player submitted an X handle but the lookup limit had been reached.</p></section></div>
+<section><h2>Caption on the final deck</h2><div id="captions"></div></section>
+</div>
+</main>
+<script>
+const data = REPORT_DATA;
+const byId=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString("en-US"), pct=(n,d)=>d?(n*100/d).toFixed(1)+"%":"—";
+const stamp=d=>new Date(d).toLocaleString("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+const jobs={slop:"Slop Cannon",sre:"SRE",hot:"Hot Person",adult:"Adult",smooth:"Smooth"};
+const platforms=["Neither","GitHub","X","Both"];
+const names=["Portrait","Read","Split","Match","Blind spot","GitHub","X","Under pressure","Cofounder","References"];
+const esc=v=>String(v??"—").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+const a=data.overview, tracked=a.filter(x=>x.channel), settled=tracked.filter(x=>x.job);
+const sum=(rows,key="plays")=>rows.reduce((v,x)=>v+x[key],0);
+function groups(rows,by) {
+  const map=new Map();
+  for(const r of rows){const k=by(r);if(!map.has(k))map.set(k,[]);map.get(k).push(r)}
+  return [...map];
+}
+function table(id,head,rows){
+  byId(id).innerHTML=rows.length?'<div class="scroll"><table><thead><tr>'+head.map(k=>'<th>'+esc(k)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(typeof v==="number"?fmt(v):v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>':'<p>No tracked results in this group yet.</p>';
+}
+function metrics(id,items){byId(id).innerHTML=items.map(([name,n])=>'<div>'+name+'<b>'+fmt(n)+'</b></div>').join("")}
+byId("time").textContent=(data.from||"All dates")+(data.to?" to "+data.to+" exclusive":"")+" · "+stamp(data.time)+" ET";
+metrics("counts",[["Web starts",sum(a,"starts")],["Saw results",sum(a,"seen")],["Submitted a handle",sum(tracked.filter(x=>x.entered))],["Agent submissions",sum(data.agents,"submissions")]]);
+byId("coverage").textContent=fmt(sum(tracked))+" plays have profile tracking. "+fmt(sum(a)-sum(tracked))+" earlier or untracked plays are excluded from profile and final-job comparisons. Each repeat play counts separately.";
+table("jobs",["Job","Shown","Split","Exports","Shared"],groups(settled,x=>x.job).map(([k,r])=>[jobs[k],sum(r),pct(sum(r),sum(settled)),sum(r,"exports"),sum(r,"shares")]).sort((a,b)=>b[1]-a[1]));
+table("mix",["Submitted","Plays","Used","Changed","Shared"],groups(tracked,x=>x.entered).map(([k,r])=>[platforms[k],sum(r),sum(r.filter(x=>x.job&&x.used)),sum(r.filter(x=>x.job&&x.job!==x.verdict)),sum(r,"shares")]));
+table("changes",["Quiz","Final","Plays"],groups(settled.filter(x=>x.verdict!==x.job),x=>x.verdict+"-"+x.job).map(([k,r])=>[...k.split("-").map(j=>jobs[j]),sum(r)]).sort((a,b)=>b[2]-a[2]));
+table("fields",["Field","Final job","Plays","Shared"],groups(settled.filter(x=>x.field),x=>x.field+"-"+x.job).map(([k,r])=>[r[0].field,jobs[r[0].job],sum(r),sum(r,"shares")]).sort((a,b)=>b[2]-a[2]));
+table("agents",["Agent","Path","Job","Submissions","Personal line"],data.agents.map(x=>[x.agent,x.via,jobs[x.job],x.submissions,x.personal]));
+const funnel=(id,label,rows,key)=>table(id,[label,"Plays","Starts","Saw results","Saved","Shared"],groups(rows,x=>x[key]).map(([k,r])=>[k,sum(r),...["starts","seen","saves","shares"].map(f=>sum(r,f))]));
+funnel("days","Day",a,"day");funnel("channels","Source",tracked,"channel");
+metrics("clicks",[["Follow clicks",sum(tracked,"follows")],["Subscribe clicks",sum(tracked,"subscribes")],["Original post clicks",sum(tracked,"posts")],["Copied quiz link",sum(tracked,"copies")]]);
+byId("handoff").textContent=fmt(sum(tracked,"agent"))+" plays opened the agent setup. "+fmt(sum(tracked,"prompt"))+" copied the prompt during the quiz.";
+table("cards",["Card","Saved","Shared"],data.cards.map(x=>[names[x.n],x.saves,x.shares]));
+const states=[...new Set(tracked.flatMap(r=>[r.github_state,r.x_state]))];
+table("sources",["Status","GitHub","X"],states.map(s=>[s,...["github_state","x_state"].map(f=>sum(tracked.filter(r=>r[f]===s)))]));
+funnel("captions","Caption",settled,"caption");
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("[data-tab]").forEach(t=>{byId(t.dataset.tab).hidden=t!==b;t.setAttribute("aria-pressed",String(t===b))});
+});
+let offset=0,filtered=[];
+const cardList=mask=>names.filter((n,i)=>mask&(1<<i)).join(", ");
+const fields=p=>[p.started_at,p.github,p.github_state,p.x,p.x_state,p.field,jobs[p.verdict],jobs[p.job],p.checking?"Checking":"",platforms[p.used],p.caption,p.line,p.poster,cardList(p.saved),cardList(p.shared),p.channel,p.starts,p.results];
+const handle=(h,s,url)=>h?'<a target="_blank" rel="noreferrer" href="'+url+encodeURIComponent(h)+'">@'+esc(h)+'</a><small>'+esc(s)+'</small>':'—';
+function list(){
+ const q=byId("find").value.toLowerCase().trim().replace(/^@/,""),sort=byId("sort").value;
+ filtered=data.players.filter(p=>!q||[p.github,p.x,p.field,jobs[p.job]].some(v=>v&&v.toLowerCase().includes(q)));
+ if(sort==="starts"||sort==="results")filtered.sort((a,b)=>b[sort]-a[sort]);
+ byId("prev").disabled=offset===0;byId("next").disabled=offset+50>=filtered.length;byId("csv").disabled=!filtered.length;
+ byId("count").textContent=filtered.length?fmt(offset+1)+"–"+fmt(Math.min(filtered.length,offset+50))+" of "+fmt(filtered.length)+" plays":"No matching plays";
+ byId("people").innerHTML='<table><thead><tr>'+["Time · ET","X","GitHub","Job / Quiz","Referred","Caption","Used","Field","From","Saved","Shared","Poster export"].map(k=>'<th>'+k+'</th>').join("")+'</tr></thead><tbody>'+filtered.slice(offset,offset+50).map(p=>'<tr><td>'+stamp(p.started_at)+'</td><td>'+handle(p.x,p.x_state,"https://x.com/")+'</td><td>'+handle(p.github,p.github_state,"https://github.com/")+'</td><td>'+esc(jobs[p.job]||(p.verdict?"Finished":"Round "+p.depth))+(p.checking?" (pending)":"")+'<small>'+esc(jobs[p.verdict])+'</small></td><td>'+fmt(p.starts)+" starts / "+fmt(p.results)+' results</td><td class="line">'+esc(p.line||p.caption)+'</td>'+[platforms[p.used],p.field,p.channel,cardList(p.saved)||"—",cardList(p.shared)||"—",p.poster].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
+}
+byId("find").oninput=byId("sort").onchange=()=>{offset=0;list()};
+byId("prev").onclick=()=>{offset-=50;list()};byId("next").onclick=()=>{offset+=50;list()};
+byId("csv").onclick=()=>{
+ const header=["Started UTC","GitHub","GitHub status","X","X status","Field","Quiz job","Shown job","Pending","Used","Caption source","Quiz line","Poster export","Saved","Shared","From","Referred starts","Referred results"];
+ const csv=[header,...filtered.map(fields)].map(row=>row.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\r\n");
+ const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));link.download="private-players.csv";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+list();
+</script>
+</html>
