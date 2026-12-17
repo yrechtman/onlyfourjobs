@@ -262,7 +262,7 @@ test("Share page, card and link preview rebuild from the code alone", async () =
   assert.match(setup.body, /claude mcp add --transport http onlyfourjobs https:\/\/onlyfourjobs.com\/mcp/);
   const share = await get("/api/agent?c=" + code);
   assert.equal(share.status, 200);
-  assert.ok(share.body.includes('og:image" content="https://onlyfourjobs.com/a/' + code + '/og.png?art=2"'));
+  assert.ok(share.body.includes('og:image" content="https://onlyfourjobs.com/a/' + code + '/og.png?art=3"'));
   assert.match(share.body, /My agent says I&#39;m a Slop Cannon/);
   assert.match(share.headers["cache-control"], /s-maxage=3600/);
   assert.deepEqual(pngSize((await get("/api/agent?c=" + code + "&f=card")).body), [1080, 1350]);
@@ -545,7 +545,7 @@ test("All six agent images are addressable from chat and the share page", async 
   for (const item of cards) {
     const url = new URL(item.url);
     assert.equal(url.origin + url.pathname, share + "/" + item.format + ".png");
-    assert.equal(url.search, ["card", "match"].includes(item.format) ? "?art=2" : "");
+    assert.equal(url.search, "?art=3");
     assert.ok(html.includes('src="' + url.pathname + url.search + '"'));
     assert.ok(item.alt.includes("Answered by Claude Code."));
     assert.ok(done.content[0].text.includes(item.url));
@@ -643,4 +643,34 @@ test("Agent cards preserve the web portraits and match tiles beneath the agent c
     }
   }
   assert.deepEqual(seen, new Set(Object.keys(game.roles)));
+});
+
+test("Agent marks follow the answering product on the share page and every exported image", () => {
+  const { agentMark } = require("./marks.cjs");
+  const { shareBody } = require("./deck.cjs");
+  const { png, sizes } = require("./card.cjs");
+  const { createCanvas, Image } = require("@napi-rs/canvas");
+  const claude = agentMark("claude"), openai = agentMark("chatgpt");
+  assert.ok(claude && openai && claude !== openai);
+  for (const [key, expected] of [
+    ["claude", claude], ["claude-code", claude], ["chatgpt", openai], ["codex", openai],
+    ["cursor", null], ["gemini", null], ["copilot", null], ["other", null],
+  ]) {
+    const report = agent.report({ ...sample, agent: key });
+    assert.equal(agentMark(key), expected);
+    const heading = shareBody(report).split('class="heading">')[1].split("</div>")[0];
+    assert.ok(heading.includes(report.agentName));
+    assert.equal(heading.match(/<path d="([^"]+)"/)?.[1] ?? null, expected);
+  }
+  // The mark extends above the cap height of the credit on every layout.
+  const report = agent.report(sample);
+  for (const format of Object.keys(sizes)) {
+    const image = new Image();
+    image.src = png(report, format);
+    const ctx = createCanvas(image.width, image.height).getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    const [x, y, width] = format === "og" ? [736, 546, 40] : [508, 44, 524];
+    const data = ctx.getImageData(x, y, width, 9).data;
+    assert.ok(data.some((v, i) => v !== data[i % 4]), format);
+  }
 });

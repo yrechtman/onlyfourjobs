@@ -156,7 +156,7 @@ function stampHandle(c, player, color) {
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 // player: "@handle" from a GitHub or X read that worked, or "". onImage: called
 // when a pre-rendered card has loaded and can be drawn again with the handle.
-function renderCard(report, posters, index, bonus, targetCanvas, { player = "", onImage } = {}) {
+function renderCard(report, posters, index, bonus, targetCanvas, { player = "", onImage, mark } = {}) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment, work } =
     report;
   const role = game.roles[id];
@@ -203,7 +203,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
   canvas.width = 1080;
   canvas.height = 1350;
   const c = canvas.getContext("2d");
-  const credit = report.agentName && agentCredit(report);
+  const credit = report.agentName;
   let ink;
   function text(
     value,
@@ -229,7 +229,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     ink = fg;
     rect(0, 0, 1080, 1350, bg);
     text("ONLY FOUR JOBS", 48, 80, 43);
-    if (credit) text(credit, 1032, 80, 32, "800 Inter", ink, 524, "right");
+    if (credit) stampAgentCredit(c, report, mark, ink);
     else if (player) stampHandle(c, player, ink);
     else text(
       i >= githubPage
@@ -323,7 +323,8 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     ink = dark;
     rect(0, 0, 1080, 1350, paper);
     text("ONLY FOUR JOBS", 48, 80, 42);
-    text(credit || "CLASSIFIEDS", 1032, 80, credit ? 32 : 40, "800 Inter", dark, credit ? 524 : 420, "right");
+    if (credit) stampAgentCredit(c, report, mark, dark);
+    else text("CLASSIFIEDS", 1032, 80, 40, "800 Inter", dark, 420, "right");
     rect(48, 108, 984, 6);
     text("COFOUNDER WANTED", 42, 292, 163, "400 Anton", dark, 995);
     rect(48, 336, 984, 206, partner.color);
@@ -799,8 +800,27 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
 }
 // Agents don't play timed rounds or inherit social profiles from a browser.
 const agentPages = { card: 0, read: 1, split: 2, match: 3, blind: 4, cofounder: cofounderPage };
-function agentCredit(report) {
-  return "ANSWERED BY " + (report.agent === "other" ? "MY AGENT" : report.agentName.toUpperCase());
+function stampAgentCredit(c, report, mark, color, wide = false) {
+  const name = report.agent === "other" ? "MY AGENT" : report.agentName.toUpperCase();
+  const label = "ANSWERED BY " + name;
+  const size = wide ? 28 : 32;
+  const baseline = wide ? 578 : 80;
+  const icon = wide ? 40 : 46;
+  const inset = mark ? icon + 12 : 0;
+  const max = (wide ? 428 : 524) - inset;
+  c.save();
+  c.fillStyle = color;
+  c.font = "800 " + size + "px Inter";
+  c.letterSpacing = -size * 0.045 + "px";
+  c.textAlign = "left";
+  const x = wide ? 736 + inset : 1032 - Math.min(max, c.measureText(label).width);
+  c.fillText(label, x, baseline, max);
+  if (mark) {
+    c.translate(x - inset, baseline - size * 0.36 - icon / 2);
+    c.scale(icon / 24, icon / 24);
+    c.fill(mark);
+  }
+  c.restore();
 }
 function agentSubtitle(report) {
   return report.id === "smooth" ? report.spreadLabel || "All four" : report.subtype;
@@ -818,14 +838,13 @@ function agentWords(line) {
     .replace(/\s*\p{Extended_Pictographic}\uFE0F?/gu, "");
 }
 // Only the agent cover and its wide social preview need separate layouts.
-function renderAgentCard(canvas, report, format = "card", art) {
+function renderAgentCard(canvas, report, format = "card", art, mark) {
   if (format !== "card" && format !== "og" && format !== "match")
-    return renderCard(report, null, agentPages[format], null, canvas);
+    return renderCard(report, null, agentPages[format], null, canvas, { mark });
   const c = canvas.getContext("2d");
   const role = game.roles[report.id];
   const paper = "#f8f7ef",
     dark = "#131311";
-  const by = agentCredit(report);
   const subtitle = agentSubtitle(report).toUpperCase();
   function text(value, x, y, size, font = "800 Inter", color = dark, max, align = "left") {
     c.fillStyle = color;
@@ -875,7 +894,7 @@ function renderAgentCard(canvas, report, format = "card", art) {
     rect(736, 100, 428, 5, dark);
     block(report.tell ? "“" + report.tell + "”" : report.mix, 736, 124, 428, 372, 58);
     rect(736, 522, 428, 4, dark);
-    text(by, 736, 578, 28, "800 Inter", dark, 428);
+    stampAgentCredit(c, report, mark, dark, true);
     return;
   }
 
@@ -886,7 +905,7 @@ function renderAgentCard(canvas, report, format = "card", art) {
   const bg = match ? paper : role.color;
   const fg = match ? dark : role.ink;
   rect(492, 20, 588, 82, bg);
-  text(by, 1032, 80, 32, "800 Inter", fg, 524, "right");
+  stampAgentCredit(c, report, mark, fg);
   if (match) return;
   if (report.tell) {
     rect(0, 1013, 1080, 246, bg);

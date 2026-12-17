@@ -2,6 +2,7 @@
 // local quiz, social accounts or handles when showing someone else's result.
 const { email } = require("../prototype/legacy-email.cjs");
 const game = require("../prototype/game.js");
+const { agentMark } = require("./marks.cjs");
 const { deck, imagePath } = require("./card.cjs");
 
 const escape = (s) =>
@@ -31,6 +32,7 @@ main.result{max-width:970px;display:grid;grid-template-columns:minmax(0,1.18fr) 
 .summary{min-width:0;border-top:4px solid;padding-top:12px}
 .heading{justify-content:space-between;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.02em}
 .heading a{color:inherit;text-decoration:none}
+.heading span{display:flex;align-items:center;gap:6px}
 .summary h1{font-size:clamp(42px,6.3vw,64px);line-height:1.08;margin:18px 0 12px}
 .summary p{line-height:1.44}
 .scores{margin:20px 0;display:grid;gap:8px}
@@ -154,6 +156,10 @@ function roundText(round) {
 
 function shareBody(r) {
   const cards = deck(r);
+  const mark = agentMark(r.agent);
+  const logo = mark
+    ? `<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="${mark}"/></svg>`
+    : "";
   const base = "/a/" + r.code + "/";
   const max = r.points[r.order[0]];
   const figures = cards.map(({ format, label, alt }, i) =>
@@ -177,7 +183,7 @@ function shareBody(r) {
     <div class="tools"><a href="${base}${imagePath("card")}" download="only-four-jobs-card.png">Save card ↓</a><button type="button" id="share" hidden>Share card</button></div>
     </section>
     <section class="summary">
-      <div class="heading"><a href="/">Only Four Jobs</a><span>${escape(r.agentName)}</span></div>
+      <div class="heading"><a href="/">Only Four Jobs</a><span>${logo}${escape(r.agentName)}</span></div>
       <h1>Why ${escape(r.title)}?</h1>
       <p>${escape(explanation(r))}</p>
       <div class="scores">${scores}</div>

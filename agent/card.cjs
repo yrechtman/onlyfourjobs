@@ -1,7 +1,9 @@
 // Draws agent-mode cards on the server with the quiz's own fonts and renderer.
 const path = require("node:path");
 const fs = require("node:fs");
-const { createCanvas, GlobalFonts, Image } = require("@napi-rs/canvas");
+const { createCanvas, GlobalFonts, Image, Path2D } = require("@napi-rs/canvas");
+
+const { agentMark } = require("./marks.cjs");
 
 globalThis.game = require("../prototype/game.js");
 const { agentPages, cardNames, agentSubtitle, agentWords, cofounderAd, renderAgentCard } =
@@ -29,11 +31,9 @@ function imageFor(report, format) {
   return image;
 }
 
-// Keep existing unversioned URLs working. New deck and chat links bypass
-// cached versions of the old text-only covers, match cards and previews.
+// Keep old URLs working while refreshing the agent credit across the deck.
 function imagePath(format) {
-  const changed = format === "card" || format === "match" || format === "og";
-  return format + ".png" + (changed ? "?art=2" : "");
+  return format + ".png?art=3";
 }
 
 const sizes = Object.fromEntries(Object.keys(agentPages).map((format) => [format, [1080, 1350]]));
@@ -67,7 +67,8 @@ function deck(r) {
 function png(report, format = "card") {
   if (!Object.hasOwn(sizes, format)) throw new RangeError("Unknown card format");
   const canvas = createCanvas(...sizes[format]);
-  renderAgentCard(canvas, report, format, imageFor(report, format));
+  const mark = agentMark(report.agent);
+  renderAgentCard(canvas, report, format, imageFor(report, format), mark && new Path2D(mark));
   return canvas.encodeSync("png");
 }
 module.exports = { png, sizes, deck, imagePath };
