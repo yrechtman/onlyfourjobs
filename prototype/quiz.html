@@ -56,14 +56,12 @@
       </aside>
       <section id="stage" aria-label="Only Four Jobs personality test">
         <header>
-          <div class="brand">ONLY FOUR JOBS</div>
-          <span id="count"></span>
+          <button id="back" type="button" aria-label="Back">←</button>
+          <div id="track" aria-hidden="true"></div>
+          <span id="count" class="sr"></span>
+          <span id="note"></span>
         </header>
-        <div id="track" aria-hidden="true"></div>
         <div id="content" aria-live="polite"></div>
-        <footer>
-          <button id="back" type="button">← Back</button><span id="note"></span>
-        </footer>
       </section>
     </main>
     <script src="game.js"></script>

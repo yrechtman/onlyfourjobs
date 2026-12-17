@@ -556,6 +556,7 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
   const start = (name = "") => {
     const field = $("#intro-github");
     if (field) field.value = name;
+    if (name || $("#intro-x")?.value) $(".intro-github").setAttribute("open", "");
     $("#scene.intro form").onsubmit({ preventDefault() {} });
   };
   // Hosted builds ask what you do. Typing sends it to /api/work; an empty reply skips.
@@ -621,8 +622,11 @@ test("Every party choice changes the next problem, and Back rewinds just one mov
 });
 test("Chat nudges never answer and stop on navigation", () => {
   const { $, click, timers, tick } = quiz(false);
+  assert.ok($("header #back + #track"));
+  assert.equal($("footer"), null);
   assert.match($("#scene").textContent, /Max is typing/);
   tick(420);
+  assert.equal($(".hint").textContent, "");
   tick(8000);
   assert.match($("#scene").textContent, /hello\?\?/);
   tick(12500);
@@ -1477,16 +1481,12 @@ test("The intro explains the premise, credits the post and offers GitHub", async
     keepIntro: true,
   });
   assert.equal($("#scene.intro").firstElementChild, $("#scene.intro h2"));
-  assert.equal(
-    $("#scene.intro h2").textContent,
-    "There will only be four jobs.",
-  );
-  assert.equal(
-    $(".intro-github .bonus-title").textContent,
-    $("#intro-x")
-      ? "Add X and GitHub optional"
-      : "Add your GitHub optional",
-  );
+  assert.equal($("#scene.intro h2").textContent, "Which one are you?");
+  assert.equal($$(".intro .action").length, 1);
+  assert.equal($(".intro-github").hasAttribute("open"), false);
+  assert.equal($(".intro-github summary").textContent,
+    $("#intro-x") ? "Add X or GitHub" : "Add GitHub");
+  assert.doesNotMatch($("#scene").textContent, /launch week|don't have/i);
   assert.equal($(".agent-link").getAttribute("href"), "/agent");
   // No disclaimer fine print on the intro.
   assert.equal($("#profile-note"), null);
@@ -1524,6 +1524,7 @@ test("Enter on a focused link keeps its native action and starts nothing", () =>
     fetch,
     keepIntro: true,
   });
+  $(".intro-github").setAttribute("open", "");
   $("#intro-github").value = "octocat";
   const press = (el, key) => {
     const e = new window.Event("keydown", { bubbles: true, cancelable: true });
@@ -1531,7 +1532,7 @@ test("Enter on a focused link keeps its native action and starts nothing", () =>
     el.dispatchEvent(e);
     return e;
   };
-  for (const link of document.querySelectorAll(".pitch a")) {
+  for (const link of document.querySelectorAll(".intro a, .intro summary")) {
     const e = press(link, "Enter");
     assert.equal(e.defaultPrevented, false);
     assert.ok($("#scene.intro"));
@@ -1561,8 +1562,8 @@ async function playWithWork(reply, read) {
   const { $, $$, click, tick, answerWork } = game_;
   assert.ok($("#scene.work"));
   assert.match($("#scene.work").textContent, /what do you actually do here/);
-  assert.match($("#work-note").textContent, /job category or that you skipped/);
-  assert.equal($("#work-input").getAttribute("aria-describedby"), "work-note");
+  assert.ok($(".work-skip"));
+  assert.equal($(".work-form label").htmlFor, "work-input");
   answerWork(reply);
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   for (let i = 0; i < 21; i++) click(0);
@@ -1588,7 +1589,7 @@ test("What you do goes to the AI once, and its lines reach the chat, the paper a
   // Six o'clock: Jo has one more line.
   assert.ok($$(".msg").some((m) => m.textContent === salesRead.chat));
   click(0);
-  assert.match($(".paper .brief").textContent, /Also in this issue: Local Rep/);
+  assert.match($(".paper .brief").textContent, /Local Rep/);
   click(0);
   const alts = [];
   for (let i = 0; i < 5; i++) {
@@ -1638,9 +1639,9 @@ test("Skipping GitHub on the intro starts Monday with the usual link", () => {
     unified: false,
     keepIntro: true,
   });
-  const link = $("#scene.intro a.action.agent-link");
+  const link = $("#scene.intro a.agent-link");
   assert.equal(link.getAttribute("href"), "/agent");
-  assert.equal(link.textContent, "Let your AI agent take it →");
+  assert.equal(link.textContent, "Let my AI agent take it");
   start();
   answerWork();
   assert.ok($("#scene.chat"));
@@ -1923,8 +1924,8 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
       return new Promise((resolve) => { reply = resolve; });
     },
   });
-  assert.match($(".bonus-title").textContent, /^Add X and GitHub/);
-  // X comes first, and filling one points at the other without blocking Start.
+  assert.equal($(".intro-github summary").textContent, "Add X or GitHub");
+  $(".intro-github").setAttribute("open", "");
   assert.deepEqual(
     $$(".profile-field input").map((i) => i.id),
     ["intro-x", "intro-github"],
@@ -1933,33 +1934,20 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
     $("#" + id).value = value;
     $("#" + id).dispatchEvent(new window.Event("input"));
   };
-  assert.equal($(".profile-nudge").textContent, "");
   type("intro-x", "@example");
-  assert.equal($(".profile-nudge").textContent, "nice. now your GitHub →");
-  assert.ok($("#intro-github").parentElement.classList.contains("nudge"));
-  assert.ok(!$("#intro-x").parentElement.classList.contains("nudge"));
-  type("intro-github", "octocat");
-  assert.equal($(".profile-nudge").textContent, "");
-  assert.ok(!$("#intro-github").parentElement.classList.contains("nudge"));
-  type("intro-x", "");
-  assert.equal($(".profile-nudge").textContent, "nice. now your X →");
-  type("intro-github", "");
+  assert.equal($(".profile-nudge"), null);
   type("intro-x", "x.com/example/status/12");
-  assert.equal($(".profile-nudge").textContent, "");
   start();
   assert.match($(".gh-error").textContent, /X handle/);
   type("intro-x", "example");
   assert.equal($(".gh-error").textContent, "");
   assert.equal($("#intro-x").hasAttribute("aria-invalid"), false);
-  assert.match($(".profile-nudge").textContent, /now your GitHub/);
   type("intro-x", "");
   type("intro-github", "bad handle!");
   start("bad handle!");
-  assert.equal($(".profile-nudge").textContent, "");
   assert.match($(".gh-error").textContent, /github.com/);
   type("intro-github", "octocat");
   assert.equal($(".gh-error").textContent, "");
-  assert.match($(".profile-nudge").textContent, /now your X/);
   type("intro-x", "x.com/example/status/12");
   start("octocat");
   assert.match($(".gh-error").textContent, /X handle/);
@@ -2079,7 +2067,7 @@ const profileReply = (top, reasonSource = "github") => ({
   reasons: [{ source: reasonSource, text: "Your reviews tipped a close call." }],
 });
 // Plays a hosted, unified quiz to the results. Replies come from the given handlers.
-function playProfile({ login = "", optOut = false, scorer, handle = "", timeline, localStorage }) {
+function playProfile({ login = "", scorer, handle = "", timeline, localStorage }) {
   const calls = [];
   const fetch = async (url, options) => {
     calls.push([url, options?.body ? JSON.parse(options.body) : null]);
@@ -2093,7 +2081,6 @@ function playProfile({ login = "", optOut = false, scorer, handle = "", timeline
     fetch, unified: true, xPilot: !!handle, keepIntro: true, Math: fixed, localStorage,
   });
   if (handle) q.$("#intro-x").value = handle;
-  if (optOut) q.$('.profile-optouts [aria-controls="intro-github"]').click();
   q.start(login);
   q.answerWork();
   return { ...q, calls };
@@ -2122,7 +2109,10 @@ test("One profile with no receipts makes no scoring call and adds no source card
   // The five quiz cards plus the two quiz bonus cards. No GitHub, X or reference card.
   const labels = q.$$(".dots button").map((b) => b.getAttribute("aria-label"));
   assert.deepEqual(labels.slice(5), ["Under pressure", "Cofounder wanted"]);
-  assert.equal(q.$("#github-results .github-link").textContent, "＋ Add receipts");
+  assert.match(q.$("#github-results .github-link").textContent, /^＋ Add (X or )?GitHub$/);
+  q.$("#github-results .github-link").click();
+  assert.doesNotMatch(q.$(".receipts-dialog").textContent, /don.t have|not added/i);
+  assert.equal(q.$(".receipts-dialog .github-edit"), null);
   assert.equal(q.$(".bonus-title"), null);
 });
 
@@ -2140,7 +2130,7 @@ test("GitHub receipts can move the result, add no source cards and never send th
   const labels = q.$$(".dots button").map((b) => b.getAttribute("aria-label"));
   assert.equal(labels.length, 7);
   assert.ok(!labels.some((l) => /GitHub|X comparison|Reference/.test(l)));
-  assert.match(q.$("#github-results .github-link").textContent, /Receipts: @octocat/);
+  assert.match(q.$("#github-results .github-link").textContent, /^@octocat$/);
   q.$('[aria-label="Next card"]').click();
   q.$('[aria-label="Next card"]').click();
   assert.match(q.$(".card").alt, /Your receipts moved you\. QUIZ \+ GITHUB\./);
@@ -2159,22 +2149,14 @@ test("GitHub receipts can move the result, add no source cards and never send th
   assert.match(q.$(".moved").textContent, new RegExp("Your result changed\\. " + game.roles[flip].title + " → " + before));
 });
 
-test("Saying you have no GitHub counts, and a blank field does not", async () => {
-  let sent = null;
+test("A failed scorer leaves the quiz result and explains the fallback", async () => {
   const q = playProfile({
-    optOut: true,
-    scorer: (b) => {
-      sent = b;
-      return new Response(null, { status: 503 });
-    },
+    login: "octocat",
+    scorer: () => new Response(null, { status: 503 }),
   });
   await toResults(q);
-  assert.deepEqual(sent.github, { state: "opt_out" });
-  assert.equal(q.calls.filter(([u]) => /github\.com|\/api\/github/.test(u)).length, 0);
-  // A failed scorer leaves the quiz result and says so.
   assert.equal(q.$("#scene h2").textContent, await quizTitle());
   q.$("#why").click();
-  assert.match(q.$(".breakdown").textContent, /GitHub · You said you don't have one/);
   assert.match(q.$(".breakdown").textContent, /scorer didn't answer/);
 });
 
@@ -2286,7 +2268,7 @@ test("Removing a receipt drops its cache and immediately withdraws stale scores 
   const remove = (source) => {
     q.$("#github-results .github-link").click();
     const row = q.$(".receipt-state-" + source).parentElement;
-    row.querySelector(".github-edit:not(.optout)").click();
+    row.querySelector(".github-edit").click();
   };
   q.$('[aria-label="Next card"]').click();
   q.$('[aria-label="Next card"]').click();
@@ -2499,21 +2481,23 @@ test("X reads saved before the combined profile are not reused by it", async () 
   assert.equal(calls, 2);
 });
 
-test("Opting out of one profile satisfies the intro nudge for it", () => {
-  const { $, window } = quiz(true, "dist/web/index.html", {
-    unified: true, xPilot: true, keepIntro: true, fetch: () => new Promise(() => {}),
+test("Closing the optional accounts skips both fields, including an invalid value", () => {
+  const requests = [];
+  const { $ } = quiz(true, "dist/web/index.html", {
+    unified: true, xPilot: true, keepIntro: true,
+    fetch: (url) => { requests.push(url); return new Promise(() => {}); },
   });
+  const box = $(".intro-github");
+  assert.equal(box.hasAttribute("open"), false);
+  box.setAttribute("open", "");
+  assert.equal($(".profile-optouts"), null);
   $("#intro-x").value = "example";
-  $("#intro-x").dispatchEvent(new window.Event("input"));
-  assert.match($(".profile-nudge").textContent, /now your GitHub/);
-  const github = [...document_optouts($)].find((b) => /GitHub/.test(b.textContent));
-  github.click();
-  assert.equal($("#intro-github").disabled, true);
-  assert.equal($(".profile-nudge").textContent, "");
+  $("#intro-github").value = "not a handle!";
+  box.removeAttribute("open");
+  $("#scene.intro form").onsubmit({ preventDefault() {} });
+  assert.ok($("#scene.work"));
+  assert.deepEqual(requests, []);
 });
-function document_optouts($) {
-  return $(".profile-optouts").querySelectorAll("button");
-}
 
 const { playerEvidence } = require("../prototype/evidence.js");
 test("The read pairs a real review with the party decision", () => {

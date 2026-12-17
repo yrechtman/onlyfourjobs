@@ -10,8 +10,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-footer .github-link {
-  max-width: 52%;
+header .github-link {
+  max-width: 42vw;
   text-align: left;
 }
 .github-link:hover,
@@ -23,8 +23,7 @@ footer .github-link {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 1px solid var(--rule);
-  margin-bottom: 8px;
+  margin-top: 4px;
 }
 .github-bar .github-link {
   flex: 1;
@@ -116,16 +115,18 @@ footer .github-link {
   text-decoration: underline;
 }
 .result:has(.github-bar) main {
-  width: min(92vw, 465px, calc((100svh - 226px) * 0.8));
+  width: min(92vw, 465px, calc((100svh - 237px) * 0.8));
+}
+@media (min-width: 761px) {
+  .result:has(.github-bar) main {
+    width: min(465px, calc((100svh - 265px) * 0.8));
+  }
 }
 @media (max-width: 365px) {
-  footer .github-link,
+  header .github-link,
   .github-bar .github-link,
   .github-edit {
     font-size: 13px;
-  }
-  footer:has(.github-link) #note {
-    font-size: 10px;
   }
 }
 @media (max-width: 365px), (max-height: 620px) {
@@ -164,23 +165,7 @@ footer .github-link {
 .github-bar:has(.x-link) {
   gap: 8px;
 }
-/* One profile (PROFILE flag): opt-outs, the wait, the update note and the receipts dialog. */
-.profile-optouts {
-  display: grid;
-  grid-template-columns: var(--account-columns);
-  gap: 10px;
-}
-.profile-optouts .optout {
-  justify-self: start;
-  min-height: 40px;
-  color: var(--gray);
-  font: 500 13px/1.25 Inter, sans-serif;
-  text-decoration: underline;
-}
-.profile-optouts .optout[aria-pressed="true"] {
-  color: var(--ink);
-  font-weight: 700;
-}
+/* One profile (PROFILE flag): the wait, the update note and the receipts dialog. */
 .holding {
   margin: auto;
   font: 700 18px Inter, sans-serif;
@@ -203,15 +188,12 @@ footer .github-link {
   color: var(--gray);
   font-size: 13px;
 }
-.receipt-row .optout {
-  grid-column: 2 / -1;
-  justify-self: start;
-}
 .receipts-dialog {
   padding: 0 22px 20px;
 }
 .receipts-dialog .gh-top {
-  margin: 0 -22px 20px;
+  border-bottom: none;
+  margin: 0 -22px 0;
   padding: 0 0 0 22px;
 }
 
@@ -233,7 +215,6 @@ footer .github-link {
 }
 .source-scores th, .source-scores td {
   padding: 7px 4px;
-  border-bottom: 1px solid var(--rule);
 }
 .source-scores th:first-child {
   text-align: left;

@@ -239,7 +239,6 @@ const receiptsProfile = (() => {
   // One results session. quiz.js passes its state in and calls a handful of hooks.
   // ctx: { github, x(), editX(), clearX(), render, add, button }
   function session(ctx) {
-    const optOut = { github: false, x: false };
     const scores = new Map();
     let scoring = null,
       held = false,
@@ -252,8 +251,8 @@ const receiptsProfile = (() => {
     function sources() {
       const xs = ctx.x();
       return {
-        github: github(ctx.github.pending ? null : ctx.github.state, ctx.github.receipt, optOut.github),
-        x: xs.enabled && !xs.pending ? x(xs.data, xs.problem, optOut.x) : { state: "skipped" },
+        github: github(ctx.github.pending ? null : ctx.github.state, ctx.github.receipt),
+        x: xs.enabled && !xs.pending ? x(xs.data, xs.problem) : { state: "skipped" },
       };
     }
     function cancelScore() {
@@ -269,7 +268,6 @@ const receiptsProfile = (() => {
       window.clearTimeout(holdTimer);
       holdTimer = null;
       held = false;
-      optOut.github = optOut.x = false;
     }
     // Cache only this run's numeric snapshots. An aborted request may still
     // resolve, even after removing a source and adding the same one back.
@@ -335,8 +333,7 @@ const receiptsProfile = (() => {
     }
     function label() {
       const xs = ctx.x();
-      const part = (k, name) => {
-        if (optOut[k]) return "No " + name;
+      const part = (k) => {
         if (k === "github") {
           if (ctx.github.pending) return "GitHub…";
           if (!ctx.github.hasName) return null;
@@ -346,20 +343,19 @@ const receiptsProfile = (() => {
         if (last.src.x.state === "failed") return "X failed";
         return xs.data ? (xs.handle ? "@" + xs.handle : "X ✓") : null;
       };
-      const parts = [part("github", "GitHub"), xs.enabled && part("x", "X")].filter(Boolean);
-      if (!parts.length) return "＋ Add receipts";
+      const parts = [part("github"), xs.enabled && part("x")].filter(Boolean);
+      if (!parts.length) return xs.enabled ? "＋ Add X or GitHub" : "＋ Add GitHub";
       if (parts.length === 2 && parts.every((p) => p.startsWith("@"))) {
         if (parts[0].toLowerCase() === parts[1].toLowerCase())
           return "GitHub + X · " + parts[1];
         return "GitHub " + parts[0] + " · X " + parts[1];
       }
-      return "Receipts: " + parts.join(" · ");
+      return parts.join(" · ");
     }
     function status(k) {
       if (k === "github" ? ctx.github.pending : ctx.x().pending) return "Checking…";
       return {
-        skipped: "Not added",
-        opt_out: "You don't have one",
+        skipped: "",
         quiet: "Found, but little public activity",
         read: "Read",
         failed: "Couldn't read it. It doesn't count.",
@@ -381,30 +377,22 @@ const receiptsProfile = (() => {
       const dialog = ctx.add(document.body, "dialog", "github-dialog receipts-dialog");
       dialog.setAttribute("aria-labelledby", "receipts-title");
       const head = ctx.add(dialog, "div", "gh-top");
-      ctx.add(head, "span", "", "Your receipts");
+      ctx.add(head, "span", "", "Profiles").id = "receipts-title";
       ctx.button(head, "gh-close", "×", () => dialog.close()).setAttribute("aria-label", "Close");
-      ctx.add(dialog, "h2", "big", "Bring receipts").id = "receipts-title";
       const row = (k, has, open, remove) => {
         const box = ctx.add(dialog, "div", "receipt-row");
         ctx.add(box, "strong", "", sourceName[k]);
         ctx.add(box, "span", "receipt-state-" + k, status(k));
-        if (!optOut[k])
-          ctx.button(box, "github-link", has ? "Edit" : "Add", () => {
-            dialog.close();
-            open();
-          });
-        if (has && !optOut[k])
+        ctx.button(box, "github-link", has ? "Edit" : "Add", () => {
+          dialog.close();
+          open();
+        });
+        if (has)
           ctx.button(box, "github-edit", "Remove", () => {
             dialog.close();
             remove();
             ctx.render();
           });
-        ctx.button(box, "github-edit optout", optOut[k] ? "Undo" : "I don't have one", () => {
-          optOut[k] = !optOut[k];
-          if (optOut[k]) remove();
-          dialog.close();
-          ctx.render();
-        });
       };
       row("github", ctx.github.hasName, () => ctx.github.edit(true), () => ctx.github.remove());
       if (xs.enabled)
@@ -414,33 +402,6 @@ const receiptsProfile = (() => {
         });
       dialog.onclose = () => dialog.remove();
       dialog.showModal();
-    }
-    // The intro: a plainer title and "I don't have one" for each field. A blank field is not evidence.
-    function intro(box, title, fields) {
-      title.firstChild.textContent = fields.x ? "Include X and GitHub " : "Include GitHub ";
-      const outs = ctx.add(box, "div", "profile-optouts");
-      // Match the visual order of the fields, even when X is disabled.
-      for (const k of ["x", "github"]) {
-        const name = sourceName[k];
-        const input = fields[k];
-        if (!input) continue;
-        const toggle = ctx.button(outs, "optout", "", () => {
-          optOut[k] = !optOut[k];
-          show();
-        });
-        toggle.setAttribute("aria-controls", input.id);
-        const show = () => {
-          input.disabled = optOut[k];
-          if (optOut[k]) input.value = "";
-          toggle.textContent = optOut[k] ? "No " + name + " · undo" : "I don't have " + name;
-          toggle.setAttribute("aria-pressed", String(optOut[k]));
-          input.dispatchEvent(new window.Event("input"));
-        };
-        show();
-      }
-      // Keep the opt-outs above the error line.
-      const error = box.querySelector(".gh-error");
-      if (error) box.append(error);
     }
     // A side-by-side scorecard. Quiet and absent accounts can carry context,
     // but never get a column suggesting we measured their work or posts.
@@ -527,7 +488,7 @@ const receiptsProfile = (() => {
         ". Quiz and receipts scored together. " + report.mix
       );
     }
-    return { reset, prepare, reveal, bar, intro, explain, summary };
+    return { reset, prepare, reveal, bar, explain, summary };
   }
   return { version, github, x, contributes, score, key, view, session, shareLabels };
 })();

@@ -297,7 +297,7 @@ function createGame(version = 6) {
       ],
     },
     { branches: followup },
-    options("calendar", "Your calendar’s full.", {
+    options("calendar", "Your calendar’s full. What do you cancel?", {
       hot: [
         "Coffee with a candidate who’s “just exploring”",
         { hot: -2 },

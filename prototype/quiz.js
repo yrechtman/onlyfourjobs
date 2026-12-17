@@ -227,13 +227,7 @@
   }
   function header(scene, stamp) {
     scene.classList.add("chat");
-    const title = add(scene, "div", "thread-title");
-    const people = add(title, "div", "people");
-    people.setAttribute("aria-hidden", "true");
-    for (const name of ["Max", "Jo"])
-      add(people, "span", "avatar " + name.toLowerCase(), name[0]);
-    add(title, "strong", "", "Launch crew");
-    add(title, "span", "stamp", stamp);
+    add(scene, "div", "stamp", stamp);
     return add(scene, "div", "chat");
   }
   function message(chat, [name, text], lead) {
@@ -249,8 +243,7 @@
   // Monday, before the first message: what you actually do. Skippable.
   function askWork(scene) {
     const chat = header(scene, game.day(0) + " 8:58 AM");
-    message(chat, ["Max", "ok quick one before launch eats the week"], true);
-    message(chat, ["Jo", "what do you actually do here. real answer, not the linkedin one"]);
+    message(chat, ["Jo", "what do you actually do here? real answer, not the linkedin one"], true);
     const bottom = add(scene, "form", "bottom work-form");
     const label = add(bottom, "label", "sr", "What you do at work");
     label.htmlFor = "work-input";
@@ -261,13 +254,7 @@
     field.autocomplete = "off";
     field.maxLength = 80;
     add(row, "button", "work-send", "Send").type = "submit";
-    const note = add(
-      bottom, "small", "",
-      "AI reads your answer for the roast. We save only your job category or that you skipped. Leave out names and contact info.",
-    );
-    note.id = "work-note";
-    field.setAttribute("aria-describedby", note.id);
-    const skip = button(bottom, "reply work-skip", "i'd rather not say", () => {
+    const skip = button(bottom, "work-skip", "Skip", () => {
       work = { read: declined };
       stats?.field("declined");
       render();
@@ -311,7 +298,7 @@
         return;
       }
       choices(scene, q);
-      // Use the divider's space so a nudge never moves a reply under a finger.
+      // Reserve room for Max so the replies stay put when he nudges.
       const hint = scene.querySelector(".hint");
       later(() => {
         hint.classList.add("nudge");
@@ -393,10 +380,7 @@
   }
   function choices(scene, q) {
     const bottom = add(scene, "div", "bottom");
-    if (q.kind === "chat") add(bottom, "div", "hint", "Tap to reply");
-    if (q.kind === "react") add(bottom, "div", "hint", "React");
-    if (q.kind === "calendar")
-      add(bottom, "div", "hint", "Drag one to the trash or tap it to cancel");
+    if (q.kind === "chat" || q.kind === "react") add(bottom, "div", "hint");
     const list = add(bottom, "div", "choices");
     const bin =
       q.kind === "calendar"
@@ -406,8 +390,7 @@
     const options = Object.entries(q.choices);
     const vs = q.kind === "final";
     if (vs && flipFinal) options.reverse();
-    options.forEach(([id, { text, from }], k) => {
-      if (vs && k === 1) add(list, "div", "or", "or");
+    options.forEach(([id, { text, from }]) => {
       const cls = vs
         ? "versus"
         : {
@@ -449,12 +432,11 @@
   }
   // The first real pair doubles as practice. Nothing times out until a pick.
   function runSpeed(scene, q, picks = []) {
-    const cheers = ["Noted.", "Decisive.", "Gut call.", "No notes.", "Easy."];
     const top = add(scene, "div", "speed-top");
     const pips = add(top, "div", "pips");
     pips.setAttribute("aria-hidden", "true");
     q.pairs.forEach(() => add(pips, "i"));
-    const step = add(top, "div", "step", "Go");
+    const step = add(top, "div", "step");
     const arena = add(scene, "div", "arena");
     function next() {
       clearTimers();
@@ -472,7 +454,6 @@
       arena.replaceChildren();
       if (n) countdown(arena, q.seconds);
       else {
-        step.textContent = "Pick one";
         add(arena, "div", "speed-hint", "Next five pairs · " + q.seconds + "s each");
       }
       const duel = add(arena, "div", "duel");
@@ -483,7 +464,7 @@
           b.classList.add("chosen");
           picks.push(id);
           step.className = "step";
-          step.textContent = cheers[n % cheers.length];
+          step.textContent = "";
           next();
         });
       });
@@ -498,12 +479,11 @@
       if (!picks.length) return false;
       picks.pop();
       step.className = "step";
-      step.textContent = "Go";
+      step.textContent = "";
       next();
       return true;
     };
     next();
-    info.textContent = "← → or tap";
   }
   // A little dance floor. The scene changes with the problem, even when
   // motion is off. Nothing in the illustration needs to be tapped.
@@ -613,9 +593,6 @@
     add(scene.querySelector(".label"), "span", "party-step", (path.length + 1) + " / 3");
     const room = add(scene, "div", "party-room");
     danceFloor(room, path);
-    const caption = add(room, "div", "party-caption");
-    add(caption, "span", "", event.place);
-    add(caption, "span", "", ["5:30 PM", "5:40 PM", "5:55 PM"][path.length]);
     add(scene, "h2", "party-problem", event.problem);
     const actions = add(scene, "div", "party-actions");
     event.moves.forEach(([text], k) => {
@@ -641,15 +618,13 @@
   }
   // Before Monday: what the quiz is, where it comes from, and optional profiles.
   function premise(scene) {
-    $("count").textContent = "2 min";
-    $("track").replaceChildren();
-    add(scene, "h2", "big", "There will only be four jobs.");
+    add(scene, "h2", "big", "Which one are you?");
     const list = add(scene, "ul", "jobs");
     for (const [key, line] of [
-      ["slop", "Ships the thing, with every tool, from any team."],
-      ["sre", "Keeps all that stuff stable, secure and boring."],
-      ["adult", "Says “hey, come on” before it goes off a cliff."],
-      ["hot", "The interface layer. Many ways to be hot."],
+      ["slop", "Already shipped it."],
+      ["sre", "Kept it running."],
+      ["adult", "Saw it coming."],
+      ["hot", "Got us the meeting."],
     ]) {
       const row = add(list, "li");
       const tag = add(row, "b", "", roles[key].title);
@@ -657,16 +632,11 @@
       tag.style.color = roles[key].ink;
       add(row, "span", "", line);
     }
-    const pitch = add(scene, "p", "pitch");
-    add(pitch, "span", "", "Play through launch week to find yours.");
-    const byline = add(pitch, "span", "byline", "From ");
-    credit(byline, "the world-historic post", links.post);
-    byline.append(" by ");
-    credit(byline, "@yrechtman", links.x);
-    byline.append(".");
-    const form = add(scene, "form", "bottom");
-    let field, xField, error;
+    const form = add(scene, "form");
+    let box, field, xField, error;
     function accounts() {
+      // Closing the disclosure skips both accounts, even after typing.
+      if (!box?.hasAttribute("open")) return {};
       const x = xField?.value.trim();
       const gh = field?.value.trim();
       const handle = x && xCompare.username(x);
@@ -675,14 +645,12 @@
       return { handle, login, invalid };
     }
     if (profile) {
-      const box = add(form, "div", "intro-github");
-      const title = add(box, "div", "bonus-title",
-        xEnabled ? "Add X and GitHub " : "Add your GitHub ");
-      add(title, "span", "", "optional");
-      const fields = add(box, "div", xEnabled ? "profile-fields" : "");
+      box = add(form, "details", "intro-github");
+      add(box, "summary", "", xEnabled ? "Add X or GitHub" : "Add GitHub");
+      const fields = add(box, "div", "profile-fields");
       function account(id, name, placeholder) {
-        const label = add(fields, "label", xEnabled ? "profile-field" : "");
-        add(label, "span", xEnabled ? "profile-name" : "sr", name);
+        const label = add(fields, "label", "profile-field");
+        add(label, "span", "profile-name", name);
         const input = add(label, "input");
         label.htmlFor = input.id = id;
         input.placeholder = placeholder;
@@ -692,38 +660,26 @@
         input.maxLength = 120;
         return input;
       }
-      // X first: more players have one, and the nudge then asks for GitHub.
       if (xEnabled) xField = account("intro-x", "X", "@handle");
       field = account("intro-github", "GitHub", "username");
       error = add(box, "p", "gh-error");
       error.setAttribute("role", "alert");
-      // A nudge is only useful after a valid entry. Never ask for an opted-out field.
-      const nudge = xEnabled && add(box, "p", "profile-nudge");
-      if (nudge) nudge.setAttribute("aria-live", "polite");
       function edited() {
-        const { handle, login, invalid } = accounts();
-        if (!invalid || !invalid.hasAttribute("aria-invalid")) error.textContent = "";
+        const { invalid } = accounts();
+        if (!invalid?.hasAttribute("aria-invalid")) error.textContent = "";
         for (const input of [field, xField])
           if (input && input !== invalid) input.removeAttribute("aria-invalid");
-        if (!nudge) return;
-        const askX = !invalid && login && !handle && !xField.disabled;
-        const askGitHub = !invalid && handle && !login && !field.disabled;
-        xField.parentElement.classList.toggle("nudge", !!askX);
-        field.parentElement.classList.toggle("nudge", !!askGitHub);
-        const text = askX ? "nice. now your X →" : askGitHub ? "nice. now your GitHub →" : "";
-        if (nudge.textContent !== text) nudge.textContent = text;
       }
       field.addEventListener("input", edited);
       xField?.addEventListener("input", edited);
-      receipts?.intro(box, title, { github: field, x: xField });
     }
-    const go = add(form, "button", "action dark", "Start →");
+    const go = add(form, "button", "action dark", "Take the quiz →");
     go.type = "submit";
-    // Hosted only: agent mode runs on the server.
-    if (asks) {
-      const skip = add(form, "a", "action agent-link", "Let your AI agent take it →");
-      skip.href = "/agent";
-    }
+    if (asks) add(form, "a", "agent-link", "Let my AI agent take it").href = "/agent";
+    const byline = add(scene, "p", "pitch", "2 min · Based on ");
+    credit(byline, "a post", links.post);
+    byline.append(" by ");
+    credit(byline, "@yrechtman", links.x);
     form.onsubmit = (e) => {
       e.preventDefault();
       if (!opening) return;
@@ -746,14 +702,9 @@
     const [line, sub] = game.headline(answers);
     const paper = add(scene, "div", "paper");
     add(paper, "div", "masthead", "The Launch Wire");
-    add(paper, "div", "dateline", "Friday · 6:00 PM");
     add(paper, "h2", "", line);
     add(paper, "p", "", sub);
-    if (work?.read?.headline) {
-      const brief = add(paper, "p", "brief");
-      add(brief, "b", "", "Also in this issue: ");
-      brief.append(work.read.headline);
-    }
+    if (work?.read?.headline) add(paper, "p", "brief", work.read.headline);
     const wrap = add(scene, "div", "bottom");
     button(wrap, "action dark", "See my result →", () => {
       outro = 2;
@@ -778,11 +729,10 @@
     body.replaceChildren();
     info.replaceChildren();
     $("why")?.remove();
-    $("github-start")?.remove();
     $("track").replaceChildren();
-    $("count").textContent =
-      i < total ? pad(i + 1) + " / " + pad(total) : "Complete";
-    for (let k = 0; k < total; k++)
+    const playing = i < total && !opening && q?.kind !== "work";
+    $("count").textContent = playing ? pad(i + 1) + " / " + pad(total) : "";
+    for (let k = 0; playing && k < total; k++)
       add($("track"), "i", k < i ? "done" : k === i ? "now" : "");
     back.disabled = i === 0;
     const scene = add(body, "div", q?.kind || "");
@@ -792,30 +742,20 @@
       return;
     }
     if (["chat", "react", "epilogue"].includes(q.kind)) {
-      if (i === 0) {
-        info.textContent = "2 min · ";
-        credit(info, "by @yrechtman", links.x);
-        if (profile && !receipts) {
-          const trigger = button(
-            back.parentElement,
-            "github-link",
-            profile.label,
-            () => {
-              if (locked) return;
-              const paused = Date.now();
-              const pending = Array.from(timers.values());
-              clearTimers();
-              profile.edit(false, () => {
-                // Pause both the reply clock and Max’s nudges while typing.
-                shownAt += Date.now() - paused;
-                for (const { fn, due } of pending)
-                  later(fn, Math.max(0, due - paused));
-              });
-            },
-          );
-          trigger.id = "github-start";
-          back.after(trigger);
-        }
+      if (i === 0 && profile && !receipts) {
+        const trigger = button(info, "github-link", profile.label, () => {
+          if (locked) return;
+          const paused = Date.now();
+          const pending = Array.from(timers.values());
+          clearTimers();
+          profile.edit(false, () => {
+            // Pause both the reply clock and Max’s nudges while typing.
+            shownAt += Date.now() - paused;
+            for (const { fn, due } of pending)
+              later(fn, Math.max(0, due - paused));
+          });
+        });
+        trigger.id = "github-start";
       }
       thread(scene, q, i);
       return;
@@ -832,16 +772,8 @@
       coverage(scene);
       return;
     }
-    const labels = {
-      confess: "Confession",
-      calendar: "Calendar",
-      speed: "Speed round",
-      screen: "Screen check",
-      review: "Performance review",
-      final: "Launch day",
-      party: "Launch party",
-    };
-    add(scene, "div", "label", game.day(i) + "  /  " + labels[q.kind]);
+    const title = { speed: "Speed round", party: "Launch party" }[q.kind];
+    add(scene, "div", "label", title || game.day(i));
     if (q.kind === "confess") {
       const copy = add(scene, "h2", "big statement", q.prompt);
       const actions = add(scene, "div", "actions");
@@ -852,7 +784,6 @@
         commit(true, yes),
       );
       swipe(copy, (d) => (d > 0 ? yes.click() : no.click()), true);
-      info.textContent = "Swipe or tap";
     } else if (q.kind === "speed") {
       runSpeed(scene, q, resume || []);
     } else if (q.kind === "party") partyRound(scene, q, resume || "");
@@ -1165,13 +1096,9 @@
   }
   function credits(scene) {
     const box = add(scene, "div", "credit");
-    const line = add(box, "p");
-    line.append("Based on ");
-    credit(line, "There will only be four jobs", links.post);
-    line.append(" by Yoni Rechtman.");
-    const row = add(box, "div", "credit-links");
-    credit(row, "Subscribe to 99% Derisible ↗", links.subscribe, "action dark");
-    credit(row, "Follow @yrechtman ↗", links.x, "action");
+    credit(box, "Original post", links.post);
+    credit(box, "Subscribe", links.subscribe);
+    credit(box, "@yrechtman", links.x);
   }
   function showResult(scene) {
     const combined = receipts?.prepare(scene, game.standings(answers, signals).points);
@@ -1199,6 +1126,41 @@
       if (xReceipt && !receipts) pages.push(xPage);
       if (!pages.includes(page)) page = 0;
       const deck = (cards = []);
+      // Counts-only X outages, quiet accounts and failed reads don't sign the deck.
+      const player = xRead?.mode === "ai" && ids.includes(xRead.id) && xHandle
+        ? "@" + xHandle
+        : ghRead?.id && profile.name
+          ? "@" + profile.name
+          : "";
+      const getCard = (i) =>
+        (deck[i] ??= renderCard(
+          report,
+          posters,
+          i,
+          view || (i === xPage ? xReceipt : bonus),
+          undefined,
+          {
+            player,
+            onImage: () => {
+              // A pre-rendered card finished loading: draw it again with the handle.
+              if (cards !== deck) return;
+              delete deck[i];
+              if (page === i) go(0);
+            },
+          },
+        ));
+      const img = add(scene, "img", "card");
+      img.width = 1080;
+      img.height = 1350;
+      img.draggable = false;
+      const controls = add(scene, "div", "controls");
+      const prev = button(controls, "", "←", () => go(-1));
+      prev.setAttribute("aria-label", "Previous card");
+      const dots = add(controls, "div", "dots");
+      const next = button(controls, "", "→", () => go(1));
+      next.setAttribute("aria-label", "Next card");
+      const actions = add(scene, "div", "actions");
+      // Keep the card and its own controls together, ahead of optional profiles.
       let compare, xLink;
       if (receipts) receipts.bar(scene);
       else if (profile) {
@@ -1242,40 +1204,6 @@
         xLink.setAttribute("aria-live", "polite");
         if (xPending) xLink.setAttribute("aria-label", "Reading X posts. Cancel lookup");
       }
-      // Counts-only X outages, quiet accounts and failed reads don't sign the deck.
-      const player = xRead?.mode === "ai" && ids.includes(xRead.id) && xHandle
-        ? "@" + xHandle
-        : ghRead?.id && profile.name
-          ? "@" + profile.name
-          : "";
-      const getCard = (i) =>
-        (deck[i] ??= renderCard(
-          report,
-          posters,
-          i,
-          view || (i === xPage ? xReceipt : bonus),
-          undefined,
-          {
-            player,
-            onImage: () => {
-              // A pre-rendered card finished loading: draw it again with the handle.
-              if (cards !== deck) return;
-              delete deck[i];
-              if (page === i) go(0);
-            },
-          },
-        ));
-      const img = add(scene, "img", "card");
-      img.width = 1080;
-      img.height = 1350;
-      img.draggable = false;
-      const controls = add(scene, "div", "controls");
-      const prev = button(controls, "", "←", () => go(-1));
-      prev.setAttribute("aria-label", "Previous card");
-      const dots = add(controls, "div", "dots");
-      const next = button(controls, "", "→", () => go(1));
-      next.setAttribute("aria-label", "Next card");
-      const actions = add(scene, "div", "actions");
       const save = add(actions, "a", "action", "Save PNG ↓");
       // Sharing a PNG works on phones. On iPhone that sheet is also the only
       // way into Photos, so Save opens it with the image alone.
@@ -1334,7 +1262,7 @@
         if (done === false) download();
         if (done !== null) stats?.card("saved", saving);
       });
-      const share = button(actions, "action dark", "Share ↗", async () => {
+      const share = canShare && button(actions, "action dark", "Share ↗", async () => {
         const sharing = page;
         const done = await sheet(
           "I’m " +
@@ -1346,19 +1274,13 @@
         else if (done === false) download();
       });
       function updateShare() {
-        if (!canShare) {
-          share.textContent = page === pages.at(-1) ? "Cover →" : "Next card →";
-          return;
-        }
+        if (!canShare) return;
         const waiting = pending(getCard(page));
         share.disabled = waiting;
         share.textContent = waiting ? "Preparing…" : "Share ↗";
         if (toPhotos) save.setAttribute("aria-disabled", String(waiting));
       }
-      if (!canShare) {
-        share.textContent = "Next card →";
-        share.onclick = () => go(1);
-      }
+      if (!canShare) save.classList.add("dark");
       function go(step, target = page) {
         const position =
           (Math.max(0, pages.indexOf(target)) + step + pages.length) %
@@ -1493,7 +1415,7 @@
     // Fields take their own keys, and Enter on a focused link or button
     // does what it natively does.
     const target = e.target?.closest?.(
-      "a, button, input, select, textarea, [contenteditable]",
+      "a, button, summary, input, select, textarea, [contenteditable]",
     );
     if (
       target &&
