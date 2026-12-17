@@ -10,10 +10,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-header .github-link {
-  max-width: 42vw;
-  text-align: left;
-}
 .github-link:hover,
 .github-edit:hover {
   text-decoration: underline;
@@ -123,7 +119,6 @@ header .github-link {
   }
 }
 @media (max-width: 365px) {
-  header .github-link,
   .github-bar .github-link,
   .github-edit {
     font-size: 13px;

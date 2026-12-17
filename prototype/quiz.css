@@ -233,12 +233,6 @@ header {
   white-space: nowrap;
 }
 .prompt-link:hover { box-shadow: 3px 3px var(--ink); }
-#note:has(.prompt-link) .github-link { order: -1; }
-@media (max-width: 510px) {
-  header:has(#github-start) { flex-wrap: wrap; }
-  header:has(#github-start) #track { flex-basis: 100%; }
-  #note:has(#github-start) { width: 100%; justify-content: space-between; }
-}
 .agent-copy {
   width: min(91vw, 410px);
   padding: 24px;
@@ -1488,7 +1482,7 @@ div.chat {
 }
 
 /* First visit: the real Monday chat, ready to answer on the first paint. */
-#content:has(.intro) {
+#content:has(.intro, .work) {
   container-type: inline-size;
 }
 #scene.intro {
@@ -1533,37 +1527,20 @@ div.chat {
 #scene.intro .bottom {
   margin-block: auto;
 }
-.intro-extras {
-  display: grid;
-  align-items: start;
-  margin-top: clamp(16px, 3svh, 32px);
-  padding-top: 5px;
-  border-top: 1px solid var(--rule);
-  font: 700 clamp(13px, 4.1cqi, 16px)/1.25 Inter, sans-serif;
-  letter-spacing: -.035em;
-}
-.agent-link, .intro-github summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  cursor: pointer;
-}
-/* Keep the two actions in place as the form opens below them. */
-.agent-link, .intro-github { grid-area: 1 / 1; }
 .agent-link {
   --copy-bg: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: clamp(13px, 3svh, 32px);
+  border-top: 1px solid var(--rule);
   color: var(--blue);
-  justify-self: start;
-  z-index: 1;
+  font: 700 clamp(14px, 4.1cqi, 16px)/1.25 Inter, sans-serif;
+  letter-spacing: -.035em;
 }
-.intro-github summary { list-style: none; margin-left: auto; width: fit-content; }
-.intro-github summary::-webkit-details-marker { display: none; }
-.intro-github summary::before { content: "+"; font-size: 1.25em; }
-.intro-github[open] summary::before { content: "−"; }
-.intro-github summary:focus-visible { outline: 3px solid #f44930; }
-.intro-github .action { min-height: 44px; font-size: 16px; }
-.agent-link:hover, .intro-github summary:hover {
+.agent-link:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1588,76 +1565,19 @@ div.chat {
   text-align: center;
 }
 .copy-link { text-decoration: underline; }
-.profile-fields {
-  display: grid;
-  grid-template-columns: 1fr 1.25fr;
-  gap: 10px;
-  padding-bottom: 8px;
-}
-.profile-field {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 8px;
-  padding-inline: 10px 5px;
-  background: white;
-  border: 1px solid #86847e;
-}
-.profile-field:only-child {
-  grid-column: 1 / -1;
-}
-.profile-name {
-  font: 700 14px Inter, sans-serif;
-  letter-spacing: -.03em;
-}
-.profile-field input {
-  flex: 1;
-  min-width: 0;
-  width: 0;
-  min-height: 44px;
-  font: 500 16px Inter, sans-serif;
-  color: var(--ink);
-  border: none;
-  padding: 9px 0;
-}
-.profile-field:focus-within {
-  outline: 2px solid var(--blue);
-  outline-offset: 1px;
-}
-.profile-field input:focus {
-  outline: none;
-}
-.intro-github .gh-error {
-  margin-bottom: 6px;
-  font-size: 14px;
-  color: #ac2016;
-}
-.intro-github .gh-error:empty {
-  display: none;
-}
 @container (max-width: 19em) {
-  .profile-field {
-    gap: 4px;
-    padding-inline: 5px 2px;
-  }
   .intro-tools { font-size: 12px; }
-}
-@container (max-width: 17em) {
-  .intro-github { grid-area: auto; }
-  .intro-github summary { margin-left: 0; }
-  .profile-fields {
-    grid-template-columns: 1fr;
-  }
 }
 @media (max-height: 760px) {
   .intro-title { margin-bottom: 12px; }
-  .intro-extras { margin-top: 13px; padding-top: 0; }
+  .agent-link { margin-top: 13px; }
 }
 @media (max-height: 620px) and (max-width: 760px) {
   main:has(.intro) aside { height: 40px; }
 }
 @media (max-height: 620px) {
   .intro-title { gap: 6px; margin-bottom: 8px; }
+  .agent-link { margin-top: 8px; }
   .paper {
     padding: 15px;
   }
@@ -1673,44 +1593,73 @@ div.chat {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  padding-top: 14px;
+  margin-top: clamp(10px, 3svh, 28px);
 }
-.work-row {
+.profile-fields {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 10px;
+}
+.profile-field, #work-input {
   display: flex;
-  align-items: stretch;
-  border: 1.5px solid #c9c9ce;
-  border-radius: 22px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border: 1px solid #909098;
+  border-radius: 16px;
+  padding-inline: 14px;
   background: white;
-  padding: 3px 3px 3px 14px;
 }
-.work-row input {
+.profile-field:only-child { grid-column: 1 / -1; }
+.profile-name {
+  font: 700 14px Inter, sans-serif;
+  letter-spacing: -.03em;
+}
+.profile-field input, #work-input {
+  min-height: 46px;
+  font: 400 16px Inter, sans-serif;
+  color: var(--ink);
+}
+.profile-field input {
   flex: 1;
   width: 0;
   min-width: 0;
   border: 0;
-  background: none;
-  font: 400 17px/1.2 Inter, sans-serif;
-  color: var(--ink);
+  padding: 0;
   outline: none;
 }
-.work-row:focus-within {
-  border-color: #0564d6;
+.profile-field:focus-within, #work-input:focus {
+  outline: 2px solid #0564d6;
+  outline-offset: 1px;
+}
+.work-form .gh-error {
+  font-size: 14px;
+  color: #ac2016;
+}
+.work-form .gh-error:empty { display: none; }
+.work-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.work-send, .work-skip {
+  min-height: 46px;
+  text-align: center;
+  font-size: 16px;
 }
 .work-send {
-  border-radius: 18px;
+  flex: 1;
+  border-radius: 24px;
   background: #0564d6;
   color: white;
   font-weight: 700;
-  font-size: 15px;
-  padding: 0 16px;
-  min-height: 38px;
 }
 .work-skip {
-  justify-self: center;
-  color: #0564d6;
-  min-height: 44px;
   min-width: 64px;
-  text-align: center;
+  color: #0564d6;
+}
+@container (max-width: 21em) {
+  .profile-fields { grid-template-columns: 1fr; }
 }
 /* The Launch Wire's second story. */
 .paper .brief {
