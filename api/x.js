@@ -1,5 +1,7 @@
 const { createHmac } = require("node:crypto");
-const { ipAddress } = require("@vercel/functions");
+const { ipAddress, getCache } = require("@vercel/functions");
+// Only a full pilot sets this shared hint. Postgres always enforces the cap.
+const capacityKey = "onlyfourjobs:x-pilot:100:full";
 const { getVercelOidcTokenSync } = require("@vercel/functions/oidc");
 const { analyzePosts } = require("../stats/x-model.cjs");
 const { timeline } = require("../stats/x-timeline.cjs");
@@ -12,6 +14,18 @@ module.exports = async function x(req, res) {
     res.statusCode = code;
     if (body) res.setHeader("Content-Type", "application/json");
     res.end(body ? JSON.stringify(body) : undefined);
+  }
+  if (req.method === "GET") {
+    const env = process.env;
+    let available = env.X_PILOT === "1" && env.VERCEL_ENV === "production" &&
+      !!env.X_BEARER_TOKEN && !!env.DATABASE_URL;
+    if (available) {
+      try {
+        available = !(await getCache().get(capacityKey));
+      } catch { /* The actual lookup still goes through the quota check. */ }
+    }
+    res.setHeader("Cache-Control", "public, max-age=0, s-maxage=30");
+    return end(200, { available });
   }
   if (req.method !== "POST") return end(405);
   if (
@@ -63,7 +77,12 @@ module.exports = async function x(req, res) {
     );
     const status = rows[0]?.status;
     if (status === "limited") return end(429);
-    if (status === "full") return end(410);
+    if (status === "full") {
+      try {
+        await getCache().set(capacityKey, true, { ttl: 86400 });
+      } catch { /* Keep returning 410 if the cache is down. */ }
+      return end(410);
+    }
     if (status !== "ok") return end(503);
     // Keep the original 10-post contract for tabs opened before this release.
     const expanded = input.consent === "x-ai-v2";

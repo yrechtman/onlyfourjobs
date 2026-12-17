@@ -3,6 +3,9 @@
 // so a replay doesn't spend another of the pilot's lookups.
 const xCompare = (() => {
   let visit;
+  // A 410 is the lifetime cap. Replaying cannot make another lookup available.
+  const capacity = "X lookups are closed.";
+  let full = false;
   const week = 7 * 864e5;
   // Resolved at use, so script order doesn't matter. Bump "x2" when scoring changes.
   const local = () => (typeof stash !== "undefined" ? stash : null);
@@ -15,10 +18,19 @@ const xCompare = (() => {
       .replace(/\/$/, "");
     return /^[a-z0-9_]{1,15}$/i.test(user) ? user : "";
   }
+  // This check contains no handle, never reserves a read and never delays play.
+  async function checkAvailability() {
+    try {
+      const response = await fetch("/api/x", { credentials: "omit", referrerPolicy: "no-referrer" });
+      if (response.ok && (await response.json()).available === false) full = true;
+    } catch { /* A failed hint does not disable a working lookup. */ }
+    return !full;
+  }
   async function read(handle, controller, cache) {
     const store = cache === undefined ? local() : cache;
     const saved = store?.get(kind(), handle);
     if (saved) return { data: saved };
+    if (full) return { error: capacity };
     visit ??= window.crypto.randomUUID();
     // Allow for the X request (7s), inference (32s) and network overhead.
     const timer = setTimeout(() => controller.abort(), 45000);
@@ -33,12 +45,15 @@ const xCompare = (() => {
         body: JSON.stringify({ handle, consent: "x-ai-v2", visit }),
         signal: controller.signal,
       });
+      if (res.status === 410 && !controller.signal.aborted) {
+        full = true;
+        return { error: capacity };
+      }
       if (!res.ok)
         return {
           error:
             {
               404: "Account missing or private. Try a public X handle.",
-              410: "All 100 pilot spots are taken. Your quiz result is safe.",
               429: "Try again in 10 minutes. Your result is safe.",
             }[res.status] || "X is unavailable right now. Try again later.",
         };
@@ -77,7 +92,8 @@ const xCompare = (() => {
   function remove(data) {
     local()?.remove(data);
   }
-  function edit(existing, onChange, problem = "") {
+  function edit(existing, onChange, problem = "", onFull) {
+    if (full) return;
     const unified = typeof receiptsProfile !== "undefined";
     const action = unified ? "Use my posts →" : "Compare my posts →";
     const dialog = document.createElement("dialog");
@@ -120,7 +136,7 @@ const xCompare = (() => {
     };
     dialog.querySelector("form").onsubmit = async (e) => {
       e.preventDefault();
-      if (pending || closed) return;
+      if (pending || closed || full) return;
       const handle = username(field.value);
       if (!handle) {
         error.textContent = "Enter your @handle or X profile link.";
@@ -137,6 +153,14 @@ const xCompare = (() => {
       if (result.data) {
         close();
         onChange(result.data, handle);
+      } else if (full) {
+        dialog.querySelector("p").remove();
+        dialog.querySelector("label").remove();
+        field.remove();
+        submit.remove();
+        error.textContent = capacity;
+        dialog.querySelector(".gh-close").focus();
+        onFull?.(capacity);
       } else {
         error.textContent = result.error;
         submit.disabled = field.disabled = false;
@@ -147,5 +171,5 @@ const xCompare = (() => {
     dialog.showModal();
     field.focus();
   }
-  return { edit, username, read, remove };
+  return { edit, username, read, remove, checkAvailability, get full() { return full; } };
 })();

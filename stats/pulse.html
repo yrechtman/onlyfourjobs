@@ -35,7 +35,7 @@ section{border-bottom:1px solid #c3c2ba;padding:23px 0}
 .row{display:grid;grid-template-columns:105px 1fr 64px;align-items:center;gap:12px;font-size:14px;min-height:30px}
 .row strong{text-align:right}
 .track{height:10px;background:#e5e4db}.track i{height:100%;display:block;background:#141412}
-#budget{display:grid;grid-template-columns:repeat(3,1fr);gap:36px}
+#budget{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
 #budget .track{margin-top:10px}footer{margin-top:20px}a{color:inherit}footer a{margin-right:16px}
 @media(max-width:700px){main{padding:16px}#totals,#health{grid-template-columns:1fr 1fr}#totals div{padding:14px}
 .split,#budget{grid-template-columns:1fr;gap:22px}#chart{gap:2px}#chart div span{font-size:10px}
@@ -56,8 +56,8 @@ section{border-bottom:1px solid #c3c2ba;padding:23px 0}
 <div id="chart"></div><div class="labels"><small>24 hours ago</small><small>12 hours ago</small><small>Now</small></div>
 </section>
 <section class="split"><div><h2>Activity</h2><div id="activity"></div></div>
-<div><h2>Results</h2><div id="results"></div></div></section>
-<section><h2>Monthly AI requests</h2><div id="budget"></div></section>
+<div><h2>Quiz-only results</h2><div id="results"></div></div></section>
+<section><h2>Request limits</h2><div id="budget"></div></section>
 <footer><span>Plays include reloads and replays. Completion measures finishes per start. All windows use play start time.</span>
 <span><a href="https://vercel.com/yonis-projects-4ceac8c4/onlyfourjobs/logs">Function logs ↗</a><a href="https://vercel.com/yonis-projects-4ceac8c4/onlyfourjobs/deployments">Deployments ↗</a><a href="https://onlyfourjobs.com">Quiz ↗</a></span></footer>
 </main>
@@ -76,7 +76,7 @@ for(const message of report.alerts){
 }
 $("health").innerHTML = report.checks.map(c=>`<span><b class="${c.error?"bad":"good"}">${c.error?"✕":"✓"} ${c.name}</b>${c.error||c.ms+" ms"}</span>`).join("");
 const bar=(n,total,color)=>`<div class="track"><i style="background:${color};width:${total?100*n/total:0}%"></i></div>`;
-$("budget").innerHTML=report.limits.map(b=>`<div><div class="line"><b>${b.name}</b><small>${fmt(b.used)} / ${fmt(b.cap)}</small></div>${bar(b.used,b.cap,b.used/b.cap>=.8?"#e43624":"#3264ef")}</div>`).join("") || "Unavailable";
+$("budget").innerHTML=report.limits.map(b=>`<div><div class="line"><b>${b.name} <small>${b.name==="X pilot"?"lifetime":"monthly"}</small></b><small>${fmt(b.used)} / ${fmt(b.cap)}</small></div>${bar(b.used,b.cap,b.used/b.cap>=.8?"#e43624":"#3264ef")}</div>`).join("") || "Unavailable";
 const u=report.usage;
 function draw(range){
   const d=u[range];
@@ -88,7 +88,7 @@ function draw(range){
     ["Completion",pct(d.finishes,d.starts),fmt(d.faults)+" plays with errors"]
   ].map(([k,v,s])=>`<div>${k}<b>${v}</b><small>${s}</small></div>`).join("");
   const row=(name,n,total,color)=>`<div class="row"><span>${name}</span>${bar(n,total,color)}<strong>${fmt(n)}</strong></div>`;
-  $("activity").innerHTML=[["Started",d.starts],["Finished",d.finishes],["Saw results",d.seen],["Saved a card",d.saves],["Shared a card",d.shares]].map(([name,n])=>row(name,n,d.plays,"#141412")).join("");
+  $("activity").innerHTML=[["Started",d.starts],["Finished",d.finishes],["Saw results",d.seen],["Saved a core card",d.saves],["Shared a core card",d.shares]].map(([name,n])=>row(name,n,d.plays,"#141412")).join("");
   $("results").innerHTML=[["Hot Person","hot","#f54b46"],["Slop Cannon","slop","#91d514"],["SRE","sre","#3264ef"],["Adult","adult","#f6b219"],["Smooth","smooth","#878780"]].map(([name,k,c])=>row(name,d[k],d.finishes,c)).join("");
 }
 if(u){

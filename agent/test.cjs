@@ -238,6 +238,9 @@ test("MCP over HTTP: JSON replies, 202 for notifications, no GET stream", async 
     { jsonrpc: "2.0", method: "notifications/initialized" },
   ]);
   assert.equal(JSON.parse(batch.body).length, 1);
+  const render = { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "submit_answers", arguments: sample } };
+  assert.equal((await post([render, { ...render, id: 4 }])).status, 413);
+  assert.equal((await post(Array(33).fill({ jsonrpc: "2.0", method: "ping" }))).status, 413);
   assert.equal((await post("{nope")).status, 400);
   assert.equal((await call(mcp, { method: "GET" })).status, 405);
   assert.equal((await call(mcp, { method: "OPTIONS" })).status, 204);
@@ -256,8 +259,9 @@ test("Share page, card and link preview rebuild from the code alone", async () =
   const get = (url) => call(page, { method: "GET", url });
   const setup = await get("/api/agent");
   assert.equal(setup.status, 200);
-  assert.match(setup.body, /Anyone with the link can see every answer, including the confessions/);
-  assert.match(setup.body, /Share just the PNG/);
+  assert.ok(setup.body.includes(agent.shareNotice));
+  assert.match(agent.shareNotice, /Page and image links include every answer/);
+  assert.match(agent.shareNotice, /downloaded PNG file/);
   assert.doesNotMatch(setup.body, /we keep nothing/i);
   assert.match(setup.body, /claude mcp add --transport http onlyfourjobs https:\/\/onlyfourjobs.com\/mcp/);
   const share = await get("/api/agent?c=" + code);
@@ -348,7 +352,7 @@ test("Personal cards validate tell on submission and when rebuilding from an unt
   const prefix = "8" + code.slice(1) + "-";
   for (const tell of [
     null, 123, "", "You typed a\nsecond line.", "You shared a@b.com", "You visited example.com",
-    "They shared a@b.com", "We visited example.com", "They", "We", "They posted 🚀",
+    "They shared a@b.com", "We visited example.com", "They", "We", "They posted 🚀", "We opened mailto:someone",
     "You said <b>ship it</b>", "You typed 555-1234", "You said \u202ehi", "You posted 🚀",
     "You " + "tried ".repeat(15) + "again.", "You " + "x".repeat(21), "You " + "longword ".repeat(12) + "again.",
   ]) {
@@ -392,6 +396,8 @@ test("The paste prompt carries the whole week and the link format", () => {
   assert.ok(text.includes(agent.questionnaire("").trim()));
   assert.match(text, /https:\/\/onlyfourjobs\.com\/a\/new\?agent=AGENT&monday=X/);
   assert.match(text, /&v=6/);
+  assert.ok(text.includes(agent.shareNotice));
+  assert.match(text, /See my six cards and answers/);
   assert.doesNotMatch(text, /submit_answers/);
   for (const [k] of agent.agents) assert.ok(text.includes(k), k);
   // Every field the link needs is named in the template.
@@ -483,6 +489,8 @@ test("Paste keeps a safe personal line and matches MCP scoring, including old ca
   }
   for (const line of [
     "They made me write a rollback plan for a font change.",
+    "They gave me a choice: agree now or agree after another meeting.",
+    "They wanted fewer words; we spent an hour discussing which ones.",
     "We spent forty minutes making a DM look spontaneous.",
     "They’d already shipped the fix before asking me to review it.",
   ]) {
@@ -579,6 +587,58 @@ test("All six agent images are addressable from chat and the share page", async 
   assert.equal((await get("&f=bogus")).status, 404);
   assert.equal((await get("&f=constructor")).status, 404);
   assert.equal((await get("&f=pressure")).status, 404);
+});
+
+test("Agent sharing prepares only selected files and recovers from network and share errors", async () => {
+  const { parseHTML } = require("linkedom");
+  const { runInNewContext } = require("node:vm");
+  const { body } = await call(page, { method: "GET", url: "/api/agent?c=" + agent.encode(sample) });
+  const { document } = parseHTML(body);
+  const share = document.getElementById("share");
+  const save = document.querySelector("a[download]");
+  const pending = [], shared = [];
+  const navigator = {
+    canShare: () => true,
+    share: async ({ files }) => {
+      shared.push(files[0]);
+      if (shared.length === 1) throw new DOMException("Denied", "NotAllowedError");
+    },
+  };
+  const fetch = (url) => new Promise((resolve, reject) => pending.push({url, resolve, reject}));
+  const image = (text) => new Response(text, {headers: {"Content-Type": "image/png"}});
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  runInNewContext(document.querySelector("script").textContent, {
+    document, navigator, File, fetch, AbortController, setTimeout, clearTimeout,
+  });
+  assert.equal(pending.length, 1);
+  assert.equal(share.disabled, true);
+  assert.match(save.href, /card\.png/);
+  document.querySelector('[aria-label="Next card"]').click();
+  assert.match(pending[1].url, /read\.png/);
+  pending[0].resolve(image("cover"));
+  await flush();
+  assert.equal(share.disabled, true, "a late cover must not enable another card");
+  pending[1].reject(Error("Offline"));
+  await flush();
+  assert.equal(share.hidden, false);
+  assert.equal(share.disabled, false);
+  assert.match(share.textContent, /Retry/);
+  assert.match(save.href, /read\.png/);
+  const retry = share.onclick();
+  pending[2].resolve(image("read"));
+  await retry;
+  const tap = share.onclick();
+  assert.equal(shared.length, 1, "share must run during the tap");
+  await tap;
+  assert.equal(share.hidden, false);
+  assert.match(share.textContent, /Retry/);
+  await share.onclick();
+  assert.equal(await shared[1].text(), "read");
+  assert.equal(shared[1].name, "only-four-jobs-read.png");
+  document.querySelector('[aria-label="Previous card"]').click();
+  await share.onclick();
+  assert.equal(await shared[2].text(), "cover");
+  assert.equal(pending.length, 3);
 });
 
 test("Current and historical agent decks explain exactly the 14 scored rounds", async () => {

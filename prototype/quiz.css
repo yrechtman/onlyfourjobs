@@ -233,7 +233,7 @@ header {
   font: 500 16px/1.35 var(--mono);
   margin-bottom: 14px;
 }
-body:has(.agent-copy[open]) .timer i { animation-play-state: paused; }
+body.paused .timer i, body:has(.agent-copy[open]) .timer i { animation-play-state: paused; }
 @media (max-width: 365px) {
   #note:has(.prompt-link) { gap: 8px; font-size: 13px; }
 }
@@ -397,6 +397,10 @@ button:active,
 }
 .result .actions a {
   text-decoration: none;
+}
+.result .actions :is([aria-disabled="true"], :disabled) {
+  opacity: .45;
+  pointer-events: none;
 }
 .result .action {
   min-height: 51px;
@@ -562,26 +566,8 @@ body:has(#scene.chat) #stage {
   padding-top: 14px;
   padding-bottom: 14px;
 }
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 33px;
-  height: 33px;
-  border-radius: 50%;
-  font:
-    500 17px/1 -apple-system,
-    BlinkMacSystemFont,
-    Arial,
-    sans-serif;
-  color: white;
-  background: linear-gradient(#83adcf, #47749b);
-  flex: none;
-}
-.avatar.jo {
-  background: linear-gradient(#b6a2e5, #7d61ac);
-}
 .stamp {
-  color: #74747a;
+  color: #67676d;
   font-size: 12px;
   font-weight: 500;
   text-align: center;
@@ -592,12 +578,9 @@ div.chat {
   gap: 10px;
   margin: 6px 0 10px;
 }
-.bubble {
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
-}
 .incoming {
+  justify-self: start;
+  margin-left: 6px;
   max-width: 83%;
 }
 .msg + .msg { margin-top: 3px; }
@@ -653,13 +636,19 @@ div.chat {
   gap: 6px;
   margin: 12px 0 16px;
 }
+#scene.chat .hint:not(.nudge) {
+  justify-content: flex-end;
+  padding-right: 9px;
+  color: var(--gray);
+  font-size: 14px;
+}
 #scene.chat .choices {
   justify-items: end;
   gap: 10px;
   padding-right: 7px;
 }
 .reply {
-  --bubble: #0576ed;
+  --bubble: #0564d6;
   color: white;
   min-height: 46px;
   max-width: 94%;
@@ -680,9 +669,7 @@ div.chat {
   background: white;
   border-bottom-left-radius: 10px;
 }
-.reply:active,
-.reply.chosen {
-  --bubble: #0059c6;
+.reply:active {
   transform: scale(0.98);
 }
 .sent .reply:not(.chosen) {
@@ -690,7 +677,6 @@ div.chat {
 }
 @media (hover: hover) {
   .reply:hover {
-    --bubble: #005eca;
     transform: translateX(-3px);
   }
 }
@@ -749,17 +735,9 @@ div.chat {
   .reply {
     padding: 7px 11px;
   }
-  .avatar {
-    width: 26px;
-    height: 26px;
-    font-size: 14px;
-  }
   .who {
     margin-bottom: 2px;
     font-size: 12px;
-  }
-  .bubble {
-    gap: 8px;
   }
   .incoming {
     max-width: 88%;
@@ -897,7 +875,7 @@ div.chat {
   margin-top: 32px;
 }
 #scene.epilogue .action {
-  background: #0576ed;
+  background: #0564d6;
   border: 0;
   border-radius: 32px;
 }
@@ -1096,7 +1074,7 @@ div.chat {
   height: 21%;
 }
 .hot i:nth-child(2) {
-  background: #0576ed;
+  background: #0564d6;
   width: 69%;
   align-self: flex-end;
 }
@@ -1222,7 +1200,7 @@ div.chat {
   background: #f44930;
 }
 .step.slow {
-  color: #f44930;
+  color: #b82812;
   font-weight: 700;
 }
 .arena {
@@ -1304,6 +1282,32 @@ div.chat {
   font: 500 12px/16px var(--mono);
   color: var(--gray);
   text-transform: uppercase;
+}
+/* Keep the clock and both choices in view on a sideways phone. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body:not(.result) main:has(.speed) {
+    margin: 0 auto;
+    border: 0;
+    width: min(94vw, 680px);
+  }
+  body:not(.result) #stage:has(.speed) {
+    min-height: 100svh;
+    padding: 2px max(18px, env(safe-area-inset-right))
+      max(4px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  }
+  #scene.speed { padding: 0; }
+  .speed .label { margin-bottom: 4px; }
+  .speed .duel {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .speed .tile {
+    min-height: clamp(110px, 52svh, 260px);
+    font-size: min(7cqi, 44px);
+    padding-inline: 6px 29px;
+  }
+  .speed .tile.dark { padding-inline: 29px 6px; }
+  .speed .vs { margin: 0 -29px; }
 }
 /* Friday's party. Keep both moves together, within thumb reach. */
 .party-step {
@@ -1625,11 +1629,11 @@ div.chat {
   outline: none;
 }
 .work-row:focus-within {
-  border-color: #0576ed;
+  border-color: #0564d6;
 }
 .work-send {
   border-radius: 18px;
-  background: #0576ed;
+  background: #0564d6;
   color: white;
   font-weight: 700;
   font-size: 15px;
@@ -1638,7 +1642,7 @@ div.chat {
 }
 .work-skip {
   justify-self: center;
-  color: #0576ed;
+  color: #0564d6;
   min-height: 44px;
   min-width: 64px;
   text-align: center;
@@ -1652,8 +1656,8 @@ div.chat {
    The tapped one fills in and gets its tail, like a sent message. */
 .reply:not(.chosen) {
   --bubble: #fff;
-  color: #0576ed;
-  box-shadow: inset 0 0 0 1.5px #0576ed;
+  color: #0564d6;
+  box-shadow: inset 0 0 0 1.5px #0564d6;
 }
 .reply:not(.chosen)::before,
 .reply:not(.chosen)::after {
@@ -1663,7 +1667,7 @@ div.chat {
   --bubble: #e6f0fd;
 }
 .reply.chosen {
-  --bubble: #0576ed;
+  --bubble: #0564d6;
   color: white;
 }
 @media (hover: hover) {

@@ -6,9 +6,9 @@ const { email } = require("../prototype/legacy-email.cjs");
 const game = require("../prototype/game.js");
 const { playerEvidence } = require("../prototype/evidence.js");
 const shareNotice =
-  "Your agent’s one-liner appears on the card and in link previews. Anyone with the link can recover every answer your agent picked, including the confessions. Share just the PNG to show only the card.";
+  "Page and image links include every answer, even the confessions. To share one card, send the downloaded PNG file.";
 const tellPrompt = `Write a funny one-liner about your human in your own voice, as if talking to another agent about working with them. Start with "They" or "We". Pick one real thing you saw them do. Catch a contradiction between what they asked for and what they did next, or a habit so specific they'd laugh and recognize it. Let the detail do the work. Stop at the punchline.
-Use 15 words or fewer, up to 110 characters, in plain English. Spell out numbers and skip emoji. Skip quiz answers, personality labels, compliments and generic jokes. Never invent a story.
+Use 15 words or fewer, up to 110 characters, in plain English. Keep each word under 21 characters. Spell out numbers and skip emoji. Skip quiz answers, personality labels, compliments and generic jokes. Never invent a story.
 This line goes to Only Four Jobs and is public on the card and link preview. Leave out names, handles, links, quotes from chats, confidential details, money and personal information. If you lack a safe, specific example, omit tell.`;
 
 const { questions, finals, laptops, party, roles } = game;
@@ -166,7 +166,9 @@ function pastePrompt() {
         "- party: three letters, following the consequences of each choice",
         "- Optional: append &tell= followed by your public one-liner, starting with They or We. URL-encode it, using %20 for spaces. Leave out the entire field if unsure.",
         "",
-        "Reply with [See my six cards](YOUR_FILLED_IN_URL) and, if you wrote a tell, the exact line so I can check it. Do not open, fetch, test or preview the URL. No tools or follow-up questions.",
+        "Reply with [See my six cards and answers](YOUR_FILLED_IN_URL) and, if you wrote a tell, the exact line so I can check it.",
+        "End with this sharing tip: " + shareNotice,
+        "Do not open, fetch, test or preview the URL. No tools or follow-up questions.",
       ].join("\n"),
     ),
   ].join("\n");
@@ -320,8 +322,8 @@ function validTell(s) {
   return typeof s === "string" && s.length >= 8 && s.length <= 110 &&
     // Keep accepting second-person lines in existing links and older prompts.
     /^(?:They|We|You)(?:['’](?:re|ve|d|ll))? [A-Za-zÀ-ÖØ-öø-ÿ]/.test(s) &&
-    !/[^A-Za-zÀ-ÖØ-öø-ÿ .,!?'"‘’“”()–—-]/.test(s) &&
-    !/\.\S| {2}| $/.test(s) && s.split(" ").length <= 15 &&
+    !/[^A-Za-zÀ-ÖØ-öø-ÿ .,!?:;'"‘’“”()–—-]/.test(s) &&
+    !/[.:;]\S| {2}| $/.test(s) && s.split(" ").length <= 15 &&
     s.split(" ").every((word) => word.length <= 20);
 }
 

@@ -37,6 +37,14 @@
   }
   const xEnabled =
     typeof xCompare !== "undefined" && !!window.crypto?.randomUUID;
+  function xFull(message) {
+    // A failed edit must not discard a previously successful source.
+    if (!xReceipt) {
+      resetX();
+      xProblem = message;
+    }
+    render();
+  }
   const captions = typeof portraitCopy === "undefined" ? null : portraitCopy.session();
   function captionInput(report, evidence) {
     if (profile?.pending || xPending) return null;
@@ -58,14 +66,14 @@
     typeof receiptsProfile !== "undefined" && profile
       ? receiptsProfile.session({
           github: profile,
-          x: () => ({ data: xReceipt, handle: xHandle, problem: xProblem, pending: !!xPending, enabled: xEnabled }),
+          x: () => ({ data: xReceipt, handle: xHandle, problem: xProblem, pending: !!xPending, enabled: xEnabled, full: xEnabled && xCompare.full }),
           editX: () =>
             xCompare.edit(xReceipt, (result, handle) => {
               resetX();
               xReceipt = result;
               if (result) xHandle = handle || "";
               render();
-            }, xProblem),
+            }, xProblem, xFull),
           clearX: resetX,
           render: () => render(),
           add,
@@ -241,6 +249,20 @@
       for (const { fn, due } of pending) later(fn, Math.max(0, due - paused));
     };
   }
+  // Backgrounding the quiz must not spend timed answers or add chat nudges.
+  let resumeVisible;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (!resumeVisible && !document.querySelector("dialog[open]")) {
+        resumeVisible = pauseRound();
+        document.body.classList.add("paused");
+      }
+    } else if (resumeVisible) {
+      document.body.classList.remove("paused");
+      resumeVisible();
+      resumeVisible = null;
+    }
+  });
   async function copyAgentPrompt() {
     if (locked || document.querySelector("dialog[open]")) return;
     const resume = pauseRound();
@@ -249,7 +271,7 @@
     const title = add(dialog, "h2", "big", "Copying prompt…");
     title.id = "handoff-title";
     title.setAttribute("aria-live", "polite");
-    add(dialog, "p", "", "Paste it into ChatGPT, Claude or your agent. It’ll take the quiz for you and reply with a link.");
+    add(dialog, "p", "", "Paste it into your agent. It’ll reply with a link to your results.");
     const play = button(dialog, "action dark", "Keep playing", () => dialog.close());
     dialog.onclose = () => {
       dialog.remove();
@@ -278,16 +300,12 @@
   }
   function message(chat, [name, text], lead) {
     const last = chat.lastElementChild;
-    if (last?.querySelector(".avatar." + name.toLowerCase())) {
-      add(last.querySelector(".incoming"), "p", "msg", text);
+    if (last?.dataset.speaker === name) {
+      add(last, "p", "msg", text);
       return;
     }
-    const row = add(chat, "div", "bubble");
-    add(row, "span", "avatar " + name.toLowerCase(), name[0]).setAttribute(
-      "aria-hidden",
-      "true",
-    );
-    const copy = add(row, "div", "incoming");
+    const copy = add(chat, "div", "incoming");
+    copy.dataset.speaker = name;
     const title = !answers.length ? { Max: "Max · CEO", Jo: "Jo · Cofounder" }[name] : null;
     add(copy, "div", "who", title || name);
     add(copy, lead ? "h2" : "p", "msg", text);
@@ -351,6 +369,7 @@
       choices(scene, q);
       // Reserve room for Max so the replies stay put when he nudges.
       const hint = scene.querySelector(".hint");
+      if (i === 0) hint.textContent = "Pick a reply";
       later(() => {
         hint.classList.add("nudge");
         hint.replaceChildren();
@@ -504,6 +523,7 @@
       else {
         add(arena, "div", "speed-hint", "Next five pairs · " + q.seconds + "s each");
       }
+      add(arena, "span", "sr", "Pair " + (n + 1) + " of " + q.pairs.length + (n ? ". " + q.seconds + " seconds." : "."));
       const duel = add(arena, "div", "duel");
       pair.forEach(([id, text], k) => {
         if (k === 1) add(duel, "div", "vs", "vs");
@@ -598,7 +618,7 @@
     }
     if (profile) {
       const box = add(form, "div", "intro-github");
-      add(box, "p", "optional", "For best results");
+      add(box, "p", "optional", "Personalize your result (optional)");
       const fields = add(box, "div", "profile-fields");
       function account(id, name, placeholder) {
         const label = add(fields, "label", "profile-field");
@@ -612,8 +632,17 @@
         input.maxLength = 120;
         return input;
       }
-      if (xEnabled) xField = account("intro-x", "X", "@handle");
+      if (xEnabled && !xCompare.full) xField = account("intro-x", "X", "@handle");
       field = account("intro-github", "GitHub", "username");
+      if (xField && /^https?:$/.test(window.location?.protocol))
+        xCompare.checkAvailability().then(available => {
+          if (available) return;
+          // Don't steal focus, erase typed input or interrupt a round in progress.
+          if (opening && !xField.value && document.activeElement !== xField) {
+            xField.parentElement.remove();
+            xField = null;
+          } else if (!xPending && !xReceipt && document.body.classList.contains("result")) render();
+        });
       error = add(box, "p", "gh-error");
       error.setAttribute("role", "alert");
       function edited() {
@@ -690,6 +719,8 @@
     clearTimers();
     undoStep = null;
     shownAt = Date.now();
+    // Short landscape screens can scroll to an answer. Start each new scene at its question.
+    if (window.scrollY && !document.querySelector("dialog[open]")) window.scrollTo(0, 0);
     const i = answers.length;
     const q =
       (opening && !i && { kind: "intro" }) ||
@@ -905,6 +936,7 @@
     const gap = points[leader] - points[runner];
     add(dialog, "h2", "", roles[id].title);
     receipts?.explain(dialog, report, view);
+    if (!receipts && xProblem && xCompare.full) add(dialog, "p", "summary", xProblem);
     const summary = report.combined
       ? receipts.summary(report)
       : id === "smooth"
@@ -1043,6 +1075,8 @@
   function showResult(scene) {
     const combined = receipts?.prepare(scene, game.standings(answers, signals).points);
     if (combined === false) return;
+    // After the initial hold, allow browsing, but only export a settled verdict.
+    const checking = !!receipts?.checking;
     stats?.reveal();
     const report = game.result(answers, signals, combined?.combined);
     // While rescoring, or after a failed score, the unified deck is quiz-only.
@@ -1074,7 +1108,8 @@
       });
       if (lines) report.evidence.portrait = lines;
       // Counts-only X outages, quiet accounts and failed reads don't sign the deck.
-      const player = xRead?.mode === "ai" && ids.includes(xRead.id) && xHandle
+      const xPlayer = xRead?.mode === "ai" && ids.includes(xRead.id) && xHandle;
+      const player = xPlayer
         ? "@" + xHandle
         : ghRead?.id && profile.name
           ? "@" + profile.name
@@ -1087,7 +1122,8 @@
           view || (i === xPage ? xReceipt : bonus),
           undefined,
           {
-            player,
+            // A GitHub username is not necessarily the player's DM address.
+            player: i === cofounderPage && !xPlayer ? "" : player,
             onImage: () => {
               // Draw the selected caption and optional handle once the image is ready.
               if (cards !== deck) return;
@@ -1129,7 +1165,7 @@
           button(bar, "github-edit", "Edit", () =>
             profile.edit(true),
           ).setAttribute("aria-label", "Edit GitHub username");
-        if (xEnabled)
+        if (xEnabled && (!xCompare.full || xReceipt))
           xLink = button(bar, "github-link x-link", "", () => {
             if (xPending) {
               resetX();
@@ -1137,13 +1173,19 @@
               return;
             }
             if (xReceipt && page !== xPage) return go(0, xPage);
+            if (xCompare.full) {
+              xCompare.remove(xReceipt);
+              resetX();
+              render();
+              return;
+            }
             xCompare.edit(xReceipt, (result, handle) => {
               resetX();
               xReceipt = result;
               if (result) xHandle = handle || "";
               page = result ? xPage : 0;
               render();
-            }, xProblem);
+            }, xProblem, xFull);
           });
       }
       if (xLink) {
@@ -1197,7 +1239,7 @@
         }
       }
       save.addEventListener("click", async (event) => {
-        if (getCard(page).preparing) return event.preventDefault();
+        if (checking || getCard(page).preparing) return event.preventDefault();
         const saving = page;
         if (!toPhotos) {
           stats?.card("saved", saving);
@@ -1210,10 +1252,11 @@
         if (done !== null) stats?.card("saved", saving);
       });
       const share = canShare && button(actions, "action dark", "Share", async () => {
+        if (checking) return;
         const sharing = page;
         const done = await sheet(
           "I’m " +
-            (/^[AEIOU]/.test(role.title) ? "an " : "a ") +
+            (report.id === "smooth" ? "" : report.id === "sre" || report.id === "adult" ? "an " : "a ") +
             role.title +
             ". Which job are you? https://onlyfourjobs.com/play via @yrechtman",
         );
@@ -1223,9 +1266,9 @@
       function updateShare() {
         if (!canShare) return;
         const waiting = getCard(page).preparing || pending(getCard(page));
-        share.disabled = waiting;
-        share.textContent = waiting ? "Preparing…" : "Share";
-        if (toPhotos) save.setAttribute("aria-disabled", String(waiting));
+        share.disabled = checking || waiting;
+        share.textContent = !checking && waiting ? "Preparing…" : "Share";
+        if (toPhotos) save.setAttribute("aria-disabled", String(checking || waiting));
       }
       if (!canShare) save.classList.add("dark");
       function go(step, target = page) {
@@ -1241,7 +1284,7 @@
               : !xReceipt
             ? "＋ Compare with X"
             : page === xPage
-              ? "Edit X"
+              ? xCompare.full ? "Remove X" : "Edit X"
               : "See X card →";
         if (bonus)
           compare.textContent =
@@ -1256,8 +1299,9 @@
         img.style.backgroundImage = "";
         // If the PNG is still loading, show only the artwork from the preview.
         // Never offer the generic caption as a download during that interval.
-        img.style.clipPath = card.preparing ? "inset(0 0 25% 0)" : "";
-        if (card.preparing) {
+        const waitingCover = page === 0 && card.preparing;
+        img.style.clipPath = waitingCover ? "inset(0 0 25% 0)" : "";
+        if (waitingCover) {
           img.src = cover.preview || cover.url;
         } else if (page === 0 && cover.preview && card.url === cover.url) {
           img.style.backgroundImage = "url(" + cover.thumb + ")";
@@ -1276,9 +1320,9 @@
             if (cards === shown) updateShare();
           });
         }
-        if (card.preparing) save.removeAttribute("href");
+        if (checking || card.preparing) save.removeAttribute("href");
         else save.href = card.url;
-        save.setAttribute("aria-disabled", String(!!card.preparing));
+        save.setAttribute("aria-disabled", String(checking || !!card.preparing));
         save.download = posters[role.title].filename.replace(
           ".png",
           page

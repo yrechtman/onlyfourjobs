@@ -153,10 +153,12 @@ function loadedCard(url, notify, fallback) {
     };
     loadedCards.set(url, entry);
     image.src = url;
-    if (fallback && image.complete === false) timer = setTimeout(image.onerror, 10000);
+    if (image.complete === false) timer = setTimeout(image.onerror, 10000);
   }
   if (entry.image.complete && entry.image.naturalWidth) return entry.image;
-  if (notify && !entry.done && entry.image.complete === false) entry.waiting.add(notify);
+  // An image retrieved from a failed cache entry can already be complete
+  // before its error event gets delivered.
+  if (notify && !entry.done) entry.waiting.add(notify);
   return null;
 }
 // Use the top right of the header for the player's handle.
@@ -194,18 +196,16 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
   // Your job, plus what you do at work when the AI read it.
   const who = (title) => (work?.label ? title + "  ·  " + work.label : title);
   const roast = work?.roasts?.[id] || null;
-  if (index === 0 || (index === 3 && matchCards?.[report.comp.name])) {
+  // Load the match once. Use the same bitmap for display and export, even
+  // without a handle. The text card below also works if the image fails.
+  const match = index === 3 && matchCards?.[report.comp.name];
+  const matchImage = match && loadedCard(match.url, onImage);
+  if (index === 0 || matchImage) {
     const poster = posters[role.title];
-    const plain =
-      index === 0
-        ? { url: poster.url, alt: role.title + ". " + poster.caption }
-        : {
-            url: matchCards[report.comp.name].url,
-            alt: matchCards[report.comp.name].alt,
-          };
+    const plain = match || { url: poster.url, alt: role.title + ". " + poster.caption };
     const caption = index === 0 && report.evidence?.portrait;
-    if (targetCanvas || (!player && !caption)) return plain;
-    const image = loadedCard(plain.url, onImage, caption && poster.preview);
+    if (targetCanvas || (!match && !player && !caption)) return plain;
+    const image = matchImage || loadedCard(plain.url, onImage, caption && poster.preview);
     if (!image) {
       const entry = loadedCards.get(plain.url);
       if (caption && !entry?.done && entry?.image.complete === false)
@@ -549,7 +549,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
       "#f8f7ef",
       "#131311",
       1,
-      work?.label ? who(role.title) : role.title + "   /   The read",
+      who(role.title),
     );
     rect(48, 228, 984, 500, role.color);
     ink = role.ink;
@@ -612,7 +612,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
             : role.title + " × " + game.roles[report.runner].title,
         bonus?.unified ? 630 : 984,
       );
-      text(bonus?.unified ? bonus.stamp : "YOUR MIX", 1032, 182, 30, "800 Inter", "#bdbdb8", 330, "right");
+      if (bonus?.unified) text(bonus.stamp, 1032, 182, 30, "800 Inter", "#bdbdb8", 330, "right");
     }
     // These positions never rotate, so two people's shapes can be compared.
     const axes = [
@@ -788,9 +788,10 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     );
   }
   if (index === 3) {
-    // The offline quiz has no pre-rendered character art.
+    // The offline quiz has no character art. On the web, show the same
+    // card while the image loads, then keep it if the request failed.
     const { comp } = report;
-    frame("#f8f7ef", "#131311", 3, role.title + "   /   Your match");
+    frame("#f8f7ef", "#131311", 3, role.title);
     rect(48, 228, 984, 556, role.color);
     ink = role.ink;
     block(comp.name.toUpperCase(), 250, 395, 170, true, 88, 904);
@@ -798,9 +799,9 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     text(comp.from, 88, 743, 48, "800 Inter", ink, 904);
     ink = "#131311";
     block(comp.why, 810, 390, 64);
-    return capture(
-      "Your match: " + comp.name + ", " + comp.from + ". " + comp.why,
-    );
+    const card = capture("Your match: " + comp.name + ", " + comp.from + ". " + comp.why);
+    if (match && loadedCards.has(match.url) && !loadedCards.get(match.url).done) card.preparing = true;
+    return card;
   }
   frame(role.color, role.ink, 4, who(role.title));
   block(blind.toUpperCase(), 230, 505, 166, true);

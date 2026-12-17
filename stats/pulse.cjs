@@ -32,7 +32,8 @@ SELECT 'Work' AS name, 15000 AS cap, coalesce((SELECT attempts FROM quiz.work_bu
 UNION ALL SELECT 'GitHub', 2000, coalesce((SELECT attempts FROM quiz.github_budget
   WHERE bucket='month' AND expires_at > now()),0)
 UNION ALL SELECT 'Profile', 30000, coalesce((SELECT attempts FROM quiz.profile_budget
-  WHERE bucket='month' AND expires_at > now()),0)`;
+  WHERE bucket='month' AND expires_at > now()),0)
+UNION ALL SELECT 'X pilot', 100, attempts FROM quiz.x_pilot WHERE singleton`;
 
 function summarize(rows) {
   const sum = (from, to) => {
@@ -60,7 +61,7 @@ function alerts({ usage, limits, checks }) {
       issues.push("Traffic spike · " + hour.plays + " plays this hour");
   }
   for (const { name, used, cap } of limits)
-    if (used >= cap * 0.8) issues.push(name + " monthly limit " + (used >= cap ? "reached" : "at least 80% used"));
+    if (used >= cap * 0.8) issues.push(name + (name === "X pilot" ? " lifetime limit " : " monthly limit ") + (used >= cap ? "reached" : "at least 80% used"));
   return issues;
 }
 

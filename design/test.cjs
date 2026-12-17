@@ -324,7 +324,8 @@ test("The match card shows the three closest in its type, and Why lists the rest
   const { peers } = require("./match.cjs");
   for (const c of game.comps)
     assert.deepEqual(peers(c), game.cluster(c).slice(0, 3), c.name);
-  const { $, $$, click, tick } = quiz(true, "dist/web/index.html");
+  class CachedImage { complete = true; naturalWidth = 1080; }
+  const { $, $$, click } = quiz(true, "dist/web/index.html", { Image: CachedImage });
   for (let i = 0; i < 21; i++) click(0);
   click(0);
   click(0);
@@ -339,6 +340,33 @@ test("The match card shows the three closest in its type, and Why lists the rest
   assert.deepEqual($$(".matches p").map(p => p.textContent),
     crew.map(o => o.name + " · " + o.from));
   if (crew.length) assert.equal($(".matches").hasAttribute("open"), false);
+});
+
+test("A missing match image falls back to the same downloadable character without another fetch", () => {
+  const requests = [];
+  class DelayedImage {
+    complete = false;
+    set src(url) { if (url.includes("match-")) requests.push(this); }
+  }
+  const { $, click } = quiz(true, "dist/web/index.html", { Image: DelayedImage });
+  for (let i = 0; i < 23; i++) click(0);
+  $('[aria-label="Your match"]').click();
+  const image = $(".card"), save = $(".actions a");
+  const alt = image.alt;
+  assert.match(alt, /^4 of 7\. Your match: /);
+  assert.equal(save.hasAttribute("href"), false);
+  assert.equal(requests.length, 1);
+  requests[0].complete = true;
+  requests[0].onerror();
+  assert.equal(image.alt, alt);
+  assert.match(image.src, /^data:image\/png/);
+  assert.equal(save.href, image.src);
+  assert.equal(save.getAttribute("aria-disabled"), "false");
+  assert.match(save.download, /-match\.png$/);
+  $('[aria-label="Next card"]').click();
+  $('[aria-label="Your match"]').click();
+  assert.equal(requests.length, 1);
+  assert.equal(image.alt, alt);
 });
 
 test("How you play adds a hidden point or two", () => {
@@ -632,7 +660,7 @@ test("Chat nudges never answer and stop on navigation", () => {
   assert.equal($("footer"), null);
   assert.match($("#scene").textContent, /Max is typing/);
   tick(420);
-  assert.equal($(".hint").textContent, "");
+  assert.equal($(".hint").textContent, "Pick a reply");
   tick(8000);
   assert.match($("#scene").textContent, /hello\?\?/);
   tick(12500);
@@ -984,7 +1012,7 @@ test("Hosted preview defers card encoding, caches swipes and downloads the origi
   for (let i = 0; i < 6; i++) $('[aria-label="Next card"]').click();
   assert.equal($(".dots button").getAttribute("aria-current"), "true");
   assert.equal($(".actions a").href, cover);
-  assert.equal(encodes(), 5);
+  assert.equal(encodes(), 6); // Includes the matching character's text preview.
   $("#why").click();
   assert.equal($(".rounds").hasAttribute("open"), false);
   assert.ok($$(".rounds .decision").length >= game.total);
@@ -1655,7 +1683,7 @@ test("The intro explains the premise, credits the post and offers GitHub", async
   assert.equal($$(".intro .action").length, 1);
   assert.equal($(".intro-github summary"), null);
   assert.ok($("#intro-github"));
-  assert.equal($(".optional").textContent, "For best results");
+  assert.equal($(".optional").textContent, "Personalize your result (optional)");
   assert.doesNotMatch($("#scene").textContent, /launch week|don't have/i);
   assert.equal($(".agent-link").getAttribute("href"), "/agent");
   // No disclaimer fine print on the intro.
@@ -1954,9 +1982,9 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   ]);
   assert.equal(requests[0].consent, "x-ai-v2");
   assert.equal(requests[0].handle, "example");
-  reply(new Response(null, { status: 410 }));
+  reply(new Response(null, { status: 429 }));
   await first;
-  assert.match($(".x-dialog .gh-error").textContent, /100/);
+  assert.match($(".x-dialog .gh-error").textContent, /10 minutes/);
   assert.equal($$(".dots button").length, 7);
   const result = {
     mode: "ai",
@@ -2253,7 +2281,7 @@ const profileReply = (top, reasonSource = "github") => ({
   reasons: [{ source: reasonSource, text: "Your reviews tipped a close call." }],
 });
 // Plays a hosted, unified quiz to the results. Replies come from the given handlers.
-function playProfile({ login = "", scorer, handle = "", timeline, localStorage }) {
+function playProfile({ login = "", scorer, handle = "", timeline, localStorage, navigator = {} }) {
   const calls = [];
   const fetch = async (url, options) => {
     calls.push([url, options?.body ? JSON.parse(options.body) : null]);
@@ -2264,7 +2292,7 @@ function playProfile({ login = "", scorer, handle = "", timeline, localStorage }
   // The final's option order is random. Pin it so every run plays the same quiz.
   const fixed = Object.assign(Object.create(Math), { random: () => 0.9 });
   const q = quiz(true, "dist/web/index.html", {
-    fetch, unified: true, xPilot: !!handle, keepIntro: true, Math: fixed, localStorage,
+    fetch, unified: true, xPilot: !!handle, keepIntro: true, Math: fixed, localStorage, navigator, File, atob,
   });
   if (handle) q.$("#intro-x").value = handle;
   q.start(login);
@@ -2356,6 +2384,9 @@ test("Slow receipts wait four seconds, then a late answer updates the result onc
   q.tick(4000);
   assert.equal(q.$("#scene h2").textContent, before);
   assert.equal(q.$(".moved"), null);
+  assert.match(q.$("#github-results").textContent, /Checking profiles/);
+  assert.equal(q.$(".actions a").getAttribute("href"), null);
+  assert.equal(q.$(".actions a").getAttribute("aria-disabled"), "true");
   q.$("#why").click();
   const dialog = q.$(".breakdown");
   assert.equal(dialog.querySelector("h2").textContent, before);
@@ -2363,6 +2394,8 @@ test("Slow receipts wait four seconds, then a late answer updates the result onc
   for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
   assert.equal(q.$("#scene h2").textContent, game.roles[flip].title);
   assert.match(q.$(".moved").textContent, /Your result changed/);
+  assert.ok(q.$(".actions a").getAttribute("href"));
+  assert.equal(q.$(".actions a").getAttribute("aria-disabled"), "false");
   assert.equal(q.$(".breakdown"), dialog);
   assert.equal(dialog.querySelector("h2").textContent, game.roles[flip].title);
   assert.match(dialog.textContent, /Your reviews tipped a close call/);
@@ -2384,6 +2417,126 @@ const sampleTimeline = {
 const flushReads = async () => {
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
 };
+
+test("Provisional decks stay browsable, and choosing quiz only unlocks exports and ignores late replies", async () => {
+  const before = await quizTitle();
+  const flip = game.ids.find((k) => game.roles[k].title !== before);
+  for (const waitingOn of ["score", "lookup"]) {
+    let reply;
+    const shared = [];
+    const q = playProfile({
+      login: waitingOn === "score" ? "octocat" : "",
+      handle: waitingOn === "lookup" ? "synthetic" : "",
+      timeline: () => new Promise((r) => { reply = r; }),
+      scorer: () => new Promise((r) => { reply = r; }),
+      navigator: { userAgent: "iPhone", canShare: () => true, share: async (data) => shared.push(data) },
+    });
+    await toResults(q);
+    q.tick(4000);
+    q.$('[aria-label="Next card"]').click();
+    await flushReads();
+    assert.equal(q.$(".actions a").getAttribute("href"), null);
+    assert.equal(q.$(".actions a").getAttribute("aria-disabled"), "true");
+    assert.equal(q.$(".actions button").disabled, true);
+    q.$(".actions a").click();
+    q.$(".actions button").click();
+    assert.equal(shared.length, 0);
+    assert.equal(q.$("#github-results .github-edit").textContent, "Use quiz only");
+    q.$("#github-results .github-edit").click();
+    reply(Response.json(waitingOn === "score" ? profileReply(flip) : sampleTimeline));
+    await flushReads();
+    assert.equal(q.$("#scene h2").textContent, before);
+    assert.match(q.$("#github-results").textContent, /Add/);
+    assert.match(q.$(".actions a").download, /-read\.png$/);
+    assert.equal(q.$(".actions a").getAttribute("aria-disabled"), "false");
+    assert.equal(q.$(".actions button").disabled, false);
+    q.$(".actions button").click();
+    assert.equal(shared.length, 1);
+    assert.equal(q.calls.filter(([url]) => url === "/api/profile").length, waitingOn === "score" ? 1 : 0);
+  }
+});
+
+test("An exhausted X pilot explains the skipped lookup and stops offering retries, including on replay", async () => {
+  for (const unified of [false, true]) {
+    let requests = 0;
+    const q = quiz(true, "dist/web/index.html", {
+      keepIntro: true, unified, xPilot: true,
+      fetch: async (url) => {
+        if (url !== "/api/x") return githubFetch(url);
+        requests++;
+        return new Response(null, { status: 410 });
+      },
+    });
+    q.$("#intro-x").value = "@synthetic";
+    q.start();
+    q.answerWork(null);
+    await toResults(q);
+    assert.equal(q.$(".x-link"), null);
+    assert.equal(q.$("#github-results .github-link").textContent, unified ? "＋ Add GitHub" : "＋ Compare with GitHub");
+    q.$("#why").click();
+    assert.match(q.$(".breakdown").textContent, /X lookups are closed/);
+    q.$(".review-head button").click();
+    if (unified) {
+      q.$("#github-results .github-link").click();
+      assert.equal(q.$(".receipt-state-x"), null);
+      assert.ok(q.$(".receipt-state-github"));
+      q.$(".gh-close").click();
+    }
+    q.$$("#note button").at(-1).click();
+    await toResults(q);
+    assert.doesNotMatch(q.$("#github-results").textContent, /X/);
+    q.$("#why").click();
+    assert.doesNotMatch(q.$(".breakdown").textContent, /X lookups are closed/);
+    assert.equal(requests, 1);
+  }
+});
+
+test("A late 410 withdraws X from an open profile picker without disturbing GitHub", async () => {
+  let finish;
+  const q = playProfile({
+    handle: "synthetic", timeline: () => new Promise(resolve => { finish = resolve; }),
+    scorer: () => assert.fail("An exhausted source cannot count"),
+  });
+  await toResults(q);
+  q.tick(4000);
+  q.$("#github-results .github-link").click();
+  assert.ok(q.$(".receipt-state-x"));
+  finish(new Response(null, { status: 410 }));
+  await flushReads();
+  assert.equal(q.$(".receipt-state-x"), null);
+  assert.ok(q.$(".receipt-state-github"));
+});
+
+test("A 410 on edit preserves the original X result and still lets the player remove it", async () => {
+  let requests = 0;
+  const result = profileReply("adult", "x");
+  result.bySource.x = result.bySource.github;
+  delete result.bySource.github;
+  const q = playProfile({
+    handle: "synthetic",
+    timeline: () => ++requests === 1 ? Response.json(sampleTimeline) : new Response(null, { status: 410 }),
+    scorer: () => Response.json(result),
+  });
+  await toResults(q);
+  q.$("#github-results .github-link").click();
+  q.$(".receipt-state-x").parentElement.querySelector(".github-link").click();
+  q.$("#x-user").value = "another";
+  const form = q.$(".x-dialog form");
+  await form.onsubmit({ preventDefault() {} });
+  assert.match(q.$(".x-dialog .gh-error").textContent, /X lookups are closed/);
+  assert.equal(q.$("#x-user"), null);
+  await form.onsubmit({ preventDefault() {} });
+  assert.equal(requests, 2);
+  q.$(".x-dialog .gh-close").click();
+  assert.match(q.$("#github-results").textContent, /@synthetic/);
+  q.$("#github-results .github-link").click();
+  const row = q.$(".receipt-state-x").parentElement;
+  assert.equal(row.querySelector(".github-link"), null);
+  row.querySelector(".github-edit").click();
+  assert.equal(q.$("#github-results .github-link").textContent, "＋ Add GitHub");
+  q.$("#why").click();
+  assert.doesNotMatch(q.$(".breakdown").textContent, /X lookups are closed|@synthetic|Your reviews tipped/);
+});
 
 test("A late X example updates the open explanation without losing the player's place", async () => {
   let respond;
@@ -2531,6 +2684,8 @@ test("A timed-out scorer cannot change the result after the quiz fallback", asyn
   q.$("#why").click();
   assert.match(q.$(".breakdown").textContent, /still checking/);
   q.tick(12000);
+  assert.ok(q.$(".actions a").getAttribute("href"));
+  assert.equal(q.$(".actions a").getAttribute("aria-disabled"), "false");
   const before = await quizTitle();
   reply(Response.json(profileReply(game.ids.find((k) => game.roles[k].title !== before))));
   await flushReads();
@@ -2927,4 +3082,39 @@ test("A delayed portrait never exports the generic PNG and is cached after loadi
   $('[aria-label="Previous card"]').click();
   assert.equal($(".card").alt, caption);
   assert.equal(encodes(), 2);
+});
+
+test("Hiding the quiz pauses the current speed pair and preserves the keyboard prompt", () => {
+  const q = quiz(true, "dist/web/index.html");
+  for (let i = 0; i <= SPEED; i++) q.click(0);
+  const pair = q.$(".duel");
+  assert.match(q.$(".arena .sr").textContent, /Pair 2 of 6/);
+  const hide = (hidden) => {
+    Object.defineProperty(q.document, "hidden", { configurable: true, value: hidden });
+    q.document.dispatchEvent(new q.window.Event("visibilitychange"));
+  };
+  assert.equal(q.timers.size, 4);
+  hide(true);
+  hide(true);
+  assert.equal(q.timers.size, 0);
+  hide(false);
+  assert.equal(q.timers.size, 4);
+  assert.equal(q.$(".duel"), pair);
+  q.click(0);
+  assert.match(q.$(".arena .sr").textContent, /Pair 3 of 6/);
+});
+
+test("An unavailable X hint asks for no handle and never costs a lookup", async () => {
+  const requests = [];
+  const check = vm.runInNewContext(fs.readFileSync("prototype/x.js", "utf8") + "\nxCompare", {
+    fetch: async (url, options) => {
+      requests.push([url, options.method || "GET", options.body]);
+      return Response.json({ available: false });
+    },
+  });
+  assert.equal(await check.checkAvailability(), false);
+  assert.equal(check.full, true);
+  const read = await check.read("synthetic", new AbortController());
+  assert.match(read.error, /closed/);
+  assert.deepEqual(requests, [["/api/x", "GET", undefined]]);
 });

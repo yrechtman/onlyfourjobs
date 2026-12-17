@@ -104,7 +104,7 @@ function setup() {
     body: `<h1>How well does your agent know you?</h1>
 <p>Paste the prompt into ChatGPT, Claude or your usual agent. It’ll answer as you and send a link to six cards.</p>
 <button type="button" class="action" data-copy="${escape(paste)}" data-done="Copied. Now paste it into your agent.">Copy the prompt</button>
-<p class="notice">Anyone with the link can see every answer, including the confessions. Share just the PNG to keep the rest private.</p>
+<p class="notice">${escape(agent.shareNotice)}</p>
 <details><summary>Run once in Claude Code</summary>
 ${copyBox(oneCommand)}
 <p><small>This approves the two quiz tools for one run.</small></p>

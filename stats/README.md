@@ -2,7 +2,7 @@
 
 ## Production dashboard
 
-Run `npm run pulse` from the repository root to refresh the private `outputs/Only-Four-Jobs.html` report. Pass another output path with `npm run pulse -- /path/to/report.html`. Open the file directly. It reloads the saved snapshot every five minutes and marks it stale after 45 minutes. Refreshing the file in your browser does not query the database. The local report reads only aggregate counts over the past seven days and the three monthly AI budgets. Keep the file private and outside the hosted build.
+Run `npm run pulse` from the repository root to refresh the private `outputs/Only-Four-Jobs.html` report. Pass another output path with `npm run pulse -- /path/to/report.html`. Open the file directly. It reloads the saved snapshot every five minutes and marks it stale after 45 minutes. Refreshing the file in your browser does not query the database. The local report reads only aggregate counts over the past seven days and the three monthly AI budgets plus the lifetime X pilot. Results reflect the quiz before profile adjustments. Saves and shares cover the five core cards. Keep the file private and outside the hosted build.
 
 The buttons select rolling one-hour, 24-hour and seven-day cohorts by play start time. The chart always shows the last 24 hours. Reloads and replays create new plays. The report covers web quiz usage. Agent results are logged separately as `agent_result` in Vercel. A quiet hour alone is fine.
 

@@ -4,6 +4,8 @@ For the planned combined scorer and five cards, see the [integration handoff](x-
 
 ## Web pilot · version 2
 
+The form checks `GET /api/x` in the background. This reads a cached availability flag without reserving an attempt or sending a handle. The first 410 after the lifetime cap sets a one-day regional flag. The public status has a 30-second cache. A cache miss, another region, or an older open tab can still display the field. Every POST checks the database and a 410 removes retry actions for the rest of that page. If extending the pilot, change the versioned capacity key as well as the database limit. The private dashboard tracks the lifetime allowance separately from monthly budgets.
+
 Players can enter their own X handle or profile link on the intro. Start submits a nonempty, valid field once in the background. Leaving it blank skips X. Players can also add, edit or remove X on results. No sign-in, follow or posting. A handle does not verify ownership. X never changes the quiz verdict or GitHub comparison. Handles, posts and both bonus results stay out of quiz analytics.
 
 The `x-ai-v2` request fetches up to 25 recent public posts including replies and excluding reposts. Protected or missing accounts return 404. Fewer than five usable posts produce a counts-only result. The server removes links, handles and common contact patterns and limits each post to 650 characters. Text can still identify someone. One GPT-4.1 request with zero data retention receives numbered text only. The [production prompt](../stats/x-timeline.cjs) uses the whole-timeline rubric from `025b62a` with shorter second-person copy. The grading experiments stay separate from the live card.

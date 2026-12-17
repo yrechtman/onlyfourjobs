@@ -343,8 +343,9 @@ const receiptsProfile = (() => {
         if (last.src.x.state === "failed") return "X failed";
         return xs.data ? (xs.handle ? "@" + xs.handle : "X ✓") : null;
       };
-      const parts = [part("github"), xs.enabled && part("x")].filter(Boolean);
-      if (!parts.length) return xs.enabled ? "＋ Add X or GitHub" : "＋ Add GitHub";
+      const showX = xs.enabled && (!xs.full || xs.data);
+      const parts = [part("github"), showX && part("x")].filter(Boolean);
+      if (!parts.length) return showX ? "＋ Add X or GitHub" : "＋ Add GitHub";
       if (parts.length === 2 && parts.every((p) => p.startsWith("@"))) {
         if (parts[0].toLowerCase() === parts[1].toLowerCase())
           return "GitHub + X · " + parts[1];
@@ -365,11 +366,23 @@ const receiptsProfile = (() => {
     function bar(scene) {
       const el = ctx.add(scene, "div", "github-bar");
       el.id = "github-results";
-      ctx.button(el, "github-link", label(), edit);
+      const manage = ctx.button(el, "github-link", last.checking ? "Checking profiles…" : label(), edit);
+      if (last.checking) {
+        manage.setAttribute("aria-label", "Checking profiles. Edit profiles");
+        ctx.button(el, "github-edit", "Use quiz only", () => {
+          // Keep saved reads available for later, but ignore late replies for this result.
+          cancelScore();
+          ctx.github.reset();
+          ctx.clearX();
+          ctx.render();
+        });
+      }
       // A lookup can finish while the receipts dialog is still open.
       for (const k of providers) {
         const line = document.querySelector(".receipt-state-" + k);
-        if (line) line.textContent = status(k);
+        if (line && k === "x" && ctx.x().full && !ctx.x().data)
+          line.closest(".receipt-row").remove();
+        else if (line) line.textContent = status(k);
       }
     }
     function edit() {
@@ -383,7 +396,7 @@ const receiptsProfile = (() => {
         const box = ctx.add(dialog, "div", "receipt-row");
         ctx.add(box, "strong", "", sourceName[k]);
         ctx.add(box, "span", "receipt-state-" + k, status(k));
-        ctx.button(box, "github-link", has ? "Edit" : "Add", () => {
+        if (open) ctx.button(box, "github-link", has ? "Edit" : "Add", () => {
           dialog.close();
           open();
         });
@@ -395,8 +408,8 @@ const receiptsProfile = (() => {
           });
       };
       row("github", ctx.github.hasName, () => ctx.github.edit(true), () => ctx.github.remove());
-      if (xs.enabled)
-        row("x", !!(xs.data || xs.problem || xs.pending), ctx.editX, () => {
+      if (xs.enabled && (!xs.full || xs.data))
+        row("x", !!(xs.data || xs.problem || xs.pending), xs.full || xs.pending ? null : ctx.editX, () => {
           xCompare.remove(ctx.x().data);
           ctx.clearX();
         });
@@ -488,7 +501,7 @@ const receiptsProfile = (() => {
         ". Quiz and receipts scored together. " + report.mix
       );
     }
-    return { reset, prepare, reveal, bar, explain, summary };
+    return { reset, prepare, reveal, bar, explain, summary, get checking() { return !!last?.checking; } };
   }
   return { version, github, x, contributes, score, key, view, session, shareLabels };
 })();

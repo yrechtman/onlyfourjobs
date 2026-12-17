@@ -917,6 +917,13 @@ test("X endpoint requires consent, production and a successful reservation befor
     visit: crypto.randomUUID(),
     consent: "x-ai-v1",
   };
+  const available = async () => {
+    const res = { setHeader() {}, end(body) { this.body = JSON.parse(body); } };
+    await endpoint.exports({ method: "GET" }, res);
+    assert.equal(res.statusCode, 200);
+    return res.body;
+  };
+  assert.deepEqual(await available(), { available: true });
   const post = async (patch = {}, extra = {}) => {
     const res = { setHeader() {}, end() {} };
     await endpoint.exports(
@@ -934,6 +941,7 @@ test("X endpoint requires consent, production and a successful reservation befor
     403,
   );
   env.X_PILOT = "0";
+  assert.deepEqual(await available(), { available: false });
   assert.equal(await post(), 503);
   env.X_PILOT = "1";
   assert.deepEqual(calls, []);
@@ -946,6 +954,7 @@ test("X endpoint requires consent, production and a successful reservation befor
     status = s;
     calls = [];
     assert.equal(await post(), code);
+    if (s === "full") assert.deepEqual(await available(), { available: false });
     assert.deepEqual(calls, ["reserve"]);
   }
   status = "ok";

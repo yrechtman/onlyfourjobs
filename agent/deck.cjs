@@ -67,6 +67,58 @@ const controls = `<script>
   const counter = document.getElementById("counter");
   const save = document.querySelector("a[download]");
   const share = document.getElementById("share");
+  const files = new Map();
+  let sharing = false;
+  try {
+    if (navigator.share && navigator.canShare && typeof File !== "undefined")
+      share.hidden = !navigator.canShare({files:[new File(["png"], "card.png", {type:"image/png"})]});
+  } catch { /* Save PNG is always available. */ }
+  // Fetch on selection so the share sheet can open directly on the tap.
+  // Keep the ordinary download available even during a slow or failed request.
+  function showShare() {
+    const file = files.get(save.href);
+    share.disabled = sharing || file === null;
+    share.textContent = file === null ? "Preparing…" : file ? "Share image" : "Retry image";
+  }
+  async function prepareShare() {
+    if (share.hidden) return;
+    const url = save.href, name = save.download;
+    if (files.has(url)) return showShare();
+    files.set(url, null);
+    showShare();
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 15000);
+    try {
+      const response = await fetch(url, {signal:stop.signal});
+      if (!response.ok || !response.headers.get("Content-Type")?.startsWith("image/png")) throw Error();
+      const data = await response.blob();
+      if (!data.size) throw Error();
+      files.set(url, new File([data], name, {type:"image/png"}));
+    } catch {
+      files.set(url, false);
+    } finally {
+      clearTimeout(timer);
+      if (url === save.href) showShare();
+    }
+  }
+  share.onclick = async () => {
+    const url = save.href, file = files.get(url);
+    if (sharing || file === null) return;
+    if (!file) {
+      files.delete(url);
+      return prepareShare();
+    }
+    sharing = true;
+    showShare();
+    try {
+      await navigator.share({files:[file]});
+    } catch (error) {
+      if (error.name !== "AbortError" && save.href === url) share.textContent = "Retry share";
+    } finally {
+      sharing = false;
+      share.disabled = files.get(save.href) === null;
+    }
+  };
   let index = 0;
   strip.classList.add("ready");
   function select(i) {
@@ -77,6 +129,7 @@ const controls = `<script>
     counter.textContent = (index + 1) + " / " + slides.length;
     save.href = item.querySelector("img").src;
     save.download = "only-four-jobs-" + item.dataset.format + ".png";
+    prepareShare();
     prev.disabled = index === 0;
     next.disabled = index === slides.length - 1;
     slides.forEach((slide,k) => slide.toggleAttribute("inert",k !== index));
@@ -105,21 +158,6 @@ const controls = `<script>
     }
   });
   select(0);
-  if (navigator.share && navigator.canShare && typeof File !== "undefined") {
-    share.hidden = !navigator.canShare({files:[new File([""], "card.png", {type:"image/png"})]});
-    share.onclick = async () => {
-      const url = save.href, name = save.download;
-      share.disabled = true;
-      try {
-        const response = await fetch(url);
-        if (!response.ok || !response.headers.get("Content-Type")?.startsWith("image/png")) throw Error();
-        const file = new File([await response.blob()], name, {type:"image/png"});
-        await navigator.share({files:[file]});
-      } catch (error) {
-        if (error.name !== "AbortError") share.hidden = true;
-      } finally { share.disabled = false; }
-    };
-  }
 })();
 </script>`;
 
@@ -180,7 +218,7 @@ function shareBody(r) {
       <div class="position" aria-live="polite" aria-atomic="true"><span id="card-title">${escape(cards[0].label)}</span><span id="counter">1 / ${cards.length}</span></div>
       <button type="button" aria-label="Next card">→</button>
     </div>
-    <div class="tools"><a href="${base}${imagePath("card")}" download="only-four-jobs-card.png">Save PNG</a><button type="button" id="share" hidden>Share</button></div>
+    <div class="tools"><a href="${base}${imagePath("card")}" download="only-four-jobs-card.png">Save PNG</a><button type="button" id="share" aria-live="polite" hidden>Share image</button></div>
     </section>
     <section class="summary">
       <div class="heading"><a href="/">Only Four Jobs</a><span>${logo}${escape(r.agentName)}</span></div>

@@ -178,6 +178,11 @@ module.exports = async function mcp(req, res) {
   const root = base(req);
   const batch = Array.isArray(body);
   if (batch && !body.length) return end(400, invalidRequest());
+  // A single result includes a full-resolution, base64-encoded cover.
+  // Bound the expensive work and response size before rendering any images.
+  if (batch && (body.length > 32 || body.filter(m =>
+    m?.method === "tools/call" && m.params?.name === "submit_answers" && m.id !== undefined
+  ).length > 1)) return end(413, invalidRequest());
   const replies = (batch ? body : [body]).map((m) => handle(m, root)).filter(Boolean);
   if (!replies.length) return end(202);
   if (!batch && replies[0].error?.code === -32600) return end(400, replies[0]);
