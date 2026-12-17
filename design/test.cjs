@@ -1661,7 +1661,7 @@ test("One tap at the start, through launch and on the deck copies a complete ind
     const scene = $("#scene");
     const buttons = $$(".agent-link, .prompt-link");
     assert.equal(buttons.length, 1);
-    assert.equal(buttons[0].textContent, "Make your agent do it");
+    assert.equal(buttons[0].firstChild.textContent, "Make your agent do it");
     await buttons[0].onclick();
     assert.deepEqual(writes.splice(0), [expected]);
     assert.equal($(".agent-copy .agent-setup").href, "/agent");
@@ -1829,6 +1829,13 @@ test("The landing page is Monday’s first scored decision, with no waiting or s
     assert.doesNotMatch($("#scene").textContent, /Take the quiz/i);
     assert.equal($("#count").textContent, "01 / 14");
     assert.equal($(".hint").textContent, "Pick a reply");
+    if (file.startsWith("dist/web/")) {
+      const agent = $(".intro-title + .agent-link");
+      assert.equal(agent, $("#scene button"));
+      assert.ok($(".agent-link + .stamp + .chat"));
+      assert.equal(agent.getAttribute("aria-label"), "Make your agent do it");
+      assert.match($("#" + agent.getAttribute("aria-describedby")).textContent, /Copy a prompt for ChatGPT or Claude/);
+    }
     assert.deepEqual($$(".msg").map(el => el.textContent), monday.messages.map(([, text]) => text));
     assert.deepEqual($$(".reply").map(el => el.textContent), Object.values(monday.choices).map(c => c.text));
     assert.equal(timers.size, 0);
@@ -2079,7 +2086,7 @@ test("Back to Monday keeps profile setup off the first decision", () => {
   const { $, click } = quiz(true, "dist/web/index.html", { unified: false });
   const trigger = $("#scene.intro button.agent-link");
   assert.equal(trigger.getAttribute("aria-haspopup"), "dialog");
-  assert.equal(trigger.textContent, "Make your agent do it");
+  assert.equal(trigger.firstChild.textContent, "Make your agent do it");
   click(0);
   $("#back").click();
   assert.ok($("#scene.chat"));

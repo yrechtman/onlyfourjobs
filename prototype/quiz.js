@@ -290,6 +290,7 @@
     const trigger = button(parent, cls, "Make your agent do it", copyAgentPrompt);
     trigger.setAttribute("aria-haspopup", "dialog");
     trigger.title = "Copy the prompt for your agent";
+    return trigger;
   }
   function promptForPlayer() {
     // Include only normalized profile URLs, even for a draft on the work screen.
@@ -710,8 +711,14 @@
     add(title, "span", "duration", "2 min quiz");
     const jobs = add(title, "ul", "job-names");
     for (const id of ids) add(jobs, "li", "", roles[id].title).style.borderColor = roles[id].color;
+    if (agentPrompt) {
+      const agent = agentButton(scene, "agent-link");
+      agent.setAttribute("aria-label", agent.textContent);
+      const hint = add(agent, "span", "agent-hint", "Copy a prompt for ChatGPT or Claude");
+      hint.id = "agent-hint";
+      agent.setAttribute("aria-describedby", hint.id);
+    }
     thread(scene, q, 0);
-    if (agentPrompt) agentButton(scene, "agent-link");
     const tools = add(scene, "div", "intro-tools");
     credit(tools, "Original post by @yrechtman", "https://99d.substack.com/p/there-will-only-be-four-jobs")
       .addEventListener("click", () => stats?.click("post"));
