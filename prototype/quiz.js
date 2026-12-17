@@ -38,6 +38,11 @@
   }
   const xEnabled =
     typeof xCompare !== "undefined" && !!window.crypto?.randomUUID;
+  const captions = typeof portraitCopy === "undefined" ? null : portraitCopy.session();
+  function captionInput(report, evidence) {
+    if (profile?.pending || xPending) return null;
+    return portraitCopy.select(report.id, evidence.publicFacts, [profile?.name, xHandle]);
+  }
   const profile =
     typeof github === "undefined"
       ? null
@@ -321,8 +326,11 @@
     const epilogue = q.kind === "epilogue";
     // The verdict is fixed now. Load only this cover during the two outro screens.
     if (epilogue && posters) {
-      const { id } = game.result(answers, signals);
-      const cover = posters[roles[id].title];
+      const report = game.result(answers, signals);
+      const cover = posters[roles[report.id].title];
+      // Hide the caption call behind the outro when the job is already known.
+      if (captions && !receipts)
+        captions.read(captionInput(report, playerEvidence(game, answers, report, profile?.receipt, xReceipt)));
       loadedCard(cover.url, null, cover.preview);
     }
     const show = () => {
@@ -601,7 +609,7 @@
     }
     if (profile) {
       const box = add(form, "div", "intro-github");
-      add(box, "p", "optional", xEnabled ? "Optional profiles" : "Optional profile");
+      add(box, "p", "optional", "Optional · personalize my roast");
       const fields = add(box, "div", "profile-fields");
       function account(id, name, placeholder) {
         const label = add(fields, "label", "profile-field");
@@ -1106,6 +1114,13 @@
       if (xReceipt && !receipts) pages.push(xPage);
       if (!pages.includes(page)) page = 0;
       const deck = (cards = []);
+      const lines = captions?.read(captionInput(report, report.evidence), (personal) => {
+        if (cards !== deck) return;
+        report.evidence.portrait = personal;
+        delete deck[0];
+        if (page === 0) go(0);
+      });
+      if (lines) report.evidence.portrait = lines;
       // Counts-only X outages, quiet accounts and failed reads don't sign the deck.
       const player = xRead?.mode === "ai" && ids.includes(xRead.id) && xHandle
         ? "@" + xHandle
@@ -1380,6 +1395,7 @@
     if (openDialog) explain(report, view, openDialog);
     button(info, "", "Play again ↻", () => {
       stats?.replay();
+      captions?.reset();
       receipts?.reset();
       profile?.reset();
       answers.length = 0;

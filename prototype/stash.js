@@ -1,6 +1,6 @@
 // Keeps finished GitHub and X reads on this device so a replay doesn't spend
-// another lookup. Keys are hashed handles, never the handle itself. Nothing
-// here reaches the server, and a browser without storage just skips it.
+// another lookup. Keys are hashed handles. The quiz can reuse selected
+// observations for the portrait. A browser without storage skips the cache.
 const stash = (() => {
   const prefix = "ofj:";
   // Associate a displayed result with its opaque key for explicit removal.

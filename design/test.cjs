@@ -918,6 +918,7 @@ test("Hosted mobile quiz starts within 250 KiB of HTML and fonts, with no portra
     Boolean(process.env.DATABASE_URL) &&
     (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === "production");
   assert.equal(html.includes("/api/runs"), tracked);
+  assert.equal(html.includes("/api/portrait"), tracked);
   assert.equal(html.includes("/api/x"), tracked && process.env.VERCEL_ENV === "production" &&
     process.env.X_PILOT === "1" && Boolean(process.env.X_BEARER_TOKEN));
   assert.doesNotMatch(html, /data:(image|font)\/[^;]+;base64,/);
@@ -2090,12 +2091,14 @@ test("X cards show concrete examples without internal sample positions", () => {
 
 test("Intro X opt-in validates both fields and adds a timeline without changing the quiz", async () => {
   const requests = [];
-  let reply;
+  let reply, captionReply;
   const { $, $$, start, answerWork, click, tick, window } = quiz(true, "dist/web/index.html", {
     unified: false,
     keepIntro: true, xPilot: true,
     fetch(url, opts) {
       requests.push([url, JSON.parse(opts.body)]);
+      if (url === "/api/portrait")
+        return new Promise(resolve => { captionReply = resolve; });
       return new Promise((resolve) => { reply = resolve; });
     },
   });
@@ -2164,7 +2167,18 @@ test("Intro X opt-in validates both fields and adds a timeline without changing 
   $(".x-link").click();
   $(".x-dialog .gh-clear").click();
   assert.equal($(".card").alt.replace(/^1 of 7\. /, ""), original);
-  assert.equal(requests.length, 1);
+  const enabled = fs.readFileSync("dist/web/index.html", "utf8").includes("/api/portrait");
+  assert.equal(requests.length, enabled ? 2 : 1);
+  if (enabled) {
+    assert.equal(requests[1][0], "/api/portrait");
+    assert.deepEqual(requests[1][1], {
+      job: game.ids.find(k => game.roles[k].title === $("#scene h2").textContent) || "smooth",
+      x: ["You ask who gets left behind.", "You consider how the new shift affects drivers."],
+    });
+    captionReply(Response.json(["you check the shift.", "drivers get a veto."]));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal($(".card").alt.replace(/^1 of 7\. /, ""), original);
+  }
 });
 
 test("Canceled and replayed X reads cannot add stale cards", async () => {
