@@ -1,5 +1,6 @@
 (() => {
   const posters = /*POSTERS*/ null;
+  const agentPrompt = /*AGENT_PROMPT*/ null;
   const $ = (id) => document.getElementById(id);
   const { roles, ids, total } = game;
   const answers = [];
@@ -226,6 +227,46 @@
   function clearTimers() {
     for (const id of timers.keys()) window.clearTimeout(id);
     timers.clear();
+  }
+  // A modal must not spend a speed pick or count as time thinking about a reply.
+  function pauseRound() {
+    const paused = Date.now();
+    const pending = Array.from(timers.values());
+    clearTimers();
+    return () => {
+      shownAt += Date.now() - paused;
+      for (const { fn, due } of pending) later(fn, Math.max(0, due - paused));
+    };
+  }
+  async function copyAgentPrompt() {
+    if (locked || document.querySelector("dialog[open]")) return;
+    const resume = pauseRound();
+    const dialog = add(document.body, "dialog", "agent-copy");
+    dialog.setAttribute("aria-labelledby", "handoff-title");
+    const title = add(dialog, "h2", "big", "Copying prompt…");
+    title.id = "handoff-title";
+    title.setAttribute("aria-live", "polite");
+    add(dialog, "p", "", "Paste it into ChatGPT, Claude or your agent. It’ll take the whole quiz as you and give you a link to your results.");
+    const play = button(dialog, "action dark", "Keep playing", () => dialog.close());
+    dialog.onclose = () => {
+      dialog.remove();
+      resume();
+    };
+    dialog.showModal();
+    try {
+      await navigator.clipboard.writeText(agentPrompt);
+      title.textContent = "Prompt copied.";
+    } catch {
+      if (!dialog.isConnected) return;
+      title.textContent = "Copy this prompt";
+      const field = add(dialog, "textarea");
+      field.readOnly = true;
+      field.setAttribute("aria-label", "Agent prompt to copy");
+      field.value = agentPrompt;
+      play.before(field);
+      field.focus();
+      field.select();
+    }
   }
   function header(scene, stamp) {
     scene.classList.add("chat");
@@ -684,19 +725,15 @@
       showResult(scene);
       return;
     }
+    if (agentPrompt && !opening) {
+      const copy = button(info, "prompt-link", "Copy agent prompt", copyAgentPrompt);
+      copy.setAttribute("aria-haspopup", "dialog");
+    }
     if (["chat", "react", "epilogue"].includes(q.kind)) {
       if (i === 0 && profile && !receipts) {
         const trigger = button(info, "github-link", profile.label, () => {
           if (locked) return;
-          const paused = Date.now();
-          const pending = Array.from(timers.values());
-          clearTimers();
-          profile.edit(false, () => {
-            // Pause both the reply clock and Max’s nudges while typing.
-            shownAt += Date.now() - paused;
-            for (const { fn, due } of pending)
-              later(fn, Math.max(0, due - paused));
-          });
+          profile.edit(false, pauseRound());
         });
         trigger.id = "github-start";
       }

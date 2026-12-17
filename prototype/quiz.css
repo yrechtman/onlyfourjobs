@@ -166,7 +166,7 @@ header {
   min-height: 44px;
   color: var(--gray);
 }
-#stage:has(.intro, .work) header,
+#stage:has(.intro) header,
 #track:empty, #note:empty {
   display: none;
 }
@@ -185,6 +185,45 @@ header {
 }
 #note {
   font-size: 14px;
+}
+#note:has(.prompt-link) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-left: auto;
+}
+#track:not(:empty):has(~ #note .prompt-link) {
+  min-width: 22%;
+  gap: clamp(2px, .5vw, 4px);
+}
+.prompt-link {
+  flex: none;
+  color: var(--blue);
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+.prompt-link:hover { text-decoration: underline; }
+.agent-copy {
+  width: min(91vw, 410px);
+  padding: 24px;
+  border: 2px solid;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 5px 5px var(--ink);
+}
+.agent-copy::backdrop { background: #11111196; }
+.agent-copy h2.big { font-size: clamp(36px, 10vw, 48px); }
+.agent-copy p { margin: 16px 0 22px; line-height: 1.4; }
+.agent-copy textarea {
+  width: 100%;
+  height: min(24svh, 180px);
+  font: 500 16px/1.35 var(--mono);
+  margin-bottom: 14px;
+}
+body:has(.agent-copy[open]) .timer i { animation-play-state: paused; }
+@media (max-width: 365px) {
+  #note:has(.prompt-link) { gap: 8px; font-size: 13px; }
 }
 .bottom {
   margin-top: auto;

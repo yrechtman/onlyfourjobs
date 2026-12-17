@@ -1539,6 +1539,61 @@ async function githubFetch(url) {
   throw Error("Unexpected request");
 }
 
+test("Both hosted quizzes copy the setup prompt in one tap without losing the current chat", async () => {
+  const expected = require("../agent/quiz.cjs").pastePrompt();
+  for (const page of ["index", "play"]) {
+    const writes = [];
+    const { $, click, timers, tick } = quiz(false, "dist/web/" + page + ".html", {
+      keepWork: true,
+      navigator: { clipboard: { writeText: async text => writes.push(text) } },
+    });
+    $("#work-input").value = "unsubmitted work description";
+    await $(".prompt-link").onclick();
+    assert.equal($(".agent-copy h2").textContent, "Prompt copied.");
+    $(".agent-copy .action").click();
+    assert.equal($("#work-input").value, "unsubmitted work description");
+    $(".work-skip").click();
+    tick(420);
+    const question = $("#scene");
+    await $(".prompt-link").onclick();
+    assert.deepEqual(writes, [expected, expected]);
+    assert.ok($(".agent-copy[open]"));
+    assert.equal(timers.size, 0);
+    $(".agent-copy").close();
+    assert.equal($(".agent-copy"), null);
+    assert.equal($("#scene"), question);
+    assert.equal(timers.size, 2);
+    click(0);
+    tick(300);
+    assert.equal($("#count").textContent, "02 / 14");
+  }
+});
+
+test("The speed round waits for manual prompt copying and resumes the same pair", async () => {
+  const { $, click, timers, window } = quiz(true, "dist/web/index.html", {
+    navigator: { clipboard: { writeText: async () => { throw Error("Denied"); } } },
+  });
+  for (let i = 0; i <= SPEED; i++) click(0);
+  const pair = $(".duel");
+  assert.ok(pair && $(".timer"));
+  let selected;
+  window.HTMLTextAreaElement.prototype.select = function () { selected = this.value; };
+  try {
+    await $(".prompt-link").onclick();
+    assert.equal(selected, require("../agent/quiz.cjs").pastePrompt());
+    assert.ok($(".agent-copy textarea").readOnly);
+    assert.doesNotMatch($(".agent-copy h2").textContent, /copied/i);
+    assert.equal(timers.size, 0);
+    $(".agent-copy .action").click();
+    assert.equal($(".duel"), pair);
+    assert.equal(timers.size, 4);
+    click(0);
+    assert.notEqual($(".duel"), pair);
+  } finally {
+    delete window.HTMLTextAreaElement.prototype.select;
+  }
+});
+
 test("Copy link writes only the page's public URL without opening Share or starting a quiz", async () => {
   for (const [page, path] of [["index", ""], ["play", "play"]]) {
     const writes = [];

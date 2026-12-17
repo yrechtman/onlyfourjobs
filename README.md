@@ -44,6 +44,8 @@ After launch, Jo hands you a retro award built from your week, then The Launch W
 
 ## Agent mode
 
+**Copy agent prompt** is available throughout the hosted quiz, including the opening chat. It copies the same full prompt as the setup page. The agent answers independently. The player’s work description, handles and partial answers stay out of the prompt. **Keep playing** resumes the current round, including any remaining time.
+
 Copy the launch week prompt from the [setup page](https://onlyfourjobs.com/agent) and paste it into your chatbot. The agent fills in the link in chat using the context it already has. Open it to see six downloadable cards, the four scores and the choices behind them. The cover uses your job’s artwork. Card four shows your pop-culture match and the other portraits in your type, just like the web quiz. Existing result links work too. Claude Code users can also connect to `https://onlyfourjobs.com/mcp` for one run or add it permanently. See the [design notes](docs/agent-mode.md).
 
 The optional one-liner appears on the card and in link previews. Check it before sharing. Anyone with the link can recover every answer, including the confessions. Sharing the PNG file alone shows only the card. We log the job and agent type for usage counts.

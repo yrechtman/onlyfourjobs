@@ -194,6 +194,10 @@ function quizPage(posters, faces, track = false, web = false, matches = null, pa
   ]
     .map(readQuiz)
     .join("\n")
+    // Embed the same text as /agent so the copy runs in the tap, even on Safari.
+    .replace("/*AGENT_PROMPT*/ null", () => web
+      ? JSON.stringify(require("../agent/quiz.cjs").pastePrompt()).replaceAll("<", "\\u003c")
+      : "null")
     .replace("../design/art/launch-party.webp", () => partyUrl || "data:image/webp;base64," + partySheet.toString("base64"))
     .replace(/\/\*POSTERS\*\/\s*null/, () => JSON.stringify(posters))
     .replace(/\/\*MATCHES\*\/\s*null/, () => JSON.stringify(matches));
