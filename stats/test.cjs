@@ -1922,3 +1922,54 @@ test("A late profile story cannot survive an edit, removal or replay", async () 
   session.reset();
   assert.equal(calls[2].opts.signal.aborted,true);
 });
+
+test("Local stories survive unavailable copy, yield to a reviewed story, and clear on edit", async () => {
+  const sent = { job:"hot", scene:"serendipity", x:[
+    "You index guest lists from invites.", "You discuss booking a venue.",
+  ] };
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  const reviewed = "You index guest lists. You’d give the seating chart a search bar.";
+  for (const status of [200, 204, 503, 0]) {
+    const session = portrait.session(async () => {
+      if (!status) throw new DOMException("slow", "TimeoutError");
+      return status === 200 ? Response.json({story:reviewed}) : new Response(null, {status});
+    });
+    const first = session.read(sent);
+    assert.match(first, /guest lists from invites/);
+    assert.ok(portrait.safe(first));
+    await tick();
+    assert.equal(session.read(sent), status === 200 ? reviewed : first);
+    assert.equal(session.read({...sent, x:["You index recipes.", "You attend parties with guest lists."]}), undefined);
+    assert.equal(session.read({...sent, scene:"exit"}), undefined);
+    assert.equal(session.read({...sent, x:["You never index guest lists.",sent.x[1]]}), undefined);
+    session.reset();
+  }
+  for (const [scene, github, noun] of [
+    ["repeat","You deduplicate payments after a failed checkout.","payment"],
+    ["exit","You capped cloud costs on a new service.","cloud costs"],
+    ["meeting","You built a browser extension for your team.","browser extension"],
+  ]) {
+    const session = portrait.session(async () => new Response(null,{status:204}));
+    const line = session.read({job:"smooth", scene, github});
+    assert.ok(portrait.safe(line) && line.includes(noun));
+    assert.equal(session.read({job:"smooth",github}),undefined);
+  }
+});
+
+test("Story review gets its own deadline and failures identify only the stage", async () => {
+  const sent = {...activity, scene:"karaoke"};
+  const draft = {detail:"notes into karaoke lyrics",story:"You turned meeting notes into karaoke lyrics. The agenda needs a chorus."};
+  for (const [stage, expected] of [[1,"story_writer_timeout"],[2,"story_review_timeout"],[3,"story_veto"]]) {
+    const signals = [], log = [];
+    const result = portraitModel.analyze(sent, "mock", async (_, options) => {
+      signals.push(options.signal);
+      if (signals.length === stage) throw new DOMException("sensitive detail", "TimeoutError");
+      const content = JSON.stringify(signals.length === 1 ? draft : {keep:false,problem:"sensitive detail"});
+      return Response.json({choices:[{message:{content}}]});
+    }, code => log.push(code));
+    if (stage < 3) await assert.rejects(result, {name:"TimeoutError"});
+    else assert.equal(await result,null);
+    if (signals.length === 2) assert.notEqual(signals[0],signals[1]);
+    assert.deepEqual(log,[expected]);
+  }
+});

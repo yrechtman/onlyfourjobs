@@ -70,10 +70,12 @@ const reviewSchema = {
   type: "object", additionalProperties: false, required: ["problem", "keep"],
   properties: { problem: { type: "string" }, keep: { type: "boolean" } },
 };
-async function analyze(sent, token, fetcher = fetch) {
-  // Both stages share a deadline. A review can veto, never rewrite or retry.
-  const signal = AbortSignal.timeout(8000);
+async function analyze(sent, token, fetcher = fetch, report = console.warn) {
+  // Keep the existing cover deadline. A story can arrive after the reveal,
+  // so give its reviewer a separate window even when the writer runs long.
+  const coverDeadline = sent.scene ? null : AbortSignal.timeout(8000);
   async function ask(settings, system, payload, name, shape) {
+    const signal = coverDeadline ?? AbortSignal.timeout(name === "story" ? 10000 : 5000);
     const response = await fetcher("https://ai-gateway.vercel.sh/v1/chat/completions", {
       method: "POST", signal,
       headers: { authorization: "Bearer " + token, "content-type": "application/json" },
@@ -95,11 +97,25 @@ async function analyze(sent, token, fetcher = fetch) {
   if (sent.scene) {
     const { scene, ...facts } = sent;
     const payload = { ...facts, headline: readBeats[scene][0] };
-    const story = checkStory(sent, await ask(writer, storyPrompt, payload, "story", storySchema));
-    if (!story) return null;
-    const verdict = await ask(reviewer, storyReview,
-      { ...payload, caption: story.story }, "review", reviewSchema);
-    return verdict?.keep === true && typeof verdict.problem === "string" ? story : null;
+    // Log only the failed stage. Never log observations, drafts or review text.
+    let stage = "writer";
+    try {
+      const draft = await ask(writer, storyPrompt, payload, "story", storySchema);
+      const story = checkStory(sent, draft);
+      if (!story) {
+        report(draft?.story === "" ? "story_abstained" : "story_invalid_draft");
+        return null;
+      }
+      stage = "review";
+      const verdict = await ask(reviewer, storyReview,
+        { ...payload, caption: story.story }, "review", reviewSchema);
+      if (verdict?.keep === true && typeof verdict.problem === "string") return story;
+      report(verdict?.keep === false ? "story_veto" : "story_invalid_review");
+      return null;
+    } catch (error) {
+      report("story_" + stage + (error.name === "TimeoutError" ? "_timeout" : "_error"));
+      throw error;
+    }
   }
   const lines = check(sent, await ask(writer, prompt, sent, "portrait", schema));
   if (!lines) return null;

@@ -31,6 +31,39 @@ const portraitCopy = (() => {
     const facts = select("smooth", evidence.publicFacts, handles);
     return facts && { ...facts, job, scene: evidence.pick.key };
   }
+  // Give the card an immediate second beat while the writer works. Require
+  // both an action and its subject in ONE vetted observation. Only the
+  // closed vocabulary below can reach the PNG, never an arbitrary excerpt.
+  function localStory({ scene, job, github, x }) {
+    if (!scene) return;
+    for (const fact of [github, ...(x || [])]) {
+      if (!safe(fact) || /\b(?:not|never|without|avoid\w*|stop\w*|refus\w*|don['’]t)\b/i.test(fact)) continue;
+      const text = fact.toLowerCase();
+      if (job === "hot" && ["serendipity", "hot/hot", "coffee", "neighbors", "guest-list"].includes(scene) &&
+          /\b(?:automat\w*|collect\w*|search\w*|index\w*|sync\w*|import\w*|track\w*|organize\w*)\b/.test(text)) {
+        const records = text.match(/\b(event history|guest lists?|contact lists?|address book|meeting notes|group chats?)\b/)?.[0];
+        if (!records) continue;
+        const sources = text.match(/\bfrom ((?:emails?|calendars?|invites?|rsvps?)(?: and (?:emails?|calendars?|invites?|rsvps?))?)\b/)?.[1];
+        return "You’d " + (sources ? "pull your " + records + " from " + sources : "search your " + records) +
+          " just to open with “Wait, were you at that thing?”";
+      }
+      if (["one-off", "repeat", "rehearsal", "postmortem"].includes(scene) &&
+          /\b(?:retry|retries|deduplicat\w*|duplicate\w*|idempoten\w*)\b/.test(text)) {
+        const item = text.match(/\b(payments?|invoices?|orders?|charges?|refunds?)\b/)?.[0];
+        if (item) return "Your idea of a magic trick is clicking twice and making the second " + item.replace(/s$/, "") + " disappear.";
+      }
+      if (["exit", "forever", "promise", "hack-hour"].includes(scene) &&
+          /\b(?:limit\w*|budget\w*|cap|caps|capped|cut|track\w*)\b/.test(text)) {
+        const cost = text.match(/\b(cloud costs|hosting costs|cloud spend|compute costs|api costs)\b/)?.[0];
+        if (cost) return "You’d let them keep the free trial. You’d just put the " + cost + " on the founder’s personal card.";
+      }
+      if (["meeting", "prototype", "demo-first", "argument"].includes(scene) &&
+          /\b(?:built|shipped|prototyped|made|created)\b/.test(text)) {
+        const tool = text.match(/\b(browser extension|chat bot|chatbot|command line tool|dashboard|plugin)\b/)?.[0];
+        if (tool) return "You’d send a " + tool + " as a reply to “just thinking out loud here.”";
+      }
+    }
+  }
   function session(fetcher = (...args) => fetch(...args)) {
     let active;
     function reset() {
@@ -65,7 +98,7 @@ const portraitCopy = (() => {
       const key = JSON.stringify(sent);
       if (active?.key !== key) {
         reset();
-        active = { key, scene: sent.scene, controller: new AbortController() };
+        active = { key, scene: sent.scene, value: localStory(sent), controller: new AbortController() };
         request(active);
       }
       active.show = show;

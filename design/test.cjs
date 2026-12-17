@@ -3177,3 +3177,19 @@ test("An unavailable X hint asks for no handle and never costs a lookup", async 
   assert.match(read.error, /closed/);
   assert.deepEqual(requests, [["/api/x", "GET", undefined]]);
 });
+
+test("A relationship builder who automates gets a winning-job scene with a profile", () => {
+  const answers = consistent("hot");
+  answers[5] = true;
+  answers[10] = "sre";
+  answers[PARTY] = "aaa"; // Keep the karaoke scene out of this pair.
+  const report = game.result(answers);
+  assert.equal(report.id, "hot");
+  const gh = {state:"read",subject:"slop",sampled:5,evidence:"You built a tool to index guest lists."};
+  const read = playerEvidence(game, answers, report, gh);
+  assert.equal(read.pick.key, "serendipity");
+  assert.deepEqual(read.pick.refs, [4,6]);
+  assert.notEqual(playerEvidence(game, answers, report).pick.key, "serendipity");
+  answers[5] = false;
+  assert.notEqual(playerEvidence(game, answers, report, gh).pick.key, "serendipity");
+});

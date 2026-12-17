@@ -183,6 +183,10 @@ const readBeats = {
     "You’re booked solid until somebody mentions dinner.",
     "Coffee gets you one conversation. A table for six comes with five introductions.",
   ],
+  serendipity: [
+    "You’ve automated the chance encounter.",
+    "You know somebody at every dinner. You’d just like a push notification when they walk in.",
+  ],
   argument: [
     "You’ll automate five minutes of work and prototype your side of an argument.",
     "Some people rehearse arguments in the shower. Yours have release notes.",
@@ -380,6 +384,11 @@ function playerEvidence(game, answers, report, github, x) {
     add("hack-hour", "slop", calendar, deal, 2);
   if (calendar.choice === "hot" && speed.picks[1] === "Dinner")
     add("coffee", "hot", calendar, speed, 1);
+  // The reporter from dinner plus a day spent automating a five-minute task.
+  // Give the profile writer the overlap with the winning job, not just the runner-up.
+  if (publicFacts.length && report.id === "hot" && open.choice === "hot" &&
+      crisis.choice === "hot" && automate.guilty)
+    add("serendipity", "hot", crisis, automate, 2);
   if (demo.guilty && automate.guilty)
     add("argument", "sre", automate, demo, 1);
   if (demo.guilty && killed.guilty)
