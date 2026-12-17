@@ -1466,7 +1466,25 @@ div.chat {
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
-.agent-link, .more-cards {
+.intro-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: clamp(14px, 6cqi, 26px);
+}
+.intro-tools input {
+  width: 100%;
+  padding: 8px;
+  font: 16px Inter, sans-serif;
+  text-align: center;
+}
+.copy-link {
+  min-width: 4.5em;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.agent-link, .copy-link, .more-cards {
   display: flex;
   align-items: center;
   justify-content: center;

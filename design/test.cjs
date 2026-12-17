@@ -1539,6 +1539,43 @@ async function githubFetch(url) {
   throw Error("Unexpected request");
 }
 
+test("Copy link writes only the page's public URL without opening Share or starting a quiz", async () => {
+  for (const [page, path] of [["index", ""], ["play", "play"]]) {
+    const writes = [];
+    const { $, tick } = quiz(true, "dist/web/" + page + ".html", {
+      keepIntro: true,
+      navigator: { clipboard: { writeText: async text => writes.push(text) } },
+    });
+    $("#intro-github").value = "private-handle";
+    const copy = $(".copy-link");
+    assert.equal(copy.type, "button");
+    await copy.onclick();
+    assert.deepEqual(writes, ["https://onlyfourjobs.com/" + path]);
+    assert.equal(copy.textContent, "Copied!");
+    tick(2000);
+    assert.equal(copy.textContent, "Copy link");
+    assert.equal($("#intro-github").value, "private-handle");
+  }
+});
+
+test("A denied clipboard write offers selectable plain text instead of reporting success", async () => {
+  const { $, $$, window } = quiz(true, "dist/web/index.html", {
+    keepIntro: true,
+    navigator: { clipboard: { writeText: async () => { throw Error("Denied"); } } },
+  });
+  let selected;
+  window.HTMLInputElement.prototype.select = function () { selected = this.value; };
+  try {
+    await $(".copy-link").onclick();
+    await $(".copy-link").onclick();
+    assert.equal($$(".intro-tools input").length, 1);
+    assert.equal(selected, "https://onlyfourjobs.com/");
+    assert.equal($(".copy-link").textContent, "Copy link");
+  } finally {
+    delete window.HTMLInputElement.prototype.select;
+  }
+});
+
 test("The intro explains the premise, credits the post and offers GitHub", async () => {
   const { $, $$, start, answerWork } = quiz(true, "dist/web/index.html", {
     unified: false,

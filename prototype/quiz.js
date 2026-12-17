@@ -593,7 +593,31 @@
     }
     const go = add(form, "button", "action dark", "Take the quiz →");
     go.type = "submit";
-    if (asks) add(form, "a", "agent-link", "Let my AI agent take it").href = "/agent";
+    if (asks) {
+      const tools = add(form, "div", "intro-tools");
+      add(tools, "a", "agent-link", "Let my AI agent take it").href = "/agent";
+      // Copy just the public address, without a share-sheet preview or player data.
+      const url = document.querySelector('link[rel="canonical"]').href;
+      let reset;
+      const copy = button(tools, "copy-link", "Copy link", async () => {
+        window.clearTimeout(reset);
+        try {
+          await navigator.clipboard.writeText(url);
+          copy.textContent = "Copied!";
+          reset = window.setTimeout(() => { copy.textContent = "Copy link"; }, 2000);
+        } catch {
+          // If clipboard access is blocked, select the same plain text for manual copying.
+          if (!tools.isConnected) return;
+          const field = tools.querySelector("input") || add(tools, "input");
+          field.readOnly = true;
+          field.value = url;
+          field.setAttribute("aria-label", "Quiz link to copy");
+          field.focus();
+          field.select();
+        }
+      });
+      copy.setAttribute("aria-live", "polite");
+    }
     const byline = add(scene, "p", "pitch", "2 min · Based on ");
     credit(byline, "a post", links.post);
     byline.append(" by ");
