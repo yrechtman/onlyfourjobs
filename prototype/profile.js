@@ -171,7 +171,7 @@ const receiptsProfile = (() => {
       ? text : null;
   }
   // The copy cards 2, 3 and 5 need when receipts shaped the result.
-  function view(report, sources, scored) {
+  function view(report, sources, scored, rules = game) {
     if (!scored || !report.combined) return null;
     const used = providers.filter((k) => contributes(sources[k]) && scored.bySource[k]);
     const read = used.filter((k) => sources[k].state === "read");
@@ -180,7 +180,7 @@ const receiptsProfile = (() => {
     const quizTop = report.quiz.id;
     const tops = Object.fromEntries(read.map((k) => [k, topOf(scored.bySource[k])]));
     const clear = read.filter((k) => tops[k]);
-    const title = (k) => game.roles[k].title;
+    const title = (k) => rules.roles[k].title;
     const moved = report.combined && final !== report.quiz.id;
     let verdict;
     if (moved && used.length === 1 && optOut.length)

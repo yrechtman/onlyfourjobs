@@ -182,6 +182,14 @@ function quizPage(posters, faces, track = false, web = false, matches = null, pa
     track &&
     process.env.VERCEL_ENV === "production" &&
     process.env.PROFILE === "1";
+  // A fresh agent link loads the very same readers as this build of the
+  // quiz. Ordinary deck and PNG visits do not load or run any of them.
+  if (web) {
+    const readers = ["game.js", "evidence.js", "stash.js", "github.js",
+      ...(xPilot ? ["x.js"] : []), "profile.js", "portrait.js", "agent-profile.js"];
+    fs.writeFileSync(path.join(dest, "web", "agent-profile.js"),
+      unified ? readers.map(readQuiz).join("\n") : "export default async () => null;\n");
+  }
   const scripts = [
     "game.js",
     "evidence.js",

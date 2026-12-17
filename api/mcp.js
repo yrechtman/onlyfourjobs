@@ -5,7 +5,7 @@ const agent = require("../agent/quiz.cjs");
 const card = require("../agent/card.cjs");
 
 const versions = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const instructions = `Only Four Jobs is a startup personality quiz. Call take_quiz, check your user's public GitHub and X profiles with available read-only tools, answer as they would actually behave, then call submit_answers. Skip uncertain or inaccessible accounts and finish from existing context without questions. Never submit handles, profile links or raw activity. Return the result link directly and leave it unopened.`;
+const instructions = `Only Four Jobs is a startup personality quiz. Call take_quiz, identify your user's GitHub and X handles from supplied links, existing context or connected identities, then call submit_answers with their likely choices and each known handle. Omit uncertain handles and finish without questions. Only Four Jobs reads public activity when the user opens the link. Do not fetch activity yourself. Return the exact link including any # fragment and leave it unopened.`;
 
 const tools = [
   {
@@ -20,7 +20,7 @@ const tools = [
     name: "submit_answers",
     title: "Score the quiz and make six cards",
     description:
-      "Send answers and a funny one-liner in tell based on something you actually saw your human do. Omit tell if unsure. Returns the score, cover image, six PNG links and the full deck. " + agent.shareNotice,
+      "Send answers, each known GitHub and X handle, and a funny one-liner in tell based on something you actually saw your human do. Omit tell if unsure. With handles, the user opens the returned link to score the full deck. Without handles, the six cards are ready immediately. " + agent.shareNotice,
     inputSchema: agent.schema,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   },
@@ -84,14 +84,33 @@ function call(name, args, root) {
           { type: "text", text: "Fix these and call submit_answers again:\n- " + errors.join("\n- ") },
         ],
       };
-    const r = agent.report(args);
+    // Handles belong only to the first player link, never the encoded answer
+    // set, agent tracking, image URLs or a provisional card shown in chat.
+    const { github, x, ...answers } = args;
+    const r = agent.report(answers);
     const share = root + "/a/" + r.code;
+    console.log("agent_result", r.id, r.agent);
+    require("../stats/agent-tracking.cjs")("mcp", r);
+    if (answers.party && (github || x)) {
+      const profiles = new URLSearchParams();
+      if (github) profiles.set("github", github.replace(/^@/, ""));
+      if (x) profiles.set("x", x.replace(/^@/, ""));
+      const link = share + "#" + profiles;
+      const text = [
+        "Return this link exactly, including the # fragment. Leave it unopened. The site scores the profiles when the user opens it.",
+        "[See my six cards and answers](" + link + ")",
+        ...(r.tell ? [r.tell] : []),
+        agent.shareNotice,
+      ].join("\n");
+      return {
+        content: [{ type: "text", text }],
+        structuredContent: { share: link, ...(r.tell ? { tell: r.tell } : {}) },
+      };
+    }
     const cards = card.deck(r).map(({ format, label, alt }) => ({
       format, label, alt, url: share + "/" + card.imagePath(format),
     }));
     const image = card.png(r).toString("base64");
-    console.log("agent_result", r.id, args.agent);
-    require("../stats/agent-tracking.cjs")("mcp", r);
     return {
       content: [
         { type: "text", text: summary(r, root, cards) },

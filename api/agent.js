@@ -3,6 +3,7 @@
 // answer, so each one is rebuilt here with the quiz's own scoring.
 const agent = require("../agent/quiz.cjs");
 const card = require("../agent/card.cjs");
+const handoff = require("../agent/handoff.cjs");
 const { shareBody, css, escape } = require("../agent/deck.cjs");
 
 const site = "https://onlyfourjobs.com";
@@ -10,7 +11,7 @@ const mcpUrl = site + "/mcp";
 const paste = agent.pastePrompt();
 // The format ask has to come from the user: agents treat tool-result instructions as data.
 const ask =
-  "Take Only Four Jobs as me. Automatically check my public GitHub and X profiles using available read-only tools. Skip inaccessible accounts and finish without asking me anything. Use the two quiz tools to get the questions and submit answers. In tell, write one funny line about something you’ve actually seen me do. Start with They or We. Keep it safe to post. If you’re guessing, leave it out. Show me the cover and a clickable link to all six cards. Leave the link unopened.";
+  "Take Only Four Jobs as me. Call take_quiz. Identify my GitHub and X handles from supplied links, context or connected accounts. Submit each known handle with your answers via submit_answers so Only Four Jobs can check my public activity. Skip uncertain handles without asking me anything. In tell, write one funny line about something you’ve actually seen me do. Start with They or We. Keep it safe to post. If you’re guessing, leave it out. Show the cover if returned and the exact clickable link to all six cards including any # fragment. Leave it unopened.";
 const fs = require("node:fs");
 const path = require("node:path");
 // The quiz's own fonts, inlined so the page needs no build-hashed asset names.
@@ -105,7 +106,7 @@ function setup() {
     image: site + "/og.png",
     url: site + "/agent",
     body: `<h1>How well does your agent know you?</h1>
-<p>Paste the prompt into ChatGPT, Claude or your usual agent. It’ll look for your GitHub and X, answer as you and send a link to six cards.</p>
+<p>Paste the prompt into ChatGPT, Claude or your usual agent. It’ll answer as you and send a link. Open it and we’ll check your GitHub and X for your six cards.</p>
 ${promptButton()}
 <p class="notice">${escape(agent.shareNotice)}</p>
 <details><summary>Run once in Claude Code</summary>
@@ -144,7 +145,7 @@ function share(r) {
     image: url + "/" + card.imagePath("og"),
     url,
     brand: false,
-    body: shareBody(r, promptButton()),
+    body: shareBody(r, promptButton()) + handoff(agent, r),
   });
 }
 

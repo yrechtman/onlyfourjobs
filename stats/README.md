@@ -10,7 +10,7 @@ Run `npm run roundup` to refresh `outputs/Only-Four-Jobs-Roundup.html`. For a da
 
 The new fields live in `quiz.run_profiles`. The `entered` and `used` masks use 1 for GitHub and 2 for X. The ten card bits in order are portrait, read, split, match, blind spot, GitHub, X, party, cofounder and references. The six click bits are agent entry, successful prompt copy, quiz link copy, author, subscription and article. Agent entry formerly counted visits to setup from the intro. It now counts opening the handoff anywhere in the quiz, including when clipboard access fails. At the X pilot limit, `closed` means no lookup was available and `full` means a handle was submitted without a successful lookup. The handle-only option costs no lookup and does not affect scoring.
 
-Agent submissions go to `quiz.agent_results` separately. A successful prompt redirect or MCP submission counts once each time it runs. Reopening a redirect can duplicate a submission. Agent cards provide no account identity.
+Agent submissions go to `quiz.agent_results` separately. A successful prompt redirect or MCP submission counts once each time it runs. Reopening a redirect can duplicate a submission. These counts use the agent’s quiz-only result before the player opens the link and the profile readers run. The submission record excludes handles. Viewing the combined deck or its images adds no submission.
 
 ## Production dashboard
 

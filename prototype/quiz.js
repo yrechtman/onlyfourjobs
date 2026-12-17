@@ -309,7 +309,7 @@
     const title = add(dialog, "h2", "big", "Copying prompt…");
     title.id = "handoff-title";
     title.setAttribute("aria-live", "polite");
-    add(dialog, "p", "", "Paste it into ChatGPT, Claude or your usual agent. It’ll look for your GitHub and X, take the quiz as you and send back a link to six cards.");
+    add(dialog, "p", "", "Paste it into ChatGPT, Claude or your usual agent. It’ll find your handles and answer as you. Open its link and we’ll check GitHub and X for your six cards.");
     const backLabel = opening ? "Back to the start" : document.body.classList.contains("result") ? "Back to my result" : "Keep playing";
     const play = button(dialog, "action dark", backLabel, () => dialog.close());
     credit(dialog, "Claude Code and MCP setup", "/agent", "agent-setup");

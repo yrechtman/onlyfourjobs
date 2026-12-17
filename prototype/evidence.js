@@ -323,7 +323,7 @@ const readBeats = {
 
 // A per-deck snapshot. The score answers "which job?". These weights answer
 // "which two moments say the most about this person?". Never award points here.
-function playerEvidence(game, answers, report, github, x) {
+function playerEvidence(game, answers, report, github, x, replayProfile = false) {
   const rounds = game.trace(answers);
   const [open, link, , crisis, calendar, automate, deal, speed, demo, laptop,
     review, killed, final, launch] = rounds;
@@ -410,11 +410,13 @@ function playerEvidence(game, answers, report, github, x) {
     add("coffee", "hot", calendar, speed, 1);
   // The reporter from dinner plus a day spent automating a five-minute task.
   // Give the profile writer the overlap with the winning job, not just the runner-up.
-  if (publicFacts.length && report.id === "hot" && open.choice === "hot" &&
+  // A shared agent card can replay a selected scene without the original facts.
+  const hasProfile = replayProfile || publicFacts.length > 0;
+  if (hasProfile && report.id === "hot" && open.choice === "hot" &&
       crisis.choice === "hot" && automate.guilty)
     add("serendipity", "hot", crisis, automate, 2);
   // Extra angles for the profile read. Never infer an answer from a timeout.
-  if (publicFacts.length) {
+  if (hasProfile) {
     if (link.guilty && speed.picks[1] === "Dinner")
       add("introductions", "hot", link, speed);
     if (demo.guilty && speed.picks[4] === "Build it")

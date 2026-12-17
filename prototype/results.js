@@ -861,7 +861,7 @@ function agentWords(line) {
 // Only the agent cover and its wide social preview need separate layouts.
 function renderAgentCard(canvas, report, format = "card", art, mark, caption) {
   if (format !== "card" && format !== "og" && format !== "match")
-    return renderCard(report, null, agentPages[format], null, canvas, { mark });
+    return renderCard(report, null, agentPages[format], report.profileView, canvas, { mark });
   const c = canvas.getContext("2d");
   const role = game.roles[report.id];
   const paper = "#f8f7ef",
@@ -913,6 +913,7 @@ function renderAgentCard(canvas, report, format = "card", art, mark, caption) {
     rect(0, 0, 580, 630, role.color);
     c.imageSmoothingQuality = "high";
     text(intro, 26, 64, 30, "800 Inter", role.ink);
+    if (report.profileView) text(report.profileView.stamp, 554, 64, 22, "800 Inter", role.ink, 265, "right");
     rect(26, 85, 528, 4, role.ink);
     c.drawImage(art, 0, 114, 1080, 333, 0, 89, 580, 179);
     c.drawImage(art, 86, 447, 908, 566, 0, 268, 580, 362);
@@ -947,8 +948,8 @@ function renderAgentCard(canvas, report, format = "card", art, mark, caption) {
     rect(0, 1265, 1080, 85, bg);
   }
   text("onlyfourjobs.com/agent  ·  @yrechtman", 48, 1320, 36, "800 Inter", fg, 610);
-  const footer = byline ? "ONLY FOUR JOBS" : agentSubtitle(report).toUpperCase();
-  text(footer, 1032, 1320, 37, "800 Inter", fg, 345, "right");
+  const footer = report.profileView?.stamp || (byline ? "ONLY FOUR JOBS" : agentSubtitle(report).toUpperCase());
+  text(footer, 1032, 1320, report.profileView ? 32 : 37, "800 Inter", fg, 345, "right");
 }
 if (typeof module !== "undefined") module.exports = {
   agentPages, cardNames, agentSubtitle, agentWords,

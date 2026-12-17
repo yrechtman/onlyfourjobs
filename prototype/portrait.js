@@ -115,12 +115,26 @@ const portraitCopy = (() => {
         reset();
         active = { key, scene: sent.scene, alternatives: sent.alternatives,
           value: initialStory(sent), controller: new AbortController() };
-        request(active);
+        active.ready = request(active);
       }
       active.show = show;
       return active.value;
     }
-    return { read, reset };
+    // An agent link needs a settled value to replay, without another request
+    // from each viewer. Keep the local copy if the writer misses its deadline.
+    async function settle(sent, ms) {
+      if (!sent) return;
+      read(sent);
+      const entry = active;
+      const timer = setTimeout(() => entry.controller.abort(), ms);
+      try {
+        await entry.ready;
+        return entry.value;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return { read, reset, settle };
   }
   return { input, select, storyInput, session, safe };
 })();

@@ -11,6 +11,10 @@ const escape = (s) =>
 const css = `
 main.result{max-width:970px;display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:42px;align-items:start;padding:clamp(16px,4vh,48px) 24px 44px}
 .gallery{min-width:0}
+.profile-status{position:sticky;top:0;z-index:1;padding:12px;text-align:center;background:#1145f4;color:white;font-weight:800}
+.checking:not(.preview) main.result,.checking .tools{display:none}
+.checking:not(.preview) .profile-status{display:grid;min-height:100svh;place-items:center;font-size:clamp(20px,5vw,40px)}
+.checking .deck a{pointer-events:none}
 .deck{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
 .deck::-webkit-scrollbar{display:none}
 .deck.ready{overflow:clip;touch-action:pan-y pinch-zoom}
@@ -36,6 +40,7 @@ main.result{max-width:970px;display:grid;grid-template-columns:minmax(0,1.18fr) 
 .summary h1{font-size:clamp(42px,6.3vw,64px);line-height:1.08;margin:18px 0 12px}
 .summary p{line-height:1.44}
 .scores{margin:20px 0;display:grid;gap:8px}
+.sources{font-size:12px;font-weight:800;letter-spacing:.02em;color:#56544e}
 .score{font-weight:800;font-size:15px;line-height:1.4}
 .job{min-width:7em}
 .track{background:#e5e3da;flex:1}
@@ -167,7 +172,9 @@ const title = (id) => game.roles[id].title;
 function explanation(r) {
   const [top, next, , low] = r.order;
   const gap = r.points[top] - r.points[next];
+  const changed = r.combined && r.quiz.id !== r.id ? "The quiz alone gave you " + title(r.quiz.id) + ". " : "";
   if (r.id === "smooth") {
+    if (r.combined) return changed + "All four jobs scored at least 5 out of 10 and finished within one point of each other.";
     const spread = r.points[top] - r.points[low];
     const confession = r.evidence.rounds.filter(q => q.kind === "confess" && q.guilty);
     const all = confession.length === 4
@@ -178,8 +185,8 @@ function explanation(r) {
       "Only " + (spread === 1 ? "one point separates" : spread + " points separate") +
       " first and last.") + all;
   }
-  return gap ? title(top) + " beat " + title(next) + " by " + gap + (gap === 1 ? " point." : " points.")
-    : title(top) + " won the tie on the most recent deliberate pick.";
+  if (gap) return changed + title(top) + " beat " + title(next) + " by " + gap + (gap === 1 ? " point." : " points.");
+  return changed + title(top) + (r.combined ? " won the tie on quiz ranking." : " won the tie on the most recent deliberate pick.");
 }
 
 function roundText(round) {
@@ -201,7 +208,11 @@ function shareBody(r, promptButton = "") {
     ? `<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="${mark}"/></svg>`
     : "";
   const base = "/a/" + r.code + "/";
-  const max = r.points[r.order[0]];
+  const max = r.combined ? 10 : r.points[r.order[0]];
+  const sources = r.profileView ? `<div class="sources">${escape(r.profileView.stamp)} · SCORES OUT OF 10</div>` : "";
+  const quizTotals = r.combined
+    ? `<p>Quiz points before profiles · ${r.quiz.order.map(id => escape(title(id)) + " " + r.quiz.points[id]).join(" · ")}</p>`
+    : "";
   const figures = cards.map(({ format, label, alt }, i) =>
     `<figure data-format="${format}" data-label="${escape(label)}" aria-label="${escape(label)}">
       <a href="${base}${imagePath(format)}"><img src="${base}${imagePath(format)}" width="1080" height="1350" alt="${escape(alt)}"${i ? ' loading="lazy"' : ''}></a>
@@ -227,9 +238,10 @@ function shareBody(r, promptButton = "") {
       <div class="heading"><a href="/?via=agent">Only Four Jobs</a><span>${logo}${escape(r.agentName)}</span></div>
       <h1>Why ${escape(r.title)}?</h1>
       <p>${escape(explanation(r))}</p>
-      <div class="scores">${scores}</div>
+      <div class="scores">${sources}${scores}</div>
       <details><summary>What ${escape(r.agentName)} picked</summary>
-        ${r.id === "smooth" ? `<p>Smooth means every job scored at least ${game.smoothFloor} and the four scores are within ${game.smoothSpread} points of each other.</p>` : ""}
+        ${quizTotals}
+        ${!r.combined && r.id === "smooth" ? `<p>Smooth means every job scored at least ${game.smoothFloor} and the four scores are within ${game.smoothSpread} points of each other.</p>` : ""}
         ${picks}</details>
       <a class="action" href="/?via=agent">Take the quiz</a>
       <div class="creator"><a href="https://x.com/yrechtman" rel="noreferrer">Follow @yrechtman</a>

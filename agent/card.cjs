@@ -50,16 +50,17 @@ function deck(r) {
   const title = roles[r.id].title;
   const { wanted, offer, ask } = cofounderAd(r);
   const target = wanted ? roles[wanted].title : "Anyone decisive";
+  const view = r.profileView;
   const points = ["slop", "sre", "adult", "hot"]
-    .map((id) => roles[id].title + " " + r.points[id] + " points").join(", ");
+    .map((id) => roles[id].title + " " + r.points[id] + (r.combined ? " of 10" : " points")).join(", ");
   const cover = r.tell ? "“" + r.tell + "”" : caption(r);
   const alt = {
-    card: title + ". " + cover + (r.tell ? "" : " " + agentSubtitle(r) + "."),
+    card: title + ". " + cover + (view ? " " + view.stamp + "." : r.tell ? "" : " " + agentSubtitle(r) + "."),
     read: title + ". " + (r.evidence?.pick.headline || r.core) + " " +
       (r.evidence?.story || r.receipts.join(" ")) + " " + r.pairing,
-    split: agentSubtitle(r) + ". " + points + ". " + r.mix,
+    split: (view ? view.verdict + " " + view.stamp + ". " : "") + agentSubtitle(r) + ". " + points + ". " + r.mix,
     match: artwork.matches[r.comp.name].alt,
-    blind: title + ". " + r.blind + (r.experiment ? " " + r.experiment : ""),
+    blind: title + ". " + r.blind + (r.experiment ? " " + r.experiment : "") + (view?.dissent ? " " + view.dissent : ""),
     cofounder: "Cofounder wanted. " + target + ". Me: " + title + ". " + offer + " You: " + ask + " DM me.",
   };
   return Object.entries(agentPages).map(([format, page]) => ({
