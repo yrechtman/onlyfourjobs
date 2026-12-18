@@ -4,6 +4,7 @@ const { email } = require("../prototype/legacy-email.cjs");
 const game = require("../prototype/game.js");
 const { agentMark } = require("./marks.cjs");
 const { deck, imagePath } = require("./card.cjs");
+const { stampFooter } = require("../prototype/results.js");
 
 const escape = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -127,20 +128,52 @@ const controls = `<script>
       share.disabled = files.get(save.href) === null;
     }
   };
+  // Only the original handoff has a signature. Consume it on this page,
+  // then keep the image, its download and the share sheet on one local PNG.
+  const stampFooter = ${stampFooter.toString()};
+  let player = "";
+  const signed = new Map();
+  async function sign(item) {
+    const img = item.querySelector("img");
+    const link = item.querySelector("a");
+    link.removeAttribute("href");
+    try {
+      await Promise.all([img.decode(), document.fonts.load("800 36px Inter")]);
+      const canvas = document.createElement("canvas");
+      canvas.width = 1080;
+      canvas.height = 1350;
+      const c = canvas.getContext("2d");
+      c.drawImage(img, 0, 0);
+      // Sample the paper and the divider so all four palettes stay intact.
+      const color = y => "rgb(" + c.getImageData(80, y, 1, 1).data.slice(0, 3).join(",") + ")";
+      stampFooter(c, player, color(1270), color(1261), 610, item.dataset.format === "card");
+      const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+      img.src = URL.createObjectURL(png);
+      img.alt = player + ". " + img.alt;
+    } catch { /* Fall back to the original server image. */ }
+    link.href = img.src;
+  }
   let index = 0;
   strip.classList.add("ready");
-  function select(i) {
+  async function select(i) {
     index = Math.min(slides.length-1, Math.max(0,i));
     strip.style.setProperty("--offset", -100 * index + "%");
     const item = slides[index];
     title.textContent = item.dataset.label;
     counter.textContent = (index + 1) + " / " + slides.length;
-    save.href = item.querySelector("img").src;
-    save.download = "only-four-jobs-" + item.dataset.format + ".png";
-    prepareShare();
     prev.disabled = index === 0;
     next.disabled = index === slides.length - 1;
     slides.forEach((slide,k) => slide.toggleAttribute("inert",k !== index));
+    if (player && ["card", "read", "split", "blind"].includes(item.dataset.format)) {
+      save.removeAttribute("href");
+      share.disabled = true;
+      if (!signed.has(item)) signed.set(item, sign(item));
+      await signed.get(item);
+      if (item !== slides[index]) return;
+    }
+    save.href = item.querySelector("img").src;
+    save.download = "only-four-jobs-" + item.dataset.format + ".png";
+    prepareShare();
   }
   function move(by) { select(index + by); }
   prev.onclick = () => move(-1);
@@ -165,6 +198,14 @@ const controls = `<script>
       move(e.key === "ArrowLeft" ? -1 : 1);
     }
   });
+  if (typeof history !== "undefined" && history.state?.agentPlayer) {
+    player = history.state.agentPlayer;
+    history.replaceState(null, "", location.pathname);
+  }
+  document.addEventListener("agent-player", event => {
+    player = event.detail;
+    select(index);
+  }, { once: true });
   select(0);
 })();
 </script>`;

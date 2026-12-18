@@ -161,13 +161,36 @@ function loadedCard(url, notify, fallback) {
   if (notify && !entry.done) entry.waiting.add(notify);
   return null;
 }
-// Use the top right of the header for the player's handle.
+// The match has no author line, so it keeps the handle in the header.
 function stampHandle(c, player, color) {
   c.fillStyle = color;
   c.font = "800 41px Inter";
   c.textAlign = "right";
   c.letterSpacing = -41 * 0.045 + "px";
   c.fillText(player, 1032, 80, 420);
+}
+// The original cover already has an author printed below the rule. Replace
+// that whole line, leaving room for the label on cards with a narrower footer.
+function stampFooter(c, player, bg, ink, width = 984, agentCover = false) {
+  const site = agentCover ? "onlyfourjobs.com/agent" : "onlyfourjobs.com";
+  const line = site + "  ·  " + player;
+  c.save();
+  c.fillStyle = bg;
+  c.fillRect(0, 1265, 48 + width, 85);
+  c.fillStyle = ink;
+  c.textAlign = "left";
+  c.letterSpacing = "-1.8px";
+  c.font = agentCover ? "800 36px Inter" : "800 39px Inter";
+  if (c.measureText(line).width <= width * 1.2) {
+    c.fillText(line, 48, 1320, width);
+  } else {
+    // GitHub usernames can be 39 characters long.
+    c.font = "800 32px Inter";
+    c.letterSpacing = "-1.4px";
+    c.fillText(site, 48, 1298, width);
+    c.fillText(player, 48, 1335, width);
+  }
+  c.restore();
 }
 // These are the two lines chosen from the player's decisions. Leave the portrait,
 // masthead and footer untouched. Web exports and agent fallbacks share this box.
@@ -187,7 +210,7 @@ function stampPortrait(c, role, lines) {
   c.restore();
 }
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
-// player: "@handle" from a GitHub or X read that worked, or "". onImage: called
+// player: the submitted "@handle" or "". onImage: called
 // when a pre-rendered card has loaded and can be drawn again with the handle.
 function renderCard(report, posters, index, bonus, targetCanvas, { player = "", onImage, mark } = {}) {
   const { id, points, line, sub, subtype, context, mix, blind, experiment, work } =
@@ -219,7 +242,8 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
       const c = canvas.getContext("2d");
       c.drawImage(image, 0, 0, 1080, 1350);
       if (caption) stampPortrait(c, role, caption);
-      if (player) {
+      if (player && !match) stampFooter(c, player, role.color, role.ink);
+      if (player && match) {
         // Sample the header because the match card has its own palette.
         const pixel = (x, y) => {
           const [r, g, b] = c.getImageData(x, y, 1, 1).data;
@@ -270,7 +294,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     rect(0, 0, 1080, 1350, bg);
     text("ONLY FOUR JOBS", 48, 80, 43);
     if (credit) stampAgentCredit(c, report, mark, ink);
-    else if (player) stampHandle(c, player, ink);
+    else if (player && i === 3) stampHandle(c, player, ink);
     rect(48, 108, 984, 6);
     // Shrink a long label rather than squeeze it.
     let size = 38;
@@ -283,7 +307,8 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
     rect(48, 1259, 984, 6);
     // Keep the offline and loading states identical to the printed match footer.
     if (i === 3) return text("onlyfourjobs.com", 48, 1320, 39);
-    text("onlyfourjobs.com  ·  @yrechtman", 48, 1320, 39);
+    if (player) stampFooter(c, player, bg, fg, 610);
+    else text("onlyfourjobs.com  ·  @yrechtman", 48, 1320, 39);
     text(
       cardNames[i].toUpperCase(),
       1032,
@@ -953,7 +978,7 @@ function renderAgentCard(canvas, report, format = "card", art, mark, caption) {
   text(footer, 1032, 1320, report.profileView ? 32 : 37, "800 Inter", fg, 345, "right");
 }
 if (typeof module !== "undefined") module.exports = {
-  agentPages, cardNames, agentSubtitle, agentWords,
+  agentPages, cardNames, agentSubtitle, agentWords, stampFooter,
   renderAgentCard, cofounderAd, pressureRead, referenceCheck,
   renderCofounderCard: (canvas, report) => renderCard(report, null, cofounderPage, null, canvas),
   renderReferenceCard(canvas, report, gh, x) {

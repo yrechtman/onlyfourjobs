@@ -324,7 +324,7 @@ test("Share page, card and link preview rebuild from the code alone", async () =
   assert.match(setup.body, /claude mcp add --transport http onlyfourjobs https:\/\/onlyfourjobs.com\/mcp/);
   const share = await get("/api/agent?c=" + code);
   assert.equal(share.status, 200);
-  assert.ok(share.body.includes('og:image" content="https://onlyfourjobs.com/a/' + code + '/og.png?art=6"'));
+  assert.ok(share.body.includes('og:image" content="https://onlyfourjobs.com/a/' + code + '/og.png?art=7"'));
   assert.match(share.body, /My agent says I&#39;m a Slop Cannon/);
   assert.match(share.headers["cache-control"], /s-maxage=3600/);
   assert.deepEqual(pngSize((await get("/api/agent?c=" + code + "&f=card")).body), [1080, 1350]);
@@ -678,7 +678,7 @@ test("All six agent images are addressable from chat and the share page", async 
   for (const item of cards) {
     const url = new URL(item.url);
     assert.equal(url.origin + url.pathname, share + "/" + item.format + ".png");
-    assert.equal(url.search, item.format === "card" ? "?art=6" : ["read", "match"].includes(item.format) ? "?art=4" : "?art=3");
+    assert.equal(url.search, item.format === "card" ? "?art=7" : ["read", "match"].includes(item.format) ? "?art=4" : "?art=3");
     assert.ok(html.includes('src="' + url.pathname + url.search + '"'));
     assert.ok(item.alt.includes("Answered by Claude Code."));
     assert.ok(done.content[0].text.includes(item.url));
