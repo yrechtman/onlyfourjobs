@@ -386,6 +386,14 @@ button:active,
   user-select: none;
   touch-action: pan-y;
 }
+.card[hidden] {
+  display: none;
+}
+.card-fallback {
+  padding: 20px;
+  margin: 0;
+  background: #fff;
+}
 .controls {
   min-height: 50px;
 }

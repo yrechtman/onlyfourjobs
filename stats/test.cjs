@@ -145,6 +145,29 @@ test("POST-only endpoint rejects untrusted and malformed traffic before connecti
     assert.equal(res.statusCode, code);
   }
 });
+test("The run endpoint logs only validated browser fault details", async () => {
+  const messages = [];
+  const module = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(require.resolve("../api/runs.js"), "utf8"), {
+    module, Buffer,
+    console: { warn: message => messages.push(message) },
+    require: name => name === "../stats/database.cjs"
+      ? () => ({ query: async () => {} }) : require(name),
+  });
+  const faultDetail = { kind: "error", build: "123456789abc", line: 99, column: 20 };
+  for (const detail of [{ ...faultDetail, message: "private" }, { ...faultDetail, line: "private" }]) {
+    const res = { setHeader() {}, end() {} };
+    await module.exports({
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: { ...payload(), fault: true, faultDetail: detail },
+    }, res);
+    assert.equal(res.statusCode, 204);
+  }
+  assert.deepEqual(messages, ["quiz_browser_fault " + JSON.stringify({
+    ...faultDetail, depth: 0, revealed: false,
+  })]);
+});
 test("Real Postgres reports stay accurate after duplicate or reordered writes", async (t) => {
   const db = new PGlite();
   t.after(() => db.close());
@@ -224,7 +247,7 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
   const context = {
     document: { addEventListener() {} },
     game,
-    location: { protocol: "https:" },
+    location: { protocol: "https:", href: "https://onlyfourjobs.com/play?private-query" },
     crypto,
     clearTimeout,
     setTimeout,
@@ -263,6 +286,16 @@ test("Telemetry emits valid anonymous snapshots, survives network failure, reset
   assert.ok(sent.at(-2).replay);
   assert.notEqual(sent.at(-1).id, sent[0].id);
   assert.ok(sent.every((s) => s.v === game.version && snapshot(s)));
+  const error = { stack: "TypeError: private message\n  at render (https://onlyfourjobs.com/play?private-query:103:49)" };
+  events.unhandledrejection({ reason: error });
+  assert.deepEqual(sent.at(-1).faultDetail, { kind: "promise", build: null, line: 103, column: 49 });
+  assert.ok(snapshot(sent.at(-1)));
+  events.error({ filename: context.location.href, lineno: 240, colno: 2 });
+  assert.equal(sent.at(-1).faultDetail.kind, "promise"); // Keep only the first fault per play.
+  stats.reset();
+  events.error({ filename: "https://other.example/private", lineno: 800, colno: 4 });
+  assert.deepEqual(sent.at(-1).faultDetail, { kind: "error", build: null, line: 0, column: 0 });
+  assert.doesNotMatch(JSON.stringify(sent), /private/);
 });
 
 const githubModel = require("./github-model.cjs");

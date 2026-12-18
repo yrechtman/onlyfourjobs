@@ -20,6 +20,8 @@ The buttons select rolling one-hour, 24-hour and seven-day cohorts by play start
 
 Investigate three or more browser faults affecting at least 5% of plays in an hour, zero finishes among at least 15 starts aged 10–60 minutes, or a monthly counter at 80% or more. A traffic spike means at least 100 plays in an hour and three times the preceding 23-hour average. Check Vercel production logs for server errors, rejected analytics writes and provider failures. The database read and the API route check alone cannot prove writes are succeeding.
 
+The browser fault flag applies at any point in a play, including before the first answer. Search production logs for `quiz_browser_fault` to see the first fault's kind, quiz build, depth and whether a result had been revealed. Line and column are included when the browser identifies a frame from the quiz page. These logs exclude error messages, stacks, URLs, play IDs and answers.
+
 Run `npm run smoke` to check production without a database connection. It verifies the quiz bundle parses, the recorder and one content-hashed preview are present, the preview downloads intact, the quiz endpoint rejects GET as expected and the agent endpoint lists both tools. It generates no plays or AI requests. A failed probe returns a nonzero exit status.
 
 Run `npm run stats` for private aggregate tables. The command uses the local reporting connection in the ignored `.env.local` file. You can also read the views in the Neon SQL editor.

@@ -7,6 +7,7 @@ window.startQuizStats = function (answers, signals) {
     !/^https?:$/.test(window.location?.protocol)
   )
     return;
+  const build = /*QUIZ_BUILD*/ null;
   let state, started, finished, last, queued;
   // A closed-set work field from /api/work for this play. Never the typed text.
   let field = null;
@@ -50,7 +51,7 @@ window.startQuizStats = function (answers, signals) {
     };
     send();
   }
-  function send() {
+  function send(faultDetail) {
     clearTimeout(queued);
     try {
       const times = signals.ms.filter((n) => n > 0).sort((a, b) => a - b);
@@ -72,6 +73,7 @@ window.startQuizStats = function (answers, signals) {
         ...JSON.parse(body),
         seq: ++revision,
         seconds,
+        ...(faultDetail && { faultDetail }),
       });
       const retry = () => {
         if (last === body) last = null;
@@ -91,15 +93,27 @@ window.startQuizStats = function (answers, signals) {
     }
   }
   let revision = 0;
-  const fault = () => {
-    if (!state.fault) {
-      state.fault = true;
-      send();
-    }
-  };
-  window.addEventListener("error", fault);
-  window.addEventListener("unhandledrejection", fault);
-  window.addEventListener("pagehide", send);
+  function fault(kind, event, error) {
+    if (state.fault) return;
+    state.fault = true;
+    const page = window.location.href?.split("#")[0];
+    let line = 0, column = 0;
+    try {
+      if (page && event?.filename === page) {
+        line = event.lineno;
+        column = event.colno;
+      } else if (page && typeof error?.stack === "string") {
+        // Read only the numeric location of a frame from this document.
+        const frame = error.stack.split("\n").find(s => s.includes(page + ":"));
+        const match = frame?.split(page + ":")[1]?.match(/^(\d+):(\d+)\)?$/);
+        if (match) [line, column] = match.slice(1).map(Number);
+      }
+    } catch { /* A thrown value need not be an Error. */ }
+    send({ kind, build, line, column });
+  }
+  window.addEventListener("error", event => fault("error", event));
+  window.addEventListener("unhandledrejection", event => fault("promise", null, event.reason));
+  window.addEventListener("pagehide", () => send());
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) send();
   });
@@ -149,6 +163,9 @@ window.startQuizStats = function (answers, signals) {
       if (!state.seen) return;
       state.profiles.caption = "profile";
       schedule();
+    },
+    cardFailed(error) {
+      fault("card", null, error);
     },
     card(kind, page, caption) {
       if (!page) state.profiles.poster = caption || state.profiles.caption;

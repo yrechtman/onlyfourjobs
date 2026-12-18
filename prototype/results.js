@@ -186,6 +186,17 @@ function stampPortrait(c, role, lines) {
   lines.forEach((line, i) => c.fillText(line, 48, 1136 + size * (i * 1.04 - 0.2), 984));
   c.restore();
 }
+
+function cardPng(canvas) {
+  try {
+    const url = canvas.toDataURL("image/png");
+    if (url.startsWith("data:image/png;")) return url;
+  } catch {
+    // Some browsers block canvas export even when drawing works.
+  }
+  return null;
+}
+
 // Render at the same resolution as the printed covers. Downloads use this exact bitmap.
 // player: "@handle" from a GitHub or X read that worked, or "". onImage: called
 // when a pre-rendered card has loaded and can be drawn again with the handle.
@@ -230,8 +241,10 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
         c.fillRect(600, 36, 480, 60);
         stampHandle(c, player, fg);
       }
+      const url = cardPng(canvas);
+      if (!url) return plain;
       return {
-        url: canvas.toDataURL("image/png"),
+        url,
         alt: (player ? player + ". " : "") + (caption ? role.title + ". " + caption.join(" ") : plain.alt),
       };
     } catch {
@@ -243,6 +256,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
   canvas.width = 1080;
   canvas.height = 1350;
   const c = canvas.getContext("2d");
+  if (!c && !targetCanvas) return { url: null, alt: "" };
   const credit = report.agentName;
   let ink;
   function text(
@@ -318,7 +332,7 @@ function renderCard(report, posters, index, bonus, targetCanvas, { player = "", 
   }
   function capture(alt) {
     return {
-      url: targetCanvas ? null : canvas.toDataURL("image/png"),
+      url: targetCanvas ? null : cardPng(canvas),
       alt: (player ? player + ". " : "") + alt,
     };
   }

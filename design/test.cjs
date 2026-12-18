@@ -545,7 +545,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
 });
 
 function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
-  const { keepWork, xPilot, unified, withStats, ...globals } = options;
+  const { keepWork, xPilot, unified, withStats, canvasFailure, ...globals } = options;
   const { document, window } = parseHTML(fs.readFileSync(file, "utf8"));
   window.matchMedia = () => ({ matches: reduce });
   const timers = new Map();
@@ -589,8 +589,9 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
       };
     }
     if (tag === "canvas") {
-      el.getContext = () => drawing;
+      el.getContext = () => canvasFailure === "context" ? null : drawing;
       el.toDataURL = () => {
+        if (canvasFailure === "export") throw new Error("Canvas export blocked");
         encodes++;
         return "data:image/png;base64,AA==";
       };
@@ -2586,6 +2587,38 @@ test("Hosted retakes mark the finished play and link to a clean quiz from any ca
     assert.ok(before.seen && before.profiles.job);
     link.click();
     assert.deepEqual(sent.at(-1), { ...before, replay: true, seq: before.seq + 1, seconds: sent.at(-1).seconds });
+  }
+});
+
+test("Restricted share and canvas APIs leave the result usable", async () => {
+  for (const canvasFailure of ["context", "export"]) {
+    const q = quiz(true, "dist/web/index.html", {
+      keepWork: true, canvasFailure, File,
+      navigator: {
+        share: async () => assert.fail("Share is blocked"),
+        canShare() { throw new Error("Share is blocked"); },
+      },
+      fetch: async () => Response.json({ available: true }),
+    });
+    q.toWork();
+    q.answerWork(null);
+    await toResults(q);
+    const save = q.$(".actions a");
+    assert.equal(save.textContent, "Save PNG");
+    assert.match(save.getAttribute("href"), /\.png$/);
+    assert.equal(q.$(".actions button"), null);
+    q.$('[aria-label="Next card"]').click();
+    assert.equal(q.$("img.card").hidden, true);
+    assert.equal(q.$(".card-fallback").hidden, false);
+    assert.ok(q.$(".card-fallback").textContent);
+    assert.equal(save.getAttribute("href"), null);
+    q.$("#why").click();
+    assert.equal(q.$("dialog.breakdown").hasAttribute("open"), true);
+    q.$(".review-head button").click();
+    q.$('[aria-label="Previous card"]').click();
+    assert.equal(q.$("img.card").hidden, false);
+    assert.equal(q.$(".card-fallback").hidden, true);
+    assert.match(save.getAttribute("href"), /\.png$/);
   }
 });
 

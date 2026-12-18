@@ -207,6 +207,10 @@ function quizPage(posters, faces, track = false, web = false, matches = null, pa
     .replace("/*AGENT_PROMPT*/ null", () => web
       ? JSON.stringify(require("../agent/quiz.cjs").pastePrompt()).replaceAll("<", "\\u003c")
       : "null")
+    .replace("/*QUIZ_BUILD*/ null", () => JSON.stringify(
+      /^[a-f0-9]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA || "")
+        ? process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 12) : null,
+    ))
     .replace("../design/art/launch-party.webp", () => partyUrl || "data:image/webp;base64," + partySheet.toString("base64"))
     .replace(/\/\*POSTERS\*\/\s*null/, () => JSON.stringify(posters))
     .replace(/\/\*MATCHES\*\/\s*null/, () => JSON.stringify(matches));

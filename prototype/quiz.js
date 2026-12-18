@@ -1167,7 +1167,6 @@
       });
       if (story) applyStory(story);
       const used = (combined?.bySource?.github ? 1 : 0) | (combined?.bySource?.x ? 2 : 0);
-      stats?.reveal(report.id, checking, used, receipts ? receiptsProfile.version : undefined, !!lines);
       // Counts-only X outages, quiet accounts and failed reads don't sign the deck.
       const xPlayer = xRead?.mode === "ai" && ids.includes(xRead.id) && xHandle;
       const player = xPlayer
@@ -1175,25 +1174,38 @@
         : ghRead?.id && profile.name
           ? "@" + profile.name
           : "";
-      const getCard = (i) =>
-        (deck[i] ??= renderCard(
-          report,
-          posters,
-          i,
-          view || (i === xPage ? xReceipt : bonus),
-          undefined,
-          {
+      function getCard(i) {
+        if (deck[i]) return deck[i];
+        let card, failure;
+        try {
+          card = renderCard(report, posters, i, view || (i === xPage ? xReceipt : bonus), undefined, {
             // A GitHub username is not necessarily the player's DM address.
             player: i === cofounderPage && !xPlayer ? "" : player,
             onImage: () => {
-              // Draw the selected caption and optional handle once the image is ready.
               if (cards !== deck) return;
               delete deck[i];
               if (page === i) go(0);
             },
-          },
-        ));
+          });
+        } catch (error) {
+          failure = error;
+        }
+        if (!card?.url) {
+          stats?.cardFailed(failure);
+          card = { url: null, alt: card?.alt || "This card couldn’t load." };
+        }
+        return (deck[i] = card);
+      }
+      function canShareFile(file) {
+        try {
+          return !!(navigator.share && navigator.canShare?.({ files: [file] }));
+        } catch {
+          return false;
+        }
+      }
       const img = add(scene, "img", "card");
+      const fallback = add(scene, "p", "card-fallback");
+      fallback.hidden = true;
       img.width = 1080;
       img.height = 1350;
       img.draggable = false;
@@ -1265,13 +1277,8 @@
       const save = add(actions, "a", "action", "Save PNG");
       // Sharing a PNG works on phones. On iPhone that sheet is also the only
       // way into Photos, so Save opens it with the image alone.
-      const canShare = !!(
-        navigator.share &&
-        navigator.canShare &&
-        navigator.canShare({
-          files: [new File(["png"], "card.png", { type: "image/png" })],
-        })
-      );
+      const canShare = typeof File === "function" &&
+        canShareFile(new File(["png"], "card.png", { type: "image/png" }));
       const ios =
         /iP(hone|ad|od)/.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -1299,7 +1306,7 @@
           });
           return false;
         }
-        if (!navigator.canShare({ files: [f] })) return false;
+        if (!canShareFile(f)) return false;
         try {
           await navigator.share(text ? { files: [f], text } : { files: [f] });
           return true;
@@ -1309,7 +1316,8 @@
         }
       }
       save.addEventListener("click", async (event) => {
-        if (checking || getCard(page).preparing) return event.preventDefault();
+        const card = getCard(page);
+        if (checking || !card.url || card.preparing) return event.preventDefault();
         const saving = page, savedCaption = caption;
         if (!toPhotos) {
           stats?.card("saved", saving, savedCaption);
@@ -1322,7 +1330,7 @@
         if (done !== null) stats?.card("saved", saving, savedCaption);
       });
       const share = canShare && button(actions, "action dark", "Share", async () => {
-        if (checking) return;
+        if (checking || !getCard(page).url) return;
         const sharing = page, sharedCaption = caption;
         const url = "https://onlyfourjobs.com/play";
         const done = await sheet(
@@ -1336,10 +1344,11 @@
       });
       function updateShare() {
         if (!canShare) return;
-        const waiting = getCard(page).preparing || pending(getCard(page));
-        share.disabled = checking || waiting;
+        const card = getCard(page);
+        const waiting = card.url && (card.preparing || pending(card));
+        share.disabled = checking || !card.url || !!waiting;
         share.textContent = !checking && waiting ? "Preparing…" : "Share";
-        if (toPhotos) save.setAttribute("aria-disabled", String(checking || waiting));
+        if (toPhotos) save.setAttribute("aria-disabled", String(share.disabled));
       }
       if (!canShare) save.classList.add("dark");
       function go(step, target = page) {
@@ -1366,6 +1375,12 @@
               ? "See evidence"
               : "Why this result?";
         const card = getCard(page);
+        img.hidden = !card.url;
+        fallback.hidden = !!card.url;
+        if (img.hidden) {
+          img.removeAttribute("src");
+          fallback.textContent = card.alt;
+        }
         img.onerror = null;
         img.style.backgroundImage = "";
         // If the PNG is still loading, show only the artwork from the preview.
@@ -1383,17 +1398,17 @@
             img.src = cover.url;
           };
           img.src = cover.preview;
-        } else img.src = card.url;
+        } else if (card.url) img.src = card.url;
         img.alt = position + 1 + " of " + pages.length + ". " + card.alt;
-        if (canShare && !card.preparing) {
+        if (canShare && card.url && !card.preparing) {
           const shown = deck;
           prepareShare(card)?.then(() => {
             if (cards === shown) updateShare();
           });
         }
-        if (checking || card.preparing) save.removeAttribute("href");
+        if (checking || !card.url || card.preparing) save.removeAttribute("href");
         else save.href = card.url;
-        save.setAttribute("aria-disabled", String(checking || !!card.preparing));
+        save.setAttribute("aria-disabled", String(checking || !card.url || !!card.preparing));
         save.download = posters[role.title].filename.replace(
           ".png",
           page
@@ -1430,6 +1445,7 @@
       });
       swipe(img, (d) => go(-d));
       go(0);
+      stats?.reveal(report.id, checking, used, receipts ? receiptsProfile.version : undefined, !!lines);
       if (profile) {
         const links = add(scene, "div", "creator-links");
         credit(links, "Follow @yrechtman", "https://x.com/yrechtman")
