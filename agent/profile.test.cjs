@@ -138,6 +138,77 @@ test("One valid source survives a missing or failed peer and the original agent 
   }
 });
 
+test("Only the fresh agent visit signs preview, save and native share with the submitted handle", async () => {
+  const { parseHTML } = require("linkedom");
+  const { payload } = await play("github=fixture-gh&x=fixture_x");
+  const history = {
+    state: null,
+    replaceState(state, _, path) {
+      assert.doesNotMatch(path, secret);
+      this.state = state;
+      this.path = path;
+    },
+  };
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  async function visit(code, hash = "", result = null) {
+    const { document, CustomEvent } = parseHTML((await get(code)).body);
+    const shared = [], urls = new Map();
+    const create = document.createElement.bind(document);
+    document.fonts = { load: async () => {} };
+    document.createElement = tag => {
+      if (tag !== "canvas") return create(tag);
+      const lines = [];
+      return {
+        getContext: () => ({
+          drawImage() {}, save() {}, restore() {}, fillRect() {},
+          getImageData: () => ({ data: [0, 0, 0, 255] }),
+          measureText: () => ({ width: 400 }), fillText: line => lines.push(line),
+        }),
+        toBlob: done => done(new Blob(lines, { type: "image/png" })),
+      };
+    };
+    for (const img of document.querySelectorAll(".deck img")) img.decode = async () => {};
+    const context = {
+      document, CustomEvent, history, URLSearchParams, File, setTimeout, clearTimeout, AbortController,
+      location: { hash, pathname: "/a/" + code, reload() { history.reloaded = true; } },
+      URL: { createObjectURL(blob) { const url = "blob:" + urls.size; urls.set(url, blob); return url; } },
+      navigator: { canShare: () => true, share: async ({ files }) => shared.push(await files[0].text()) },
+      fetch: async url => ({
+        ok: true, headers: new Headers({ "Content-Type": "image/png" }),
+        blob: async () => urls.get(url) || new Blob(["original"]),
+      }),
+      readers: Promise.resolve({ default: async () => result }),
+    };
+    for (const script of document.querySelectorAll("script"))
+      runInNewContext(script.textContent.replace('import("/agent-profile.js")', "readers"), context);
+    await flush();
+    return { document, shared };
+  }
+  await visit(base, "#github=fixture-gh&x=fixture_x", payload);
+  assert.ok(history.reloaded);
+  assert.equal(history.path, "/a/" + base + "~" + payload);
+  const { document, shared } = await visit(base + "~" + payload);
+  assert.equal(history.state, null);
+  for (const figure of document.querySelectorAll(".deck figure")) {
+    const img = figure.querySelector("img");
+    assert.equal(img.src, figure.querySelector("a").href);
+    assert.equal(img.src, document.querySelector("a[download]").href);
+    await document.getElementById("share").onclick();
+    if (["match", "cofounder"].includes(figure.dataset.format)) {
+      assert.equal(shared.at(-1), "original");
+    } else {
+      assert.match(img.alt, /^@fixture_x\. /);
+      assert.match(shared.at(-1), /@fixture_x$/);
+    }
+    document.querySelector('[aria-label="Next card"]').click();
+    await flush();
+  }
+  const replay = await visit(base + "~" + payload);
+  assert.doesNotMatch(replay.document.querySelector(".deck img").alt, secret);
+  const fallback = await visit(base, "#github=fixture-gh&x=unknown");
+  assert.match(fallback.document.querySelector(".deck img").alt, /^@fixture-gh\. /);
+});
+
 test("Unknown, duplicate or invalid handles never trigger a lookup, and outages leave the quiz intact", async () => {
   for (const fragment of ["", "github=a&github=b&x=unknown", "github=--bad&x=x.com/name/status/4"]) {
     assert.deepEqual(await play(fragment), { reads: [], posts: [], payload: null });

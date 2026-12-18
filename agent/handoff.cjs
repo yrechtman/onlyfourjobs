@@ -11,7 +11,19 @@ module.exports = function handoff(agent, report) {
   history.replaceState(null, "", base);
   if (fields.length > 512) return;
 
+  // A signature needs a valid submitted name, even if profile scoring is off.
+  const params = new URLSearchParams(fields);
+  function handle(key, pattern) {
+    const names = params.getAll(key);
+    if (names.length !== 1 || !pattern.test(names[0])) return "";
+    const name = names[0].replace(/^@/, "");
+    return /^(unknown|none|null|undefined|username|handle|na)$/i.test(name) ? "" : "@" + name;
+  }
+  const player = handle("x", /${agent.schema.properties.x.pattern}/) ||
+    handle("github", /${agent.schema.properties.github.pattern}/);
+
   function start() {
+    if (player) document.dispatchEvent(new CustomEvent("agent-player", { detail: player }));
     const note = document.createElement("div");
     note.setAttribute("role", "status");
     note.className = "profile-status";
@@ -28,7 +40,17 @@ module.exports = function handoff(agent, report) {
       clearTimeout(preview);
       clearTimeout(deadline);
       if (payload && payload.length <= 1600 && /^[a-zA-Z0-9_-]+$/.test(payload)) {
-        location.replace(base + "~" + payload);
+        // Carry the footer through this one navigation only. The public URL
+        // and the encoded result never contain the account name.
+        const url = base + "~" + payload;
+        if (player) {
+          try {
+            history.replaceState({ agentPlayer: player }, "", url);
+            location.reload();
+            return;
+          } catch { /* The uncredited result still works. */ }
+        }
+        location.replace(url);
         return;
       }
       document.body.classList.remove("checking", "preview");

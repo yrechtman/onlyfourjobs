@@ -545,7 +545,7 @@ test("The headline reads the week, the roast follows the review and Smooth stays
 });
 
 function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
-  const { keepWork, xPilot, unified, withStats, ...globals } = options;
+  const { keepWork, xPilot, unified, withStats, fillText, ...globals } = options;
   const { document, window } = parseHTML(fs.readFileSync(file, "utf8"));
   window.matchMedia = () => ({ matches: reduce });
   const timers = new Map();
@@ -574,7 +574,7 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
   }
   // The first card is the actual exported PNG. Exercise navigation independently of canvas layout.
   const drawing = new Proxy(
-    { measureText: (s) => ({ width: s.length * 40 }) },
+    { fillText, measureText: (s) => ({ width: s.length * 40 }) },
     { get: (obj, k) => obj[k] || (() => {}) },
   );
   let encodes = 0;
@@ -2123,7 +2123,7 @@ test("Adding, editing and removing GitHub always targets the last card", async (
   $('[aria-label="Previous card"]').click();
   assert.match($(".actions a").download, /-references\.png$/);
   assert.match($(".card").alt, /GitHub says SRE.+You put out the fire/);
-  // The handle heads the player's cards once the read works. Titles never do.
+  // The player's handle appears on the card. Titles never do.
   assert.match($(".card").alt, /^8 of 9\. @octocat\. /);
   assert.doesNotMatch($(".card").alt, /Fix regression/);
   assert.equal($("#why").textContent, "Why this result?");
@@ -2253,7 +2253,7 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   reply(Response.json(result));
   await second;
   assert.match($(".card").alt, /9 of 9.+X says Slop Cannon/);
-  // The handle goes on the player's cards once a read works, never before.
+  // A successful edit commits the handle to the deck.
   assert.match($(".card").alt, /^9 of 9\. @example\. /);
   assert.match($(".actions a").download, /-x\.png$/);
   $("#why").click();
@@ -2272,7 +2272,7 @@ test("X requires a deliberate lookup, keeps both optional cards and clears on re
   assert.match($(".card").alt, /9 of 10/);
   $('[aria-label="Reference check"]').click();
   assert.match($(".card").alt, /Quiz says .+GitHub says SRE.+X says Slop Cannon/);
-  // With both reads, the X handle heads the card. GitHub titles never appear.
+  // With both handles, X signs the card. GitHub titles never appear.
   assert.match($(".card").alt, /^8 of 10\. @example\. /);
   assert.doesNotMatch($(".card").alt, /octocat|Fix regression/);
   $('[aria-label="GitHub comparison"]').click();
@@ -2734,11 +2734,44 @@ test("Provisional decks stay browsable, and choosing quiz only unlocks exports a
   }
 });
 
-test("At the X limit a player can leave or remove a handle without a lookup or score", async () => {
+test("Card footers replace the printed credit once, preferring X then GitHub until removed", async () => {
+  const drawn = [];
+  const q = quiz(true, "dist/web/index.html", {
+    keepWork: true, unified: true, xPilot: true,
+    Image: class { complete = true; naturalWidth = 1080; },
+    fillText: (s, x, y) => drawn.push([s, y]),
+    fetch: async () => new Response(null, { status: 503 }),
+  });
+  const login = "a".repeat(39);
+  q.toWork();
+  q.answerWork("", { handle: "https://x.com/Example", login: "github.com/" + login });
+  await toResults(q);
+  function signedBy(name) {
+    const labels = drawn.splice(0).filter(([s]) => s.includes("@"));
+    assert.equal(labels.length, 1);
+    assert.ok(labels[0][0].endsWith("@" + name) && labels[0][1] > 1265);
+    assert.ok(q.$(".card").alt.includes("@" + name));
+    assert.equal(q.$(".actions a").href, q.$(".card").src);
+  }
+  signedBy("Example");
+  q.$('[aria-label="Your read"]').click();
+  signedBy("Example");
+  q.$('[aria-label="Your type"]').click();
+  q.$(".remove-x-handle").click();
+  signedBy(login);
+  q.$("#github-results .github-link").click();
+  q.$(".receipt-state-github").parentElement.querySelector(".github-edit").click();
+  assert.doesNotMatch(q.$(".card").alt, /@/);
+  q.$('[aria-label="Your read"]').click();
+  assert.ok(drawn.some(([s]) => s.endsWith("@yrechtman")));
+});
+
+test("At the X limit a player can sign the cover and remove the handle without a lookup or score", async () => {
   for (const unified of [false, true]) {
     const writes = [], methods = [];
     const q = quiz(true, "dist/web/index.html", {
       keepWork: true, unified, xPilot: true, withStats: true,
+      Image: class { complete = true; naturalWidth = 1080; },
       fetch: async (url, options) => {
         if (url === "/api/x") {
           methods.push(options.method || "GET");
@@ -2761,8 +2794,9 @@ test("At the X limit a player can leave or remove a handle without a lookup or s
     assert.equal(profiles.x, "synthetic");
     assert.equal(profiles.xState, "full");
     assert.equal(profiles.used, 0);
-    assert.doesNotMatch(q.$(".card").alt, /synthetic/);
+    assert.match(q.$(".card").alt, /@synthetic/);
     q.$(".remove-x-handle").click();
+    assert.doesNotMatch(q.$(".card").alt, /synthetic/);
     assert.equal(writes.at(-1).profiles.x, undefined);
     assert.equal(writes.at(-1).profiles.xState, "removed");
     assert.deepEqual(methods, ["GET"]);
@@ -2880,7 +2914,7 @@ test("A late X example updates the open explanation without losing the player's 
   assert.doesNotMatch(dialog.textContent, /demo counts as documentation/);
 });
 
-test("An X analysis outage leaves standalone cards signed by GitHub or anonymous", async () => {
+test("The submitted X handle still signs the card when analysis is unavailable", async () => {
   for (const login of ["octocat", ""]) {
     const q = quiz(true, "dist/web/index.html", {
       keepWork: true, unified: false, xPilot: true,
@@ -2892,8 +2926,8 @@ test("An X analysis outage leaves standalone cards signed by GitHub or anonymous
     q.answerWork("", { login, handle: "@synthetic" });
     await toResults(q);
     q.$('[aria-label="Next card"]').click();
-    assert.doesNotMatch(q.$(".card").alt, /@synthetic/);
-    assert.equal(q.$(".card").alt.includes("@octocat"), !!login);
+    assert.match(q.$(".card").alt, /@synthetic/);
+    assert.doesNotMatch(q.$(".card").alt, /@octocat/);
   }
 });
 
@@ -2927,7 +2961,8 @@ test("Removing a receipt drops its cache and immediately withdraws stale scores 
   remove("x");
   assert.ok(!cached("x2p") && cached("gh1"));
   assert.equal(q.$("#scene h2").textContent, before);
-  assert.doesNotMatch(q.$(".card").alt, /QUIZ \+|@synthetic|@octocat/);
+  assert.doesNotMatch(q.$(".card").alt, /QUIZ \+|@synthetic/);
+  assert.match(q.$(".card").alt, /@octocat/);
   q.$("#why").click();
   const dialog = q.$(".breakdown");
   assert.match(dialog.textContent, /still checking/);
@@ -2936,9 +2971,11 @@ test("Removing a receipt drops its cache and immediately withdraws stale scores 
   await flushReads();
   assert.match(dialog.textContent, /scorer didn't answer/);
   assert.doesNotMatch(dialog.textContent, /still checking|You weighed the tradeoffs|Combined scores/);
-  assert.doesNotMatch(q.$(".card").alt, /QUIZ \+|@synthetic|@octocat/);
+  assert.doesNotMatch(q.$(".card").alt, /QUIZ \+|@synthetic/);
+  assert.match(q.$(".card").alt, /@octocat/);
   q.$(".review-head button").click();
   remove("github");
+  assert.doesNotMatch(q.$(".card").alt, /@synthetic|@octocat/);
   assert.ok(!cached("gh1"));
   assert.equal(q.calls.filter(([url]) => url === "/api/profile").length, 2);
 });
@@ -3350,6 +3387,38 @@ test("Two SREs get different cover jokes for different decisions, stable on repl
   assert.equal(line(choices.slice()), second);
   choices[5] = false;
   assert.doesNotMatch(line(choices), /automate five-minute tasks/);
+});
+
+test("The same confession and review don't give every Hot Person the same cover", () => {
+  // All of these weeks used to hit “one link. three pitches.” Keep the two
+  // answers fixed while varying the launch, Hacker News, deal and party.
+  const counts = new Map();
+  let total = 0;
+  for (const open of game.ids) {
+    for (const crisis of Object.keys(game.questions[3].branches[open].choices)) {
+      for (const thread of game.ids) {
+        for (const deal of ["slop", "adult"]) {
+          const week = consistent("hot", [open, true, thread, crisis, "sre", false, deal,
+            ["slop", "sre", "slop", "hot", "hot", "adult"]]);
+          for (const party of Object.keys(game.party.choices)) {
+            if (party === "baa") continue; // The neighbor invite had its own earlier rule.
+            const answers = [...week.slice(0, PARTY), party];
+            const report = game.result(answers);
+            assert.equal(report.id, "hot");
+            const lines = playerEvidence(game, answers, report).portrait;
+            assert.deepEqual(playerEvidence(game, answers, { id: "hot" }).portrait, lines);
+            assert.equal(lines.length, 2);
+            const caption = lines.join(" ");
+            assert.ok(caption.split(" ").length <= 15, caption);
+            counts.set(caption, (counts.get(caption) || 0) + 1);
+            total++;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(counts.size >= 12, counts.size + " distinct covers");
+  assert.ok(Math.max(...counts.values()) <= total / 5, "one caption dominates the group");
 });
 
 test("Portrait captions stay short and use quiz choices even with a different final verdict", () => {

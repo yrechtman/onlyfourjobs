@@ -16,18 +16,16 @@
     page = 0,
     cards = null,
     undoStep = null;
-  // Only a successful read can put a handle on a card.
-  let xAttributionOnly = false, submittedX = "";
+  // Keep lookup attempts separate from the handle committed to this deck.
+  let submittedX = "";
   let xReceipt = null, xPending = null, xProblem = "", xHandle = "";
   function resetX() {
-    xAttributionOnly = false;
     xPending?.abort();
     xPending = xReceipt = null;
     xProblem = xHandle = "";
   }
   function trackX(status, handle) {
     submittedX = handle || "";
-    xAttributionOnly = !!stats && status === "full" && !!handle;
     stats?.source("x", status, handle);
   }
   function xStatus(data) {
@@ -38,6 +36,7 @@
   }
   async function startX(handle) {
     resetX();
+    xHandle = handle;
     trackX("pending", handle);
     const request = (xPending = new AbortController());
     const result = await xCompare.read(handle, request);
@@ -45,7 +44,6 @@
     xPending = null;
     xReceipt = result.data || null;
     xProblem = result.error || "";
-    if (xReceipt) xHandle = handle;
     trackX(xStatus(xReceipt), handle);
     // Keep the current question, timers and result page intact.
     if (document.body.classList.contains("result")) render();
@@ -56,7 +54,7 @@
     // A failed edit must not discard a previously successful source.
     if (!xReceipt) {
       resetX();
-      xAttributionOnly = !!stats;
+      xHandle = submittedX;
       xProblem = message;
     }
     render();
@@ -448,8 +446,10 @@
       if (xEnabled && xCompare.full) stats?.xClosed();
       if (login) profile.start(login, false);
       if (handle) {
-        if (xCompare.full) trackX("full", handle);
-        else startX(handle);
+        if (xCompare.full) {
+          xHandle = handle;
+          trackX("full", handle);
+        } else startX(handle);
       }
       return true;
     };
@@ -1168,13 +1168,11 @@
       if (story) applyStory(story);
       const used = (combined?.bySource?.github ? 1 : 0) | (combined?.bySource?.x ? 2 : 0);
       stats?.reveal(report.id, checking, used, receipts ? receiptsProfile.version : undefined, !!lines);
-      // Counts-only X outages, quiet accounts and failed reads don't sign the deck.
+      // Attribution uses the submitted name even if lookups are closed or
+      // scoring falls back to the quiz. Only a read X account gets a DM link.
+      const handle = xHandle || profile?.submittedLogin;
+      const player = handle ? "@" + handle : "";
       const xPlayer = xRead?.mode === "ai" && ids.includes(xRead.id) && xHandle;
-      const player = xPlayer
-        ? "@" + xHandle
-        : ghRead?.id && profile.name
-          ? "@" + profile.name
-          : "";
       const getCard = (i) =>
         (deck[i] ??= renderCard(
           report,
@@ -1252,7 +1250,7 @@
             }, xProblem, xFull, trackX);
           });
       }
-      if (xAttributionOnly)
+      if (xHandle && !xReceipt && !xPending)
         button($("github-results"), "github-edit remove-x-handle", "Remove X handle", () => {
           resetX();
           trackX(null);

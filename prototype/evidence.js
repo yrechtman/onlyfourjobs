@@ -1,3 +1,13 @@
+// Break ties with the whole answer path. The browser, agent links and roundup
+// can all rebuild it without a session ID, a clock or any profile information.
+function pickCover(captions, rounds) {
+  const choices = rounds.map(r => r.choice ?? r.guilty ?? r.picks);
+  let hash = 0x811c9dc5;
+  for (const c of JSON.stringify(choices))
+    hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  return captions[Math.floor(hash / 2 ** 32 * captions.length)];
+}
+
 // Cover copy uses only the selected options. Each line break is part of the joke.
 // Lead with contradictions, then a distinctive choice. Never infer a timed skip.
 function portraitCaption(id, rounds) {
@@ -5,7 +15,7 @@ function portraitCaption(id, rounds) {
     review, killed, final, launch] = rounds;
   if (launch.kind !== "party") return null;
   const party = launch.choice;
-  const [format, dinner, fix, , pitch, plan] = speed.picks;
+  const [format, dinner, fix, reply, pitch, plan] = speed.picks;
 
   if (id === "sre") {
     if (automate.guilty && open.choice === "sre" && crisis.choice === "slop")
@@ -58,26 +68,66 @@ function portraitCaption(id, rounds) {
       return ["one bad comment and suddenly", "Excel import ships tonight."];
   }
   if (id === "hot") {
-    if (party === "baa")
-      return ["you turned a noise complaint", "into a warm intro."];
+    // Several of the most common Hot answers also score heavily. Let every
+    // matching pair compete instead of giving the first one the whole cover.
+    const captions = [];
+    if (open.choice === "hot" && party.startsWith("a"))
+      captions.push(["you made a waitlist.", "now you’re waiting on them."]);
+    if (open.choice === "hot" && crisis.choice === "adult")
+      captions.push(["first you build buzz.", "then it’s off the record."]);
     if (open.choice === "hot" && crisis.choice === "hot" && dinner === "Dinner")
-      return ["you picked dinner over data.", "that’s where you met the press."];
+      captions.push(["dinner with you counts", "as a press briefing."]);
+    if (open.choice === "hot" && crisis.choice === "hot" && dinner === "Dashboard")
+      captions.push(["you picked the dashboard.", "dinner got you press."]);
+    if (open.choice === "adult" && crisis.choice === "hot")
+      captions.push(["your crisis comms plan", "is one very good dm."]);
     if (calendar.choice === "hot" && dinner === "Dinner")
-      return ["no time for coffee.", "wide open for dinner."];
-    if (link.guilty && review.choice === "hot")
-      return ["one link. three pitches.", "still no documentation."];
+      captions.push(["no time for coffee.", "wide open for dinner."]);
+    if (calendar.choice === "adult" && party === "bba")
+      captions.push(["priya lost her 1:1.", "she got the whole room."]);
+    if (link.guilty && automate.guilty)
+      captions.push(["five minutes? automate it.", "every pitch? handmade."]);
+    if (link.guilty && open.choice === "slop" && crisis.choice === "sre")
+      captions.push(["600 apology emails.", "600 different openings."]);
+    if (link.guilty && open.choice === "sre" && crisis.choice === "slop")
+      captions.push(["600 names by hand.", "a custom pitch for each."]);
+    if (deal.choice === "slop" && reply === "Yes, and")
+      captions.push(["your “yes, and” cost", "600 people the free plan."]);
+    if (deal.choice === "adult" && pitch === "Pitch it")
+      captions.push(["they pitched you $100k.", "you pitched them monday."]);
+    if (thread.choice === "hot" && demo.guilty)
+      captions.push(["you win arguments", "in landscape mode."]);
+    if (thread.choice === "sre" && party.startsWith("a"))
+      captions.push(["you can draw a crowd", "for a spreadsheet race."]);
+    if (review.choice === "hot") {
+      if (format === "Doc")
+        captions.push(["you prefer docs.", "writing them is different."]);
+      if (laptop.choice === "adult")
+        captions.push(["38 comments on a doc.", "where’s yours?"]);
+      if (laptop.choice === "hot")
+        captions.push(["the doc exists.", "it’s a group chat."]);
+      if (thread.choice === "hot")
+        captions.push(["they asked for a doc.", "you made a trailer."]);
+      if (thread.choice === "adult")
+        captions.push(["you closed hacker news.", "now open google docs."]);
+      if (thread.choice === "slop")
+        captions.push(["excel import by dinner.", "docs by popular demand."]);
+    }
     if (party === "aba" && pitch === "Pitch it")
-      return ["you can pitch the company", "in its original key."];
-    if (link.guilty)
-      return ["same link. three pitches.", "all technically true."];
-    if (open.choice === "hot" && crisis.choice === "hot")
-      return ["of course you know", "the reporter from dinner."];
-    if (review.choice === "hot")
-      return ["everyone loves you.", "apparently that’s the doc."];
-    if (open.choice === "hot")
-      return ["your CEO tweeted the wrong date.", "you called it a waitlist."];
+      captions.push(["you can pitch the company", "in its original key."]);
+    if (party === "abb" && pitch === "Pitch it")
+      captions.push(["you love a good pitch.", "max’s cost $50 to stop."]);
+    if (party === "baa")
+      captions.push(["you turned a noise complaint", "into a warm intro."]);
     if (final.text === "Nobody showed up." && party.startsWith("a"))
-      return ["eight people showed up.", "you texted the rest of the planet."];
+      captions.push(["eight people showed up.", "you texted the whole planet."]);
+    if (final.text === "Nobody showed up." && party.startsWith("b"))
+      captions.push(["you sold out the room", "by picking a smaller one."]);
+    if (final.text === "Our biggest customer is quietly upset." && party.startsWith("a"))
+      captions.push(["150 people texted back.", "you noticed who went quiet."]);
+    if (final.text === "Can you intro me to our dream customer?" && party === "abb")
+      captions.push(["you asked max for an intro.", "then paid $50 to mute him."]);
+    if (captions.length) return pickCover(captions, rounds);
   }
   if (id === "adult") {
     if (open.choice === "adult" && party === "abb")
