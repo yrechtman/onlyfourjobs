@@ -2,7 +2,7 @@
 // Only numbers and source states reach the model: no handles, titles, posts or quiz answers.
 // Code, not the model, turns the combined scores into a type (game.result).
 const version = "profile-v1";
-const model = "openai/gpt-4.1";
+const { luna: model, chatOptions } = require("./gateway-options.cjs");
 const { object } = require("./x-model.cjs");
 const jobs = ["slop", "sre", "adult", "hot"];
 const states = ["skipped", "opt_out", "quiet", "read", "failed"];
@@ -172,11 +172,7 @@ async function analyze(sent, token, fetcher = fetch) {
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },
     signal: AbortSignal.timeout(8000),
     body: JSON.stringify({
-      model,
-      store: false,
-      providerOptions: { gateway: { zeroDataRetention: true } },
-      max_tokens: 900,
-      temperature: 0,
+      ...chatOptions(model, 900, 0),
       messages: [
         { role: "system", content: prompt },
         { role: "user", content: JSON.stringify(sent) },

@@ -5,7 +5,7 @@ Operations for the combined quiz + GitHub + X result in [the brief](receipts-pro
 What's built, behind `PROFILE=1` in a production build (the flag also needs the web build and analytics, like `X_PILOT`):
 
 - `prototype/profile.js` maps GitHub and X onto the source contract in `docs/x-integration.md` and calls `/api/profile`.
-- `api/profile.js` and `stats/profile-model.cjs`: one GPT-4.1 call with a strict response schema for the submitted sources, temperature 0, numbers and states only, strict validation, quiz fallback. Prompt version `profile-v1`.
+- `api/profile.js` and `stats/profile-model.cjs`: one GPT-6 Luna call with a strict response schema for the submitted sources, temperature 0, numbers and states only, strict validation, quiz fallback. Prompt version `profile-v1`.
 - Guards from #37: the endpoint refuses unless `PROFILE=1`, production and a database are all set, so open tabs stop when the flag goes off. If the quiz leads by four or more raw points, a response that flips, ties or flattens the leader is discarded whole and the quiz result stands. A Smooth quiz has no single leader to protect, so receipts can still move it.
 - `game.result(answers, signals, combined)` recomputes type, runner-up, blend, receipts and match from the combined scores, and keeps the quiz-only result. Without scores it returns exactly today's result.
 - The server and browser both use `game.acceptsProfile` to guard the quiz lead. The browser keeps source state in `prototype/profile.js` and refreshes the open explanation alongside the cards.

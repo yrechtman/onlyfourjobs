@@ -29,6 +29,9 @@ test("The 25-post X control uses two distinct safe sources and separates bad out
   };
   const mock = async (_, opts) => {
     const body = JSON.parse(opts.body);
+    assert.equal(body.model, "openai/gpt-6-luna");
+    assert.equal(body.reasoning_effort, "none");
+    assert.equal(body.max_completion_tokens, 600);
     assert.equal(body.store, false);
     assert.equal(body.providerOptions.gateway.zeroDataRetention, true);
     assert.doesNotMatch(body.messages[0].content, /taste through curation/);
@@ -178,6 +181,8 @@ test("X sends only numbered text and keeps a single taste signal separate from t
       const body = JSON.parse(opts.body);
       assert.equal(body.store, false);
       assert.equal(body.providerOptions.gateway.zeroDataRetention, true);
+      assert.equal(body.providerOptions.openai.reasoningEffort, "none");
+      assert.equal(body.max_completion_tokens, 360);
       assert.equal(body.temperature, 0);
       assert.deepEqual(
         Object.keys(body.response_format.json_schema.schema.properties),
