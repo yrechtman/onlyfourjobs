@@ -638,6 +638,7 @@ function quiz(reduce = true, file = "dist/quiz.html", options = {}) {
   const answerWork = (text, { login, handle } = {}) => {
     if (text === null) return $(".work-skip").click();
     if (text !== undefined) $("#work-input").value = text;
+    if (login || handle) $(".work-profiles").setAttribute("open", "");
     if (login) $("#work-github").value = login;
     if (handle) $("#work-x").value = handle;
     $(".work-form").onsubmit({ preventDefault() {} });
@@ -1697,6 +1698,7 @@ test("Agent prompts carry only normalized public links, including pending reads,
   assert.equal(await copy(), expected);
   toWork();
   $("#work-input").value = "private work description";
+  $(".work-profiles").setAttribute("open", "");
   $("#work-github").value = "not a handle!";
   $("#work-x").value = "x.com/example/status/1";
   assert.equal(await copy(), expected);
@@ -1704,6 +1706,9 @@ test("Agent prompts carry only normalized public links, including pending reads,
   $("#work-x").value = "@some_one";
   const both = "My public profiles: https://github.com/Octo-cat and https://x.com/some_one\n" + expected;
   assert.equal(await copy(), both);
+  $(".work-profiles").removeAttribute("open");
+  assert.equal(await copy(), expected);
+  $(".work-profiles").setAttribute("open", "");
   assert.equal(requests, 0);
   answerWork();
   assert.equal(await copy(), both);
@@ -1734,6 +1739,7 @@ test("Both hosted quizzes copy the setup prompt in one tap without losing the cu
     click(0);
     tick(300);
     $("#work-input").value = "unsubmitted work description";
+    $(".work-profiles").setAttribute("open", "");
     $("#work-github").value = "octocat";
     await $(".prompt-link").onclick();
     assert.equal($(".agent-copy h2").textContent, "Prompt copied.");
@@ -1874,7 +1880,7 @@ test("Only a chosen reply starts a play and selects Tuesday’s crisis", () => {
   }
 });
 
-test("Work and profiles share one optional form after the third reply", async () => {
+test("After reply three, work and Skip stay visible with handles folded away", async () => {
   const calls = [];
   const { $, $$, toWork, answerWork } = quiz(true, "dist/web/index.html", {
     keepWork: true, unified: false, xPilot: true,
@@ -1888,7 +1894,11 @@ test("Work and profiles share one optional form after the third reply", async ()
   assert.equal($(".agent-link").type, "button");
   toWork();
   assert.equal($$("form").length, 1);
-  assert.equal($(".work-form details"), null);
+  const profiles = $(".work-form details");
+  assert.equal(profiles.hasAttribute("open"), false);
+  assert.match(profiles.querySelector("summary").textContent, /X or GitHub \(optional\)/);
+  assert.equal(profiles.querySelectorAll("input").length, 2);
+  assert.equal(profiles.querySelector("#work-input, .work-actions"), null);
   assert.deepEqual($$(".work-form input").map(i => i.id).sort(), ["work-github", "work-input", "work-x"]);
   assert.equal($$(".work-form button").length, 2);
   assert.equal($(".work-send").type, "submit");
@@ -1906,6 +1916,25 @@ test("Work and profiles share one optional form after the third reply", async ()
   assert.deepEqual(calls.filter(([u]) => u === "/api/work").map(([, b]) => JSON.parse(b)), [{ text: "enterprise sales" }]);
   assert.deepEqual(calls.filter(([u]) => u === "/api/x").map(([, b]) => JSON.parse(b).handle), ["some_one"]);
   assert.equal(calls.filter(([u]) => u.includes("/users/octocat/events/public")).length, 1);
+});
+
+test("Closing handles lets a job through without validating or submitting either draft", async () => {
+  const requests = [];
+  const { $, toWork, answerWork } = quiz(true, "dist/web/index.html", {
+    keepWork: true, xPilot: true,
+    fetch: async (url, opts) => {
+      requests.push([url, JSON.parse(opts.body)]);
+      return Response.json(salesRead);
+    },
+  });
+  toWork();
+  answerWork("enterprise sales", { login: "octocat", handle: "invalid handle!" });
+  assert.ok($(".work-profiles .gh-error").textContent);
+  $(".work-profiles").removeAttribute("open");
+  answerWork();
+  assert.equal($("#count").textContent, "04 / 14");
+  await flushReads();
+  assert.deepEqual(requests, [["/api/work", { text: "enterprise sales" }]]);
 });
 
 test("Skip ignores invalid drafts and never sends handles or a job description", async () => {
@@ -2383,6 +2412,7 @@ test("X at the work step validates both fields and adds a timeline without chang
     $$(".profile-field input").map((i) => i.id).sort(),
     ["work-github", "work-x"],
   );
+  $(".work-profiles").setAttribute("open", "");
   const type = (id, value) => {
     $("#" + id).value = value;
     $("#" + id).dispatchEvent(new window.Event("input"));

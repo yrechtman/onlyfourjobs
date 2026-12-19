@@ -293,6 +293,7 @@
     return trigger;
   }
   function promptForPlayer() {
+    if (document.querySelector(".work-profiles:not([open])")) return agentPrompt;
     // Include only normalized profile URLs, even for a draft on the work screen.
     const gh = $("work-github"), x = $("work-x");
     const login = gh ? github.username(gh.value) : profile?.submittedLogin;
@@ -383,7 +384,9 @@
     };
   }
   function workProfiles(form) {
-    const fields = add(form, "div", "profile-fields");
+    const profiles = add(form, "details", "work-profiles");
+    const summary = add(profiles, "summary");
+    const fields = add(profiles, "div", "profile-fields");
     function account(id, name, placeholder) {
       const label = add(fields, "label", "profile-field");
       add(label, "span", "profile-name", name);
@@ -399,7 +402,11 @@
     }
     let xField = xEnabled && (stats || !xCompare.full) ? account("work-x", "X", "@handle") : null;
     const field = account("work-github", "GitHub", "username");
-    const invite = add(form, "p", "profile-invite", "Optional. Yoni can see your handles and quiz answers.");
+    function labelProfiles() {
+      summary.textContent = xField ? "Add X or GitHub (optional)" : "Add GitHub (optional)";
+    }
+    labelProfiles();
+    const invite = add(profiles, "p", "profile-invite", "Optional. Yoni can see your handles and quiz answers.");
     invite.id = "profile-note";
     function unavailable() {
       if (!form.isConnected) return;
@@ -409,6 +416,7 @@
       } else if (!xField.value && document.activeElement !== xField) {
         xField.parentElement.remove();
         xField = null;
+        labelProfiles();
       }
     }
     if (xField && xCompare.full) unavailable();
@@ -424,7 +432,7 @@
       const invalid = x && !handle ? xField : gh && !login ? field : null;
       return { handle, login, invalid };
     }
-    const error = add(form, "p", "gh-error");
+    const error = add(profiles, "p", "gh-error");
     error.setAttribute("role", "alert");
     function edited() {
       const { invalid } = accounts();
@@ -436,6 +444,8 @@
     xField?.addEventListener("input", edited);
     // Validate both handles before sending any part of the form.
     return () => {
+      // Closing the disclosure keeps drafts editable but opts out of sending them.
+      if (!profiles.hasAttribute("open")) return true;
       const { login, handle, invalid } = accounts();
       if (invalid) {
         error.textContent = invalid === xField
