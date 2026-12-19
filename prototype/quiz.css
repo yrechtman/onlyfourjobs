@@ -1630,10 +1630,24 @@ div.chat {
   gap: 10px;
   margin-top: clamp(10px, 3svh, 28px);
 }
+.work-profiles {
+  min-width: 0;
+}
+.work-profiles > summary {
+  cursor: pointer;
+  color: #0564d6;
+  font: 600 15px/1.4 Inter, sans-serif;
+  padding: 12px 4px;
+  border-radius: 8px;
+}
+.work-profiles > summary:focus-visible {
+  outline: 2px solid currentColor;
+}
 .profile-fields {
   display: grid;
   grid-template-columns: 1fr 1.25fr;
   gap: 10px;
+  margin-bottom: 10px;
 }
 .profile-field, #work-input {
   display: flex;
