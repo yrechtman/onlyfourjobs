@@ -1,3 +1,5 @@
+const { luna, chatOptions } = require("./gateway-options.cjs");
+
 // The first read receives no profile, post format, quiz answers or desired result.
 const definitions = {
   hot: "Wins someone over, brings the right people together or finds a frame that makes an idea land. Look for a specific audience and how they are reached.",
@@ -204,11 +206,7 @@ function gateway(request, token, signal) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "openai/gpt-4.1",
-          max_tokens: maxTokens,
-          temperature,
-          store: false,
-          providerOptions: { gateway: { zeroDataRetention: true } },
+          ...chatOptions(luna, maxTokens, temperature),
           messages: [
             { role: "system", content: system },
             { role: "user", content: JSON.stringify(input) },

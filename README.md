@@ -39,7 +39,7 @@ Run `npm test` to rebuild and run the suite. The [balance tests](design/test.cjs
 
 [The game engine](prototype/game.js) replays your choices to score all four jobs. Your second- and third-ranked jobs determine which laptop screens you see on Thursday. Friday’s dilemma forces a choice between your top two. Only the [browser](prototype/quiz.js) adds points for timing and going back.
 
-After three choices on the live site, you can describe your work or add your GitHub and X handles. With profile scoring enabled, GPT-4.1 proposes weights for the quiz and public activity. [JavaScript computes the weighted average](stats/profile-model.cjs) and protects a quiz lead of four points or more. If the combined result fails validation, the quiz score stands.
+After three choices on the live site, you can describe your work or add your GitHub and X handles. With profile scoring enabled, GPT-6 Luna proposes weights for the quiz and public activity. [JavaScript computes the weighted average](stats/profile-model.cjs) and protects a quiz lead of four points or more. If the combined result fails validation, the quiz score stands.
 
 ![Scoring paths through the game engine and optional GitHub, X, and work inputs. Blue arrows affect scores and red arrows supply text for the result cards.](docs/diagrams/02-quiz-runtime.png)
 

@@ -1,6 +1,6 @@
 // This model sees a small, filtered sample. The quiz and source URLs stay in the browser.
 const topicModel = "google/gemini-2.5-flash-lite";
-const captionModel = "openai/gpt-4.1-nano";
+const { luna: captionModel, chatOptions } = require("./gateway-options.cjs");
 const roles = ["slop", "sre", "adult", "hot"];
 // The browser measures habits from public activity and sends only integers.
 // Score them here with the same rules, so a client can't send its own weights.
@@ -198,9 +198,7 @@ async function request(
       },
       signal: AbortSignal.timeout(model === captionModel ? 3200 : 7200),
       body: JSON.stringify({
-        model,
-        max_tokens: limit,
-        temperature,
+        ...chatOptions(model, limit, temperature),
         messages: [
           { role: "system", content: prompt },
           { role: "user", content: JSON.stringify(dataIn) },

@@ -1,5 +1,6 @@
 // AI Gateway client. Every call is costed into data/costs.jsonl with a hard budget stop.
 const fs = require("fs");
+const { chatOptions } = require("../gateway-options.cjs");
 const BUDGET = 12;
 const ledger = __dirname + "/data/costs.jsonl";
 function spent() {
@@ -8,7 +9,7 @@ function spent() {
 }
 async function chat(model, system, user, { tag = "", json = true, temperature = 0, max = 1200 } = {}) {
   if (spent() > BUDGET) throw new Error("BUDGET");
-  const body = { model, temperature, max_tokens: max, messages: [{ role: "system", content: system }, { role: "user", content: user }] };
+  const body = { ...chatOptions(model, max, temperature), messages: [{ role: "system", content: system }, { role: "user", content: user }] };
   if (json) body.response_format = { type: "json_object" };
   for (let tries = 0; tries < 3; tries++) {
     try {

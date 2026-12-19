@@ -480,6 +480,16 @@ test("The same work can have different habits, and caption text cannot change a 
   });
   const compared = await githubModel.analyze(short, "test");
   assert.equal(calls.length, 2);
+  const [topic, caption] = globalThis.fetch.mock.calls.map(
+    ({ arguments: [, opts] }) => JSON.parse(opts.body),
+  );
+  assert.equal(topic.model, "google/gemini-2.5-flash-lite");
+  assert.equal(topic.max_tokens, 300);
+  assert.equal(topic.reasoning_effort, undefined);
+  assert.equal(caption.model, "openai/gpt-6-luna");
+  assert.equal(caption.reasoning_effort, "none");
+  assert.equal(caption.max_completion_tokens, 80);
+  assert.equal(caption.response_format.json_schema.strict, true);
   assert.doesNotMatch(
     JSON.stringify(calls[0]),
     /minutesAgo|project|reviews|focus/,
@@ -1393,7 +1403,10 @@ test("The profile gateway requests weights and only estimates missing scores", a
   assert.deepEqual(read.bySource.x, profileAdvice.estimates.x);
   assert.equal(sent.store, false);
   assert.equal(sent.temperature, 0);
-  assert.equal(sent.model, profileModel.model);
+  assert.equal(sent.model, "openai/gpt-6-luna");
+  assert.equal(sent.reasoning_effort, "none");
+  assert.equal(sent.max_completion_tokens, 900);
+  assert.equal(sent.max_tokens, undefined);
   assert.equal(sent.providerOptions.gateway.zeroDataRetention, true);
   assert.equal(sent.response_format.json_schema.strict, true);
   const schema = sent.response_format.json_schema.schema;
